@@ -3,31 +3,31 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "2.0.0",
-    "versionCode": 20000,
+    "versionName": "2.1.0",
+    "versionCode": 20100,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-09",
-    "tag": "v2.0.0",
+    "tag": "v2.1.0",
     "status": "released",
-    "apkName": "nexo-file-stable-2.0.0.apk",
+    "apkName": "nexo-file-stable-2.1.0.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 2.0.0: Thiết kế lại toàn diện giao diện Electric Cyan/Teal, tối ưu điều hướng Back & ghi nhớ vị trí cuộn, và nâng cấp hệ thống tự động cập nhật trực tiếp từ GitHub Releases.",
-      "en": "Release 2.0.0: Complete Electric Cyan/Teal workspace redesign, smart contextual Back & scroll preservation UX, and overhauled GitHub Releases auto-updater."
+      "vi": "Phiên bản 2.1.0: Thêm thanh cuộn động (scrollbar) ẩn/hiện thông minh ở các tab Tệp, Tìm kiếm và Tác vụ, nâng cấp trải nghiệm cuộn mượt mà.",
+      "en": "Release 2.1.0: Added smart dynamic fading scrollbars to Browse, Search, and Tasks tabs for polished navigation UX."
     }
   },
   "beta": {
-    "versionName": "2.1.0-beta.1",
-    "versionCode": 20101,
+    "versionName": "2.2.0-beta.1",
+    "versionCode": 20201,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-09",
-    "tag": "v2.1.0-beta.1",
+    "tag": "v2.2.0-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-2.1.0-beta.1.apk",
+    "apkName": "nexo-file-beta-2.2.0-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 2.1.0-beta.1: Nexo File 2.0 với giao diện mới và bộ cập nhật tự động kiểm tra chữ ký SHA-256.",
-      "en": "Beta 2.1.0-beta.1: Nexo File 2.0 workspace redesign and resilient auto-updater with SHA-256 verification."
+      "vi": "Bản thử nghiệm 2.2.0-beta.1: Tích hợp scrollbar động cho danh sách tệp, lịch sử tìm kiếm và trung tâm tác vụ.",
+      "en": "Beta 2.2.0-beta.1: Dynamic scrollbars integration for Browse, Search, and Tasks lists."
     }
   },
   "history": [
@@ -94,6 +94,22 @@
       "releaseDate": "2026-12-09",
       "tag": "v2.1.0-beta.1",
       "notes": "Beta 2.1.0 series building on Nexo File 2.0 redesign and auto-update reliability improvements."
+    },
+    {
+      "channel": "stable",
+      "versionName": "2.1.0",
+      "versionCode": 20100,
+      "releaseDate": "2026-12-09",
+      "tag": "v2.1.0",
+      "notes": "Added smart dynamic fading scrollbars to Browse, Search, and Tasks tabs."
+    },
+    {
+      "channel": "beta",
+      "versionName": "2.2.0-beta.1",
+      "versionCode": 20201,
+      "releaseDate": "2026-12-09",
+      "tag": "v2.2.0-beta.1",
+      "notes": "Dynamic scrollbars integration for Browse, Search, and Tasks lists."
     }
   ]
 }

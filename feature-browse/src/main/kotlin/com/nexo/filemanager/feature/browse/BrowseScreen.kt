@@ -108,6 +108,7 @@ import com.nexo.filemanager.designsystem.components.NexoEmptyOrErrorState
 import com.nexo.filemanager.designsystem.components.NexoFileRow
 import com.nexo.filemanager.designsystem.components.NexoGridTile
 import com.nexo.filemanager.designsystem.components.NexoSkeletonFileList
+import com.nexo.filemanager.designsystem.components.NexoVerticalScrollbar
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.NexoTheme
 import com.nexo.filemanager.designsystem.theme.ThemeMode
@@ -685,36 +686,69 @@ fun BrowseScreen(
                         }
                         state.viewMode == ViewMode.GRID || state.viewMode == ViewMode.COLUMNS -> {
                             val minCell = if (state.viewMode == ViewMode.COLUMNS) 210.dp else 148.dp
-                            LazyVerticalGrid(
-                                state = gridState,
-                                columns = GridCells.Adaptive(minCell),
-                                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 84.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.fillMaxSize(),
-                            ) {
-                                items(
-                                    items = state.entries,
-                                    key = { it.path },
-                                    contentType = { if (it.isDirectory) "dir_grid" else "file_grid" },
-                                ) { entry ->
-                                    if (state.viewMode == ViewMode.COLUMNS) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                LazyVerticalGrid(
+                                    state = gridState,
+                                    columns = GridCells.Adaptive(minCell),
+                                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 84.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxSize(),
+                                ) {
+                                    items(
+                                        items = state.entries,
+                                        key = { it.path },
+                                        contentType = { if (it.isDirectory) "dir_grid" else "file_grid" },
+                                    ) { entry ->
+                                        if (state.viewMode == ViewMode.COLUMNS) {
+                                            NexoFileRow(
+                                                model = FileRowUiModel(
+                                                    entry = entry,
+                                                    isSelected = entry.path in state.selectedPaths,
+                                                    isSelectionMode = isSelectionMode,
+                                                ),
+                                                onClick = {
+                                                    if (isSelectionMode) onToggleSelect(entry.path)
+                                                    else onEntryClick(entry)
+                                                },
+                                                onLongClick = { onToggleSelect(entry.path) },
+                                                onMoreClick = { contextMenuTarget = entry },
+                                                showDivider = false,
+                                            )
+                                        } else {
+                                            NexoGridTile(
+                                                model = FileRowUiModel(
+                                                    entry = entry,
+                                                    isSelected = entry.path in state.selectedPaths,
+                                                    isSelectionMode = isSelectionMode,
+                                                ),
+                                                onClick = {
+                                                    if (isSelectionMode) onToggleSelect(entry.path)
+                                                    else onEntryClick(entry)
+                                                },
+                                                onLongClick = { onToggleSelect(entry.path) },
+                                                onMoreClick = { contextMenuTarget = entry },
+                                            )
+                                        }
+                                    }
+                                }
+                                NexoVerticalScrollbar(state = gridState)
+                            }
+                        }
+                        else -> {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                LazyColumn(
+                                    state = listState,
+                                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 84.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier.fillMaxSize(),
+                                ) {
+                                    items(
+                                        items = state.entries,
+                                        key = { it.path },
+                                        contentType = { if (it.isDirectory) "dir_row" else "file_row" },
+                                    ) { entry ->
                                         NexoFileRow(
-                                            model = FileRowUiModel(
-                                                entry = entry,
-                                                isSelected = entry.path in state.selectedPaths,
-                                                isSelectionMode = isSelectionMode,
-                                            ),
-                                            onClick = {
-                                                if (isSelectionMode) onToggleSelect(entry.path)
-                                                else onEntryClick(entry)
-                                            },
-                                            onLongClick = { onToggleSelect(entry.path) },
-                                            onMoreClick = { contextMenuTarget = entry },
-                                            showDivider = false,
-                                        )
-                                    } else {
-                                        NexoGridTile(
                                             model = FileRowUiModel(
                                                 entry = entry,
                                                 isSelected = entry.path in state.selectedPaths,
@@ -729,34 +763,7 @@ fun BrowseScreen(
                                         )
                                     }
                                 }
-                            }
-                        }
-                        else -> {
-                            LazyColumn(
-                                state = listState,
-                                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 84.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                                modifier = Modifier.fillMaxSize(),
-                            ) {
-                                items(
-                                    items = state.entries,
-                                    key = { it.path },
-                                    contentType = { if (it.isDirectory) "dir_row" else "file_row" },
-                                ) { entry ->
-                                    NexoFileRow(
-                                        model = FileRowUiModel(
-                                            entry = entry,
-                                            isSelected = entry.path in state.selectedPaths,
-                                            isSelectionMode = isSelectionMode,
-                                        ),
-                                        onClick = {
-                                            if (isSelectionMode) onToggleSelect(entry.path)
-                                            else onEntryClick(entry)
-                                        },
-                                        onLongClick = { onToggleSelect(entry.path) },
-                                        onMoreClick = { contextMenuTarget = entry },
-                                    )
-                                }
+                                NexoVerticalScrollbar(state = listState)
                             }
                         }
                     }

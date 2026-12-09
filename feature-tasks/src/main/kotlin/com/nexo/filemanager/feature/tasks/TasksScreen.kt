@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -69,6 +70,7 @@ import com.nexo.filemanager.designsystem.R
 import com.nexo.filemanager.designsystem.components.FeatureDiscoveryCoachmark
 import com.nexo.filemanager.designsystem.components.NexoEmptyOrErrorState
 import com.nexo.filemanager.designsystem.components.NexoSectionHeader
+import com.nexo.filemanager.designsystem.components.NexoVerticalScrollbar
 import com.nexo.filemanager.designsystem.components.NexoWorkspacePanel
 import com.nexo.filemanager.designsystem.theme.LocalNexoSpacing
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
@@ -99,6 +101,7 @@ fun TasksScreen(
     val spacing = LocalNexoSpacing.current
     val surfaces = LocalNexoSurfaces.current
     var selectedFilter by rememberSaveable { mutableStateOf(TaskFilter.ALL) }
+    val tasksListState = rememberLazyListState()
 
     val runningTasks = remember(tasks) {
         tasks.filter {
@@ -177,11 +180,13 @@ fun TasksScreen(
                 }
             }
 
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(spacing.md),
-                verticalArrangement = Arrangement.spacedBy(spacing.sm),
-            ) {
+            Box(modifier = Modifier.weight(1f)) {
+                LazyColumn(
+                    state = tasksListState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                ) {
                 if (showDiscoveryCoachmark) {
                     item(key = "tasks_coachmark") {
                         FeatureDiscoveryCoachmark(
@@ -281,6 +286,8 @@ fun TasksScreen(
                     }
                 }
             }
+            NexoVerticalScrollbar(state = tasksListState)
+        }
 
             // Bottom Activity Summary Strip
             Surface(

@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
@@ -71,6 +73,7 @@ import com.nexo.filemanager.designsystem.components.FileRowUiModel
 import com.nexo.filemanager.designsystem.components.NexoEmptyOrErrorState
 import com.nexo.filemanager.designsystem.components.NexoFileRow
 import com.nexo.filemanager.designsystem.components.NexoSectionHeader
+import com.nexo.filemanager.designsystem.components.NexoVerticalScrollbar
 import com.nexo.filemanager.designsystem.components.NexoWorkspacePanel
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.NexoTheme
@@ -105,6 +108,9 @@ fun SearchScreen(
     val focusRequester = remember { FocusRequester() }
     val parsed = remember(state.query) { SearchQueryParser.parse(state.query) }
     var showAdvancedPanel by rememberSaveable { mutableStateOf(false) }
+
+    val historyListState = rememberLazyListState()
+    val resultsListState = rememberLazyListState()
 
     BackHandler(enabled = showAdvancedPanel) {
         showAdvancedPanel = false
@@ -322,56 +328,60 @@ fun SearchScreen(
 
             when {
                 state.query.isBlank() && state.history.isNotEmpty() -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                    ) {
-                        item(key = "history_header") {
-                            NexoSectionHeader(
-                                title = stringResource(R.string.search_history_title),
-                                trailing = {
-                                    TextButton(onClick = onClearHistory) {
-                                        Text(
-                                            text = stringResource(R.string.search_clear_history),
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                },
-                            )
-                            Spacer(Modifier.height(6.dp))
-                        }
-                        items(state.history, key = { it }) { item ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onQueryChange(item) }
-                                    .padding(vertical = 10.dp, horizontal = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.History,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(19.dp),
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            state = historyListState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        ) {
+                            item(key = "history_header") {
+                                NexoSectionHeader(
+                                    title = stringResource(R.string.search_history_title),
+                                    trailing = {
+                                        TextButton(onClick = onClearHistory) {
+                                            Text(
+                                                text = stringResource(R.string.search_clear_history),
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    },
                                 )
-                                Spacer(Modifier.width(12.dp))
-                                Text(
-                                    text = item,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Icon(
-                                    imageVector = Icons.Rounded.NorthWest,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(17.dp),
-                                )
+                                Spacer(Modifier.height(6.dp))
                             }
-                            HorizontalDivider(thickness = 0.5.dp, color = surfaces.subtleBorder.copy(alpha = 0.5f))
+                            items(state.history, key = { it }) { item ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { onQueryChange(item) }
+                                        .padding(vertical = 10.dp, horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.History,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(19.dp),
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        text = item,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.NorthWest,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                }
+                                HorizontalDivider(thickness = 0.5.dp, color = surfaces.subtleBorder.copy(alpha = 0.5f))
+                            }
                         }
+                        NexoVerticalScrollbar(state = historyListState)
                     }
                 }
                 state.query.isBlank() -> {
@@ -405,28 +415,32 @@ fun SearchScreen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            items(
-                                items = state.results,
-                                key = { it.path },
-                                contentType = { "search_row" },
-                            ) { entry ->
-                                NexoFileRow(
-                                    model = FileRowUiModel(
-                                        entry = entry,
-                                        matchRanges = SearchQueryParser.findMatchRanges(entry.name, parsed.textTerms),
-                                        showParentPath = true,
-                                    ),
-                                    onClick = { onOpenEntry(entry) },
-                                    onLongClick = { onOpenContainingFolder(entry) },
-                                    onMoreClick = { onOpenContainingFolder(entry) },
-                                    modifier = Modifier.testTag("open_parent_${entry.name}"),
-                                )
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = resultsListState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                items(
+                                    items = state.results,
+                                    key = { it.path },
+                                    contentType = { "search_row" },
+                                ) { entry ->
+                                    NexoFileRow(
+                                        model = FileRowUiModel(
+                                            entry = entry,
+                                            matchRanges = SearchQueryParser.findMatchRanges(entry.name, parsed.textTerms),
+                                            showParentPath = true,
+                                        ),
+                                        onClick = { onOpenEntry(entry) },
+                                        onLongClick = { onOpenContainingFolder(entry) },
+                                        onMoreClick = { onOpenContainingFolder(entry) },
+                                        modifier = Modifier.testTag("open_parent_${entry.name}"),
+                                    )
+                                }
                             }
+                            NexoVerticalScrollbar(state = resultsListState)
                         }
                     }
                 }
