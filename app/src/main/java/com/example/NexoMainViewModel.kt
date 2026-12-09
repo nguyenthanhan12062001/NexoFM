@@ -150,9 +150,12 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         shizukuStatus,
         _volumes,
         _clipboard,
-    ) { browse, shizuku, vols, clip ->
+        appPrefs,
+    ) { browse, shizuku, vols, clip, prefs ->
         browse.copy(
             volumes = vols,
+            showHidden = browse.showHidden || prefs.showHiddenFiles,
+            viewMode = runCatching { ViewMode.valueOf(prefs.defaultViewMode) }.getOrDefault(browse.viewMode),
             isRestrictedScopedFolder = ShizukuPathPolicy.isRestrictedScopedPath(browse.currentPath),
             shizukuStatus = shizuku,
             clipboard = clip?.let {
@@ -250,6 +253,55 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             shizukuStatus = shizuku,
             indexProgress = idxProg,
             hasStoragePermission = hasPerm,
+
+            sourceDirectory = prefs.sourceDirectory,
+            externalStorageAction = prefs.externalStorageAction,
+            storageOpenAction = prefs.storageOpenAction,
+            fileOpenAction = prefs.fileOpenAction,
+            confirmBeforeCancel = prefs.confirmBeforeCancel,
+            confirmBeforeOverwrite = prefs.confirmBeforeOverwrite,
+            backButtonBehavior = prefs.backButtonBehavior,
+            deleteAfterCompression = prefs.deleteAfterCompression,
+            interactivePaste = prefs.interactivePaste,
+            useCustomArchiveDir = prefs.useCustomArchiveDir,
+            archiveDirectory = prefs.archiveDirectory,
+
+            toolbarColor = prefs.toolbarColor,
+            fileIconTheme = prefs.fileIconTheme,
+            folderColor = prefs.folderColor,
+            showFab = prefs.showFab,
+            transparentAddButtons = prefs.transparentAddButtons,
+            listItemSize = prefs.listItemSize,
+            fontSize = prefs.fontSize,
+            backgroundStyle = prefs.backgroundStyle,
+            customBackgroundPath = prefs.customBackgroundPath,
+            enableAnimations = prefs.enableAnimations,
+            enableFastScroll = prefs.enableFastScroll,
+            showFavoritesPanel = prefs.showFavoritesPanel,
+
+            defaultSortField = prefs.defaultSortField,
+            defaultSortDirection = prefs.defaultSortDirection,
+            showParentDirectory = prefs.showParentDirectory,
+            showHiddenFiles = prefs.showHiddenFiles,
+            defaultViewMode = prefs.defaultViewMode,
+            showFileSize = prefs.showFileSize,
+            showFileDate = prefs.showFileDate,
+            showFileTime = prefs.showFileTime,
+            showThumbnails = prefs.showThumbnails,
+            pdfThumbnails = prefs.pdfThumbnails,
+            videoThumbnails = prefs.videoThumbnails,
+            musicArtwork = prefs.musicArtwork,
+            apkIcons = prefs.apkIcons,
+
+            openFilesDirectlyFromArchive = prefs.openFilesDirectlyFromArchive,
+            sevenZipCompressionLevel = prefs.sevenZipCompressionLevel,
+            zipCompressionLevel = prefs.zipCompressionLevel,
+            forceAllCompressionLevels = prefs.forceAllCompressionLevels,
+            defaultCharacterEncoding = prefs.defaultCharacterEncoding,
+            compressionParallelism = prefs.compressionParallelism,
+            sevenZipMethod = prefs.sevenZipMethod,
+            solidCompression = prefs.solidCompression,
+            combinePipelineOperations = prefs.combinePipelineOperations,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SettingsUiState())
 
@@ -1062,6 +1114,60 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             loadDirectory(currentPath, forceDiskRefresh = true)
         }
     }
+
+    fun setSourceDirectory(v: String) { viewModelScope.launch { prefsRepo.setSourceDirectory(v) } }
+    fun setExternalStorageAction(v: String) { viewModelScope.launch { prefsRepo.setExternalStorageAction(v) } }
+    fun setStorageOpenAction(v: String) { viewModelScope.launch { prefsRepo.setStorageOpenAction(v) } }
+    fun setFileOpenAction(v: String) { viewModelScope.launch { prefsRepo.setFileOpenAction(v) } }
+    fun setConfirmBeforeCancel(v: Boolean) { viewModelScope.launch { prefsRepo.setConfirmBeforeCancel(v) } }
+    fun setConfirmBeforeOverwrite(v: Boolean) { viewModelScope.launch { prefsRepo.setConfirmBeforeOverwrite(v) } }
+    fun setBackButtonBehavior(v: String) { viewModelScope.launch { prefsRepo.setBackButtonBehavior(v) } }
+    fun setDeleteAfterCompression(v: Boolean) { viewModelScope.launch { prefsRepo.setDeleteAfterCompression(v) } }
+    fun setInteractivePaste(v: Boolean) { viewModelScope.launch { prefsRepo.setInteractivePaste(v) } }
+    fun setUseCustomArchiveDir(v: Boolean) { viewModelScope.launch { prefsRepo.setUseCustomArchiveDir(v) } }
+    fun setArchiveDirectory(v: String) { viewModelScope.launch { prefsRepo.setArchiveDirectory(v) } }
+
+    fun setToolbarColor(v: String) { viewModelScope.launch { prefsRepo.setToolbarColor(v) } }
+    fun setFileIconTheme(v: String) { viewModelScope.launch { prefsRepo.setFileIconTheme(v) } }
+    fun setFolderColor(v: String) { viewModelScope.launch { prefsRepo.setFolderColor(v) } }
+    fun setShowFab(v: Boolean) { viewModelScope.launch { prefsRepo.setShowFab(v) } }
+    fun setTransparentAddButtons(v: Boolean) { viewModelScope.launch { prefsRepo.setTransparentAddButtons(v) } }
+    fun setListItemSize(v: String) { viewModelScope.launch { prefsRepo.setListItemSize(v) } }
+    fun setFontSize(v: String) { viewModelScope.launch { prefsRepo.setFontSize(v) } }
+    fun setBackgroundStyle(v: String) { viewModelScope.launch { prefsRepo.setBackgroundStyle(v) } }
+    fun setEnableAnimations(v: Boolean) { viewModelScope.launch { prefsRepo.setEnableAnimations(v) } }
+    fun setEnableFastScroll(v: Boolean) { viewModelScope.launch { prefsRepo.setEnableFastScroll(v) } }
+    fun setShowFavoritesPanel(v: Boolean) { viewModelScope.launch { prefsRepo.setShowFavoritesPanel(v) } }
+
+    fun setDefaultSortField(v: String) { viewModelScope.launch { prefsRepo.setDefaultSortField(v) } }
+    fun setDefaultSortDirection(v: String) { viewModelScope.launch { prefsRepo.setDefaultSortDirection(v) } }
+    fun setShowParentDirectory(v: Boolean) { viewModelScope.launch { prefsRepo.setShowParentDirectory(v) } }
+    fun setShowHiddenFiles(v: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setShowHiddenFiles(v)
+            val currentPath = _browseState.value.currentPath
+            cacheEngine.invalidateDirectory(currentPath)
+            loadDirectory(currentPath, forceDiskRefresh = true)
+        }
+    }
+    fun setDefaultViewMode(v: String) { viewModelScope.launch { prefsRepo.setDefaultViewMode(v) } }
+    fun setShowFileSize(v: Boolean) { viewModelScope.launch { prefsRepo.setShowFileSize(v) } }
+    fun setShowFileDate(v: Boolean) { viewModelScope.launch { prefsRepo.setShowFileDate(v) } }
+    fun setShowThumbnails(v: Boolean) { viewModelScope.launch { prefsRepo.setShowThumbnails(v) } }
+    fun setPdfThumbnails(v: Boolean) { viewModelScope.launch { prefsRepo.setPdfThumbnails(v) } }
+    fun setVideoThumbnails(v: Boolean) { viewModelScope.launch { prefsRepo.setVideoThumbnails(v) } }
+    fun setMusicArtwork(v: Boolean) { viewModelScope.launch { prefsRepo.setMusicArtwork(v) } }
+    fun setApkIcons(v: Boolean) { viewModelScope.launch { prefsRepo.setApkIcons(v) } }
+
+    fun setOpenFilesDirectlyFromArchive(v: Boolean) { viewModelScope.launch { prefsRepo.setOpenFilesDirectlyFromArchive(v) } }
+    fun setSevenZipCompressionLevel(v: Int) { viewModelScope.launch { prefsRepo.setSevenZipCompressionLevel(v) } }
+    fun setZipCompressionLevel(v: Int) { viewModelScope.launch { prefsRepo.setZipCompressionLevel(v) } }
+    fun setForceAllCompressionLevels(v: Boolean) { viewModelScope.launch { prefsRepo.setForceAllCompressionLevels(v) } }
+    fun setDefaultCharacterEncoding(v: String) { viewModelScope.launch { prefsRepo.setDefaultCharacterEncoding(v) } }
+    fun setCompressionParallelism(v: Int) { viewModelScope.launch { prefsRepo.setCompressionParallelism(v) } }
+    fun setSevenZipMethod(v: String) { viewModelScope.launch { prefsRepo.setSevenZipMethod(v) } }
+    fun setSolidCompression(v: Boolean) { viewModelScope.launch { prefsRepo.setSolidCompression(v) } }
+    fun setCombinePipelineOperations(v: Boolean) { viewModelScope.launch { prefsRepo.setCombinePipelineOperations(v) } }
 
     override fun onCleared() {
         super.onCleared()

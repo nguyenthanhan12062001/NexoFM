@@ -41,6 +41,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -130,6 +131,457 @@ internal fun SettingsRow(
         }
         if (trailing != null) {
             trailing()
+        }
+    }
+}
+
+@Composable
+internal fun GeneralDetailPage(
+    state: SettingsUiState,
+    onSetSourceDirectory: (String) -> Unit,
+    onSetExternalStorageAction: (String) -> Unit,
+    onSetStorageOpenAction: (String) -> Unit,
+    onSetFileOpenAction: (String) -> Unit,
+    onSetConfirmBeforeCancel: (Boolean) -> Unit,
+    onSetConfirmBeforeOverwrite: (Boolean) -> Unit,
+    onSetBackButtonBehavior: (String) -> Unit,
+    onSetDeleteAfterCompression: (Boolean) -> Unit,
+    onSetInteractivePaste: (Boolean) -> Unit,
+    onSetUseCustomArchiveDir: (Boolean) -> Unit,
+    onSetArchiveDirectory: (String) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            SettingsGroupCard(title = "Storage Configuration") {
+                ListItem(
+                    headlineContent = { Text("Source Directory") },
+                    supportingContent = { Text(state.sourceDirectory) },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("External Storage Action") },
+                    supportingContent = { Text(state.externalStorageAction) },
+                    trailingContent = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf("Browse", "Prompt").forEach { action ->
+                                FilterChip(
+                                    selected = state.externalStorageAction == action,
+                                    onClick = { onSetExternalStorageAction(action) },
+                                    label = { Text(action) },
+                                )
+                            }
+                        }
+                    },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("File Open Action") },
+                    supportingContent = { Text(state.fileOpenAction) },
+                    trailingContent = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf("View", "Edit", "System").forEach { action ->
+                                FilterChip(
+                                    selected = state.fileOpenAction == action,
+                                    onClick = { onSetFileOpenAction(action) },
+                                    label = { Text(action) },
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+        }
+        item {
+            SettingsGroupCard(title = "Operation Behavior") {
+                ListItem(
+                    headlineContent = { Text("Confirm Before Cancel") },
+                    trailingContent = { Switch(checked = state.confirmBeforeCancel, onCheckedChange = onSetConfirmBeforeCancel) },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("Confirm Before Overwrite") },
+                    trailingContent = { Switch(checked = state.confirmBeforeOverwrite, onCheckedChange = onSetConfirmBeforeOverwrite) },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("Back Button Behavior") },
+                    supportingContent = { Text(state.backButtonBehavior) },
+                    trailingContent = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf("Parent", "Root").forEach { beh ->
+                                FilterChip(
+                                    selected = state.backButtonBehavior == beh,
+                                    onClick = { onSetBackButtonBehavior(beh) },
+                                    label = { Text(beh) },
+                                )
+                            }
+                        }
+                    },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("Delete After Compression") },
+                    trailingContent = { Switch(checked = state.deleteAfterCompression, onCheckedChange = onSetDeleteAfterCompression) },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("Interactive Paste") },
+                    trailingContent = { Switch(checked = state.interactivePaste, onCheckedChange = onSetInteractivePaste) },
+                )
+            }
+        }
+        item {
+            SettingsGroupCard(title = "Archive Storage") {
+                ListItem(
+                    headlineContent = { Text("Use Custom Archive Directory") },
+                    trailingContent = { Switch(checked = state.useCustomArchiveDir, onCheckedChange = onSetUseCustomArchiveDir) },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("Archive Directory") },
+                    supportingContent = { Text(state.archiveDirectory) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun InterfaceDetailPage(
+    state: SettingsUiState,
+    onSetToolbarColor: (String) -> Unit,
+    onSetFileIconTheme: (String) -> Unit,
+    onSetFolderColor: (String) -> Unit,
+    onSetShowFab: (Boolean) -> Unit,
+    onSetTransparentAddButtons: (Boolean) -> Unit,
+    onSetListItemSize: (String) -> Unit,
+    onSetFontSize: (String) -> Unit,
+    onSetBackgroundStyle: (String) -> Unit,
+    onSetEnableAnimations: (Boolean) -> Unit,
+    onSetEnableFastScroll: (Boolean) -> Unit,
+    onSetShowFavoritesPanel: (Boolean) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            SettingsGroupCard(title = "Appearance") {
+                ListItem(
+                    headlineContent = { Text("Floating Action Button") },
+                    trailingContent = { Switch(checked = state.showFab, onCheckedChange = onSetShowFab) },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("Transparent Add / Compress Buttons") },
+                    trailingContent = { Switch(checked = state.transparentAddButtons, onCheckedChange = onSetTransparentAddButtons) },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("List Item Size") },
+                    supportingContent = { Text(state.listItemSize) },
+                    trailingContent = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf("Compact", "Medium", "Expanded").forEach { size ->
+                                FilterChip(
+                                    selected = state.listItemSize == size,
+                                    onClick = { onSetListItemSize(size) },
+                                    label = { Text(size) },
+                                )
+                            }
+                        }
+                    },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("Font Size") },
+                    supportingContent = { Text(state.fontSize) },
+                    trailingContent = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf("Small", "Normal", "Large").forEach { font ->
+                                FilterChip(
+                                    selected = state.fontSize == font,
+                                    onClick = { onSetFontSize(font) },
+                                    label = { Text(font) },
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+        }
+        item {
+            SettingsGroupCard(title = "Background & Visual Effects") {
+                ListItem(
+                    headlineContent = { Text("Animations") },
+                    trailingContent = { Switch(checked = state.enableAnimations, onCheckedChange = onSetEnableAnimations) },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("Fast Scroll") },
+                    trailingContent = { Switch(checked = state.enableFastScroll, onCheckedChange = onSetEnableFastScroll) },
+                )
+            }
+        }
+        item {
+            SettingsGroupCard(title = "Additional UI") {
+                ListItem(
+                    headlineContent = { Text("Favorites Panel") },
+                    trailingContent = { Switch(checked = state.showFavoritesPanel, onCheckedChange = onSetShowFavoritesPanel) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun FileManagementDetailPage(
+    state: SettingsUiState,
+    onSetDefaultSortField: (String) -> Unit,
+    onSetDefaultSortDirection: (String) -> Unit,
+    onSetShowParentDirectory: (Boolean) -> Unit,
+    onSetShowHiddenFiles: (Boolean) -> Unit,
+    onSetDefaultViewMode: (String) -> Unit,
+    onSetShowFileSize: (Boolean) -> Unit,
+    onSetShowFileDate: (Boolean) -> Unit,
+    onSetShowThumbnails: (Boolean) -> Unit,
+    onSetPdfThumbnails: (Boolean) -> Unit,
+    onSetVideoThumbnails: (Boolean) -> Unit,
+    onSetMusicArtwork: (Boolean) -> Unit,
+    onSetApkIcons: (Boolean) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            SettingsGroupCard(title = "Sorting") {
+                ListItem(
+                    headlineContent = { Text("Default Sort Field") },
+                    supportingContent = { Text(state.defaultSortField) },
+                    trailingContent = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf("NAME", "SIZE", "DATE").forEach { field ->
+                                FilterChip(
+                                    selected = state.defaultSortField == field,
+                                    onClick = { onSetDefaultSortField(field) },
+                                    label = { Text(field) },
+                                )
+                            }
+                        }
+                    },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("Sort Direction") },
+                    supportingContent = { Text(state.defaultSortDirection) },
+                    trailingContent = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf("ASCENDING", "DESCENDING").forEach { dir ->
+                                FilterChip(
+                                    selected = state.defaultSortDirection == dir,
+                                    onClick = { onSetDefaultSortDirection(dir) },
+                                    label = { Text(if (dir == "ASCENDING") "Asc" else "Desc") },
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+        }
+        item {
+            SettingsGroupCard(title = "Directory & List Display") {
+                ListItem(
+                    headlineContent = { Text("Show Parent Directory (..)") },
+                    trailingContent = { Switch(checked = state.showParentDirectory, onCheckedChange = onSetShowParentDirectory) },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("Show Hidden Files") },
+                    trailingContent = { Switch(checked = state.showHiddenFiles, onCheckedChange = onSetShowHiddenFiles) },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("Default View Mode") },
+                    supportingContent = { Text(state.defaultViewMode) },
+                    trailingContent = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf("DETAILS", "GRID", "COLUMNS").forEach { mode ->
+                                FilterChip(
+                                    selected = state.defaultViewMode == mode,
+                                    onClick = { onSetDefaultViewMode(mode) },
+                                    label = { Text(mode) },
+                                )
+                            }
+                        }
+                    },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("Show File Size") },
+                    trailingContent = { Switch(checked = state.showFileSize, onCheckedChange = onSetShowFileSize) },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("Show Date") },
+                    trailingContent = { Switch(checked = state.showFileDate, onCheckedChange = onSetShowFileDate) },
+                )
+            }
+        }
+        item {
+            SettingsGroupCard(title = "Thumbnails & File Icons") {
+                ListItem(
+                    headlineContent = { Text("Show Thumbnails") },
+                    trailingContent = { Switch(checked = state.showThumbnails, onCheckedChange = onSetShowThumbnails) },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("PDF Thumbnails") },
+                    trailingContent = { Switch(checked = state.pdfThumbnails, onCheckedChange = onSetPdfThumbnails) },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("Video Thumbnails") },
+                    trailingContent = { Switch(checked = state.videoThumbnails, onCheckedChange = onSetVideoThumbnails) },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("Music Artwork") },
+                    trailingContent = { Switch(checked = state.musicArtwork, onCheckedChange = onSetMusicArtwork) },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("APK Icons") },
+                    trailingContent = { Switch(checked = state.apkIcons, onCheckedChange = onSetApkIcons) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CompressionDetailPage(
+    state: SettingsUiState,
+    onSetOpenFilesDirectlyFromArchive: (Boolean) -> Unit,
+    onSetSevenZipCompressionLevel: (Int) -> Unit,
+    onSetZipCompressionLevel: (Int) -> Unit,
+    onSetForceAllCompressionLevels: (Boolean) -> Unit,
+    onSetDefaultCharacterEncoding: (String) -> Unit,
+    onSetCompressionParallelism: (Int) -> Unit,
+    onSetSevenZipMethod: (String) -> Unit,
+    onSetSolidCompression: (Boolean) -> Unit,
+    onSetCombinePipelineOperations: (Boolean) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            SettingsGroupCard(title = "General Archive Settings") {
+                ListItem(
+                    headlineContent = { Text("Open Files Directly From Archive") },
+                    trailingContent = { Switch(checked = state.openFilesDirectlyFromArchive, onCheckedChange = onSetOpenFilesDirectlyFromArchive) },
+                )
+            }
+        }
+        item {
+            SettingsGroupCard(title = "Compression Levels") {
+                ListItem(
+                    headlineContent = { Text("7z Compression Level (${state.sevenZipCompressionLevel})") },
+                    supportingContent = {
+                        Slider(
+                            value = state.sevenZipCompressionLevel.toFloat(),
+                            onValueChange = { onSetSevenZipCompressionLevel(it.toInt()) },
+                            valueRange = 0f..9f,
+                            steps = 8,
+                        )
+                    },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("ZIP Compression Level (${state.zipCompressionLevel})") },
+                    supportingContent = {
+                        Slider(
+                            value = state.zipCompressionLevel.toFloat(),
+                            onValueChange = { onSetZipCompressionLevel(it.toInt()) },
+                            valueRange = 0f..9f,
+                            steps = 8,
+                        )
+                    },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("Force All Compression Levels") },
+                    trailingContent = { Switch(checked = state.forceAllCompressionLevels, onCheckedChange = onSetForceAllCompressionLevels) },
+                )
+            }
+        }
+        item {
+            SettingsGroupCard(title = "Performance & Encoding") {
+                ListItem(
+                    headlineContent = { Text("Default Character Encoding") },
+                    supportingContent = { Text(state.defaultCharacterEncoding) },
+                    trailingContent = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf("UTF-8", "GBK").forEach { enc ->
+                                FilterChip(
+                                    selected = state.defaultCharacterEncoding == enc,
+                                    onClick = { onSetDefaultCharacterEncoding(enc) },
+                                    label = { Text(enc) },
+                                )
+                            }
+                        }
+                    },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("Parallelism (CPU Threads: ${state.compressionParallelism})") },
+                    supportingContent = {
+                        Slider(
+                            value = state.compressionParallelism.toFloat(),
+                            onValueChange = { onSetCompressionParallelism(it.toInt()) },
+                            valueRange = 1f..8f,
+                            steps = 7,
+                        )
+                    },
+                )
+            }
+        }
+        item {
+            SettingsGroupCard(title = "7z Advanced & Pipeline") {
+                ListItem(
+                    headlineContent = { Text("Compression Method") },
+                    supportingContent = { Text(state.sevenZipMethod) },
+                    trailingContent = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf("LZMA2", "LZMA").forEach { method ->
+                                FilterChip(
+                                    selected = state.sevenZipMethod == method,
+                                    onClick = { onSetSevenZipMethod(method) },
+                                    label = { Text(method) },
+                                )
+                            }
+                        }
+                    },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("Solid Compression") },
+                    trailingContent = { Switch(checked = state.solidCompression, onCheckedChange = onSetSolidCompression) },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("Combine Pipeline Operations") },
+                    trailingContent = { Switch(checked = state.combinePipelineOperations, onCheckedChange = onSetCombinePipelineOperations) },
+                )
+            }
         }
     }
 }
@@ -259,33 +711,6 @@ internal fun AccessDetailPage(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            NexoWorkspacePanel {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_storage_permission)) },
-                    supportingContent = {
-                        Text(
-                            if (state.hasStoragePermission) stringResource(R.string.settings_storage_granted)
-                            else stringResource(R.string.settings_storage_missing)
-                        )
-                    },
-                    leadingContent = { Icon(Icons.Rounded.FolderShared, contentDescription = null) },
-                    trailingContent = {
-                        if (!state.hasStoragePermission) {
-                            OutlinedButton(onClick = onGrantStoragePermission) {
-                                Text(stringResource(R.string.home_grant_permission))
-                            }
-                        }
-                    },
-                )
-                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.home_add_saf)) },
-                    leadingContent = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null) },
-                    modifier = Modifier.clickable(onClick = onAddSafFolder),
-                )
-            }
-        }
-        item {
             ShizukuSettingsCard(
                 shizuku = state.shizukuStatus,
                 onRequestPermission = onRequestShizukuPermission,
@@ -296,8 +721,44 @@ internal fun AccessDetailPage(
         item {
             NexoWorkspacePanel {
                 ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_storage_permission)) },
+                    supportingContent = {
+                        Text(
+                            if (state.hasStoragePermission) {
+                                stringResource(R.string.settings_storage_granted)
+                            } else {
+                                stringResource(R.string.settings_storage_missing)
+                            }
+                        )
+                    },
+                    trailingContent = {
+                        if (!state.hasStoragePermission) {
+                            Button(onClick = onGrantStoragePermission) {
+                                Text("Grant")
+                            }
+                        } else {
+                            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        }
+                    },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text("SAF Folders") },
+                    supportingContent = { Text("Access external SD Card and restricted directories via Storage Access Framework.") },
+                    trailingContent = {
+                        OutlinedButton(onClick = onAddSafFolder) {
+                            Text("Add Folder")
+                        }
+                    },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_replay_onboarding)) },
-                    modifier = Modifier.clickable(onClick = onReplayOnboarding),
+                    trailingContent = {
+                        OutlinedButton(onClick = onReplayOnboarding) {
+                            Text("Start")
+                        }
+                    },
                 )
             }
         }
@@ -311,8 +772,8 @@ internal fun UpdatesDetailPage(
     onCheckUpdates: () -> Unit,
     onDownloadUpdate: (UpdateStatus.UpdateAvailable) -> Unit,
     onInstallUpdate: (File) -> Unit,
-    onClearUpdateCache: () -> Unit = {},
-    onOpenReleaseUrl: (String) -> Unit = {},
+    onClearUpdateCache: () -> Unit,
+    onOpenReleaseUrl: (String) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -320,46 +781,115 @@ internal fun UpdatesDetailPage(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            NexoWorkspacePanel(elevated = true) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        NexoBrandMark(size = 24.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "${stringResource(R.string.app_name)} v${state.appVersionName}",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = "Build ${state.appVersionCode} · ${state.updateChannel.name}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NexoWorkspacePanel {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_update_channel),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         UpdateChannel.entries.forEach { ch ->
                             FilterChip(
                                 selected = state.updateChannel == ch,
                                 onClick = { onChangeUpdateChannel(ch) },
                                 label = { Text(ch.name) },
-                                modifier = Modifier.testTag("channel_chip_${ch.name}"),
                             )
+                        }
+                    }
+                    HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text("Current App Version", style = MaterialTheme.typography.bodyMedium)
+                            Text("v${state.appVersionName} (${state.appVersionCode})", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Button(onClick = onCheckUpdates, modifier = Modifier.minimumInteractiveComponentSize()) {
+                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Check Updates")
                         }
                     }
                 }
             }
         }
         item {
-            UpdateStatusCard(
-                status = state.updateStatus,
-                onCheck = onCheckUpdates,
-                onDownload = onDownloadUpdate,
-                onInstall = onInstallUpdate,
-                onClearCache = onClearUpdateCache,
-                onOpenReleaseUrl = onOpenReleaseUrl,
-            )
+            NexoWorkspacePanel {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Update Status", style = MaterialTheme.typography.titleSmall)
+                    when (val status = state.updateStatus) {
+                        is UpdateStatus.Idle -> {
+                            Text("Click 'Check Updates' to check for newer releases.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        is UpdateStatus.Checking -> {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                LinearProgressIndicator(modifier = Modifier.weight(1f))
+                                Spacer(Modifier.width(10.dp))
+                                Text("Checking...")
+                            }
+                        }
+                        is UpdateStatus.UpToDate -> {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.width(8.dp))
+                                Text("App is up to date (${status.currentVersionName})")
+                            }
+                        }
+                        is UpdateStatus.UpdateAvailable -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("New Version: ${status.release.versionName}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                                Text(status.release.releaseNotes["en"] ?: status.release.releaseNotes.values.firstOrNull() ?: "", style = MaterialTheme.typography.bodySmall)
+                                Button(
+                                    onClick = { onDownloadUpdate(status) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(Icons.Rounded.Download, contentDescription = null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Download & Install Update")
+                                }
+                            }
+                        }
+                        is UpdateStatus.Downloading -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Downloading release... ${(status.progress * 100).toInt()}%")
+                                LinearProgressIndicator(progress = { status.progress }, modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                        is UpdateStatus.ReadyToInstall -> {
+                            Button(
+                                onClick = { onInstallUpdate(File(status.localApkPath)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            ) {
+                                Icon(Icons.Rounded.InstallMobile, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Install Update (${status.release.versionName})")
+                            }
+                        }
+                        is UpdateStatus.Error -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Update error: ${status.message}", color = MaterialTheme.colorScheme.error)
+                                }
+                                if (status.fallbackUrl.isNotBlank()) {
+                                    OutlinedButton(
+                                        onClick = { onOpenReleaseUrl(status.fallbackUrl) },
+                                        modifier = Modifier.minimumInteractiveComponentSize(),
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("GitHub Releases")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -372,8 +902,8 @@ internal fun TrashDetailPage(
 ) {
     if (entries.isEmpty()) {
         NexoEmptyOrErrorState(
-            title = stringResource(R.string.settings_trash),
-            subtitle = "Trash is empty.",
+            title = "Trash is Empty",
+            subtitle = "Deleted files appear here before permanent removal.",
             icon = Icons.Rounded.DeleteOutline,
             modifier = Modifier.fillMaxSize(),
         )
@@ -383,22 +913,33 @@ internal fun TrashDetailPage(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(entries, key = { it.id }) { item ->
+            items(entries, key = { it.originalPath }) { entry ->
                 NexoWorkspacePanel {
-                    ListItem(
-                        headlineContent = { Text(item.name) },
-                        supportingContent = { Text("${ByteSizeFormatter.format(item.sizeBytes)} · ${item.originalPath}") },
-                        trailingContent = {
-                            Row {
-                                IconButton(onClick = { onRestore(item) }, modifier = Modifier.minimumInteractiveComponentSize()) {
-                                    Icon(Icons.Rounded.Restore, contentDescription = "Restore")
-                                }
-                                IconButton(onClick = { onDeleteForever(item) }, modifier = Modifier.minimumInteractiveComponentSize()) {
-                                    Icon(Icons.Rounded.DeleteForever, contentDescription = "Delete forever", tint = MaterialTheme.colorScheme.error)
-                                }
-                            }
-                        },
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = File(entry.originalPath).name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = "${ByteSizeFormatter.format(entry.sizeBytes)} · Trashed on ${java.time.Instant.ofEpochMilli(entry.deletedAtMillis)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(onClick = { onRestore(entry) }) {
+                            Icon(Icons.Rounded.Restore, contentDescription = "Restore", tint = MaterialTheme.colorScheme.primary)
+                        }
+                        IconButton(onClick = { onDeleteForever(entry) }) {
+                            Icon(Icons.Rounded.DeleteForever, contentDescription = "Delete Forever", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
                 }
             }
         }
@@ -413,31 +954,36 @@ internal fun AboutDetailPage(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            NexoWorkspacePanel(elevated = true) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        NexoBrandMark(size = 34.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = "v${state.appVersionName} (${state.appVersionCode})",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
+            NexoWorkspacePanel {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    NexoBrandMark(modifier = Modifier.size(64.dp))
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Version ${state.appVersionName} (${state.appVersionCode})",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "Author: Nguyen Thanh An",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
                     Text(
                         text = stringResource(R.string.settings_app_description),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -446,269 +992,17 @@ internal fun AboutDetailPage(
         item {
             NexoWorkspacePanel {
                 ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_author_label)) },
-                    supportingContent = { Text(stringResource(R.string.settings_author_name), fontWeight = FontWeight.SemiBold) },
-                )
-                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_version_label)) },
-                    supportingContent = { Text("${state.appVersionName} (${state.appVersionCode})") },
-                )
-                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_license_label)) },
-                    supportingContent = { Text("Apache-2.0 · github.com/nguyenthanhan12062001/NexoFM") },
-                )
-            }
-        }
-        item {
-            OutlinedButton(
-                onClick = onWipeConfirmRequest,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .testTag("wipe_all_data_button"),
-            ) {
-                Text(stringResource(R.string.settings_wipe_data))
-            }
-        }
-    }
-}
-
-@Composable
-internal fun UpdateStatusCard(
-    status: UpdateStatus,
-    onCheck: () -> Unit,
-    onDownload: (UpdateStatus.UpdateAvailable) -> Unit,
-    onInstall: (File) -> Unit,
-    onClearCache: () -> Unit = {},
-    onOpenReleaseUrl: (String) -> Unit = {},
-) {
-    NexoWorkspacePanel(
-        accentBorder = status is UpdateStatus.UpdateAvailable || status is UpdateStatus.ReadyToInstall,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("update_status_card"),
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            when (status) {
-                is UpdateStatus.Idle -> {
-                    Text(
-                        text = "GitHub Releases auto-updater checks APK availability & SHA-256 before downloading.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Button(
-                        onClick = onCheck,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .minimumInteractiveComponentSize()
-                            .testTag("check_updates_button"),
-                    ) {
-                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.settings_check_updates))
-                    }
-                }
-                is UpdateStatus.Checking -> {
-                    Text("Checking GitHub releases…", style = MaterialTheme.typography.titleSmall)
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
-                is UpdateStatus.UpToDate -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Up to date (${status.currentVersionName} · ${status.channel.name})",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = onCheck,
-                        modifier = Modifier.minimumInteractiveComponentSize(),
-                    ) {
-                        Text(stringResource(R.string.settings_check_updates))
-                    }
-                }
-                is UpdateStatus.UpdateAvailable -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "v${status.release.versionName} (${status.channel.name})",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        if (status.expectedSizeBytes > 0L) {
-                            Text(
-                                text = ByteSizeFormatter.format(status.expectedSizeBytes),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                    if (status.isMandatory) {
-                        Text(
-                            text = "Recommended update for compatibility",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    if (status.notes.isNotBlank()) {
-                        Text(
-                            text = status.notes,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
+                    headlineContent = { Text(stringResource(R.string.settings_wipe_data)) },
+                    supportingContent = { Text("Permanently delete local index, search history, preferences, and trash items.") },
+                    trailingContent = {
                         Button(
-                            onClick = { onDownload(status) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize(),
+                            onClick = onWipeConfirmRequest,
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                         ) {
-                            Icon(Icons.Rounded.Download, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.settings_download_update))
+                            Text("Wipe Data")
                         }
-                        if (status.releaseUrl.isNotBlank()) {
-                            OutlinedButton(
-                                onClick = { onOpenReleaseUrl(status.releaseUrl) },
-                                modifier = Modifier.minimumInteractiveComponentSize(),
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Release page")
-                            }
-                        }
-                    }
-                }
-                is UpdateStatus.Downloading -> {
-                    val pctText = if (status.totalBytes > 0L) "${(status.progress * 100).toInt()}%" else "…"
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Downloading ${status.release.versionName}",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            text = pctText,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    if (status.totalBytes > 0L) {
-                        LinearProgressIndicator(
-                            progress = { status.progress },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Text(
-                            text = "${ByteSizeFormatter.format(status.downloadedBytes)} / ${ByteSizeFormatter.format(status.totalBytes)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        Text(
-                            text = ByteSizeFormatter.format(status.downloadedBytes),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                is UpdateStatus.ReadyToInstall -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                text = "Ready to install v${status.release.versionName}",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            val sizeLabel = if (status.fileSizeBytes > 0L) "${ByteSizeFormatter.format(status.fileSizeBytes)} · " else ""
-                            Text(
-                                text = "${sizeLabel}SHA-256: ${status.verifiedSha256.take(16)}…",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Button(
-                            onClick = { onInstall(File(status.localApkPath)) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize(),
-                        ) {
-                            Icon(Icons.Rounded.InstallMobile, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.settings_install_update))
-                        }
-                        OutlinedButton(
-                            onClick = onClearCache,
-                            modifier = Modifier.minimumInteractiveComponentSize(),
-                        ) {
-                            Text(stringResource(R.string.action_cancel))
-                        }
-                    }
-                }
-                is UpdateStatus.Error -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Rounded.ErrorOutline,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = status.message,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = onCheck,
-                            modifier = Modifier.minimumInteractiveComponentSize(),
-                        ) {
-                            Text(stringResource(R.string.action_retry))
-                        }
-                        if (status.fallbackUrl.isNotBlank()) {
-                            OutlinedButton(
-                                onClick = { onOpenReleaseUrl(status.fallbackUrl) },
-                                modifier = Modifier.minimumInteractiveComponentSize(),
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("GitHub Releases")
-                            }
-                        }
-                    }
-                }
+                    },
+                )
             }
         }
     }

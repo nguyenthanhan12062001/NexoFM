@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderShared
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -77,6 +79,10 @@ import java.io.File
 
 enum class SettingsSubPage {
     HUB,
+    GENERAL,
+    INTERFACE,
+    FILE_MANAGEMENT,
+    COMPRESSION,
     APPEARANCE,
     INDEXING,
     ACCESS,
@@ -118,6 +124,59 @@ data class SettingsUiState(
     val shizukuStatus: ShizukuStatusSnapshot = ShizukuStatusSnapshot(),
     val indexProgress: IndexProgress = IndexProgress(),
     val hasStoragePermission: Boolean = true,
+
+    // General
+    val sourceDirectory: String = "/storage/emulated/0",
+    val externalStorageAction: String = "Browse",
+    val storageOpenAction: String = "Open",
+    val fileOpenAction: String = "View",
+    val confirmBeforeCancel: Boolean = true,
+    val confirmBeforeOverwrite: Boolean = true,
+    val backButtonBehavior: String = "Parent Folder",
+    val deleteAfterCompression: Boolean = false,
+    val interactivePaste: Boolean = true,
+    val useCustomArchiveDir: Boolean = false,
+    val archiveDirectory: String = "/storage/emulated/0/Download",
+
+    // Interface
+    val toolbarColor: String = "Default",
+    val fileIconTheme: String = "Modern",
+    val folderColor: String = "Cyan",
+    val showFab: Boolean = true,
+    val transparentAddButtons: Boolean = false,
+    val listItemSize: String = "Medium",
+    val fontSize: String = "Normal",
+    val backgroundStyle: String = "Default",
+    val customBackgroundPath: String = "",
+    val enableAnimations: Boolean = true,
+    val enableFastScroll: Boolean = true,
+    val showFavoritesPanel: Boolean = true,
+
+    // File Management
+    val defaultSortField: String = "NAME",
+    val defaultSortDirection: String = "ASCENDING",
+    val showParentDirectory: Boolean = true,
+    val showHiddenFiles: Boolean = false,
+    val defaultViewMode: String = "DETAILS",
+    val showFileSize: Boolean = true,
+    val showFileDate: Boolean = true,
+    val showFileTime: Boolean = false,
+    val showThumbnails: Boolean = true,
+    val pdfThumbnails: Boolean = true,
+    val videoThumbnails: Boolean = true,
+    val musicArtwork: Boolean = true,
+    val apkIcons: Boolean = true,
+
+    // Compression
+    val openFilesDirectlyFromArchive: Boolean = true,
+    val sevenZipCompressionLevel: Int = 5,
+    val zipCompressionLevel: Int = 6,
+    val forceAllCompressionLevels: Boolean = false,
+    val defaultCharacterEncoding: String = "UTF-8",
+    val compressionParallelism: Int = 4,
+    val sevenZipMethod: String = "LZMA2",
+    val solidCompression: Boolean = true,
+    val combinePipelineOperations: Boolean = true,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -148,6 +207,55 @@ fun SettingsScreen(
     onAddSafFolder: () -> Unit = {},
     onClearUpdateCache: () -> Unit = {},
     onOpenReleaseUrl: (String) -> Unit = {},
+
+    // Setters for new groups
+    onSetSourceDirectory: (String) -> Unit = {},
+    onSetExternalStorageAction: (String) -> Unit = {},
+    onSetStorageOpenAction: (String) -> Unit = {},
+    onSetFileOpenAction: (String) -> Unit = {},
+    onSetConfirmBeforeCancel: (Boolean) -> Unit = {},
+    onSetConfirmBeforeOverwrite: (Boolean) -> Unit = {},
+    onSetBackButtonBehavior: (String) -> Unit = {},
+    onSetDeleteAfterCompression: (Boolean) -> Unit = {},
+    onSetInteractivePaste: (Boolean) -> Unit = {},
+    onSetUseCustomArchiveDir: (Boolean) -> Unit = {},
+    onSetArchiveDirectory: (String) -> Unit = {},
+
+    onSetToolbarColor: (String) -> Unit = {},
+    onSetFileIconTheme: (String) -> Unit = {},
+    onSetFolderColor: (String) -> Unit = {},
+    onSetShowFab: (Boolean) -> Unit = {},
+    onSetTransparentAddButtons: (Boolean) -> Unit = {},
+    onSetListItemSize: (String) -> Unit = {},
+    onSetFontSize: (String) -> Unit = {},
+    onSetBackgroundStyle: (String) -> Unit = {},
+    onSetEnableAnimations: (Boolean) -> Unit = {},
+    onSetEnableFastScroll: (Boolean) -> Unit = {},
+    onSetShowFavoritesPanel: (Boolean) -> Unit = {},
+
+    onSetDefaultSortField: (String) -> Unit = {},
+    onSetDefaultSortDirection: (String) -> Unit = {},
+    onSetShowParentDirectory: (Boolean) -> Unit = {},
+    onSetShowHiddenFiles: (Boolean) -> Unit = {},
+    onSetDefaultViewMode: (String) -> Unit = {},
+    onSetShowFileSize: (Boolean) -> Unit = {},
+    onSetShowFileDate: (Boolean) -> Unit = {},
+    onSetShowThumbnails: (Boolean) -> Unit = {},
+    onSetPdfThumbnails: (Boolean) -> Unit = {},
+    onSetVideoThumbnails: (Boolean) -> Unit = {},
+    onSetMusicArtwork: (Boolean) -> Unit = {},
+    onSetApkIcons: (Boolean) -> Unit = {},
+
+    onSetOpenFilesDirectlyFromArchive: (Boolean) -> Unit = {},
+    onSetSevenZipCompressionLevel: (Int) -> Unit = {},
+    onSetZipCompressionLevel: (Int) -> Unit = {},
+    onSetForceAllCompressionLevels: (Boolean) -> Unit = {},
+    onSetDefaultCharacterEncoding: (String) -> Unit = {},
+    onSetCompressionParallelism: (Int) -> Unit = {},
+    onSetSevenZipMethod: (String) -> Unit = {},
+    onSetSolidCompression: (Boolean) -> Unit = {},
+    onSetCombinePipelineOperations: (Boolean) -> Unit = {},
+
     initialSubPage: SettingsSubPage = SettingsSubPage.HUB,
     modifier: Modifier = Modifier,
 ) {
@@ -160,7 +268,6 @@ fun SettingsScreen(
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showWipeConfirm by remember { mutableStateOf(false) }
 
-    // Back priority inside Settings: Dialogs -> Search field -> SubPage back to Hub -> Exit Settings
     BackHandler(enabled = showLanguageDialog) { showLanguageDialog = false }
     BackHandler(enabled = showWipeConfirm) { showWipeConfirm = false }
     BackHandler(enabled = searchOpen && !showLanguageDialog && !showWipeConfirm) {
@@ -173,6 +280,10 @@ fun SettingsScreen(
 
     val topBarTitle = when (activePage) {
         SettingsSubPage.HUB -> stringResource(R.string.settings_title)
+        SettingsSubPage.GENERAL -> "General (Chung)"
+        SettingsSubPage.INTERFACE -> "Interface (Giao diện)"
+        SettingsSubPage.FILE_MANAGEMENT -> "File Management (Quản lý tệp tin)"
+        SettingsSubPage.COMPRESSION -> "Compression (Nén và giải nén)"
         SettingsSubPage.APPEARANCE -> stringResource(R.string.settings_appearance)
         SettingsSubPage.INDEXING -> stringResource(R.string.settings_indexing)
         SettingsSubPage.ACCESS -> stringResource(R.string.settings_access_permissions)
@@ -247,6 +358,10 @@ fun SettingsScreen(
             when (activePage) {
                 SettingsSubPage.HUB -> {
                     val q = searchQuery.trim().lowercase()
+                    val showGeneral = q.isEmpty() || "general storage operation archive".contains(q)
+                    val showInterface = q.isEmpty() || "interface appearance theme font background".contains(q)
+                    val showFileMgmt = q.isEmpty() || "file management sort directory thumbnail".contains(q)
+                    val showComp = q.isEmpty() || "compression 7z zip encoding threads".contains(q)
                     val showAppearance = q.isEmpty() || "appearance theme dynamic language".contains(q)
                     val showIndexing = q.isEmpty() || "storage indexing cache verify copy search".contains(q)
                     val showAccess = q.isEmpty() || "access permissions shizuku storage saf".contains(q)
@@ -258,6 +373,63 @@ fun SettingsScreen(
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
+                        if (showGeneral) {
+                            item(key = "group_general") {
+                                SettingsGroupCard(title = "General (Chung)") {
+                                    SettingsRow(
+                                        icon = Icons.Rounded.Settings,
+                                        iconTint = MaterialTheme.colorScheme.primary,
+                                        title = "Storage & Operation Settings",
+                                        subtitle = "Source folder, confirmations & archive path",
+                                        onClick = { activePage = SettingsSubPage.GENERAL },
+                                        trailing = { Chevron() },
+                                    )
+                                }
+                            }
+                        }
+                        if (showInterface) {
+                            item(key = "group_interface") {
+                                SettingsGroupCard(title = "Interface (Giao diện)") {
+                                    SettingsRow(
+                                        icon = Icons.Rounded.Palette,
+                                        iconTint = palette.archiveTint,
+                                        title = "Appearance & Visual Effects",
+                                        subtitle = "FAB, item sizes, animations & fast scroll",
+                                        onClick = { activePage = SettingsSubPage.INTERFACE },
+                                        trailing = { Chevron() },
+                                    )
+                                }
+                            }
+                        }
+                        if (showFileMgmt) {
+                            item(key = "group_file_mgmt") {
+                                SettingsGroupCard(title = "File Management (Quản lý tệp tin)") {
+                                    SettingsRow(
+                                        icon = Icons.Rounded.Storage,
+                                        iconTint = palette.docTint,
+                                        title = "Sorting, Display & Thumbnails",
+                                        subtitle = "Sort rules, hidden files & thumbnails",
+                                        onClick = { activePage = SettingsSubPage.FILE_MANAGEMENT },
+                                        trailing = { Chevron() },
+                                    )
+                                }
+                            }
+                        }
+                        if (showComp) {
+                            item(key = "group_compression") {
+                                SettingsGroupCard(title = "Compression (Nén và giải nén)") {
+                                    SettingsRow(
+                                        icon = Icons.Rounded.Download,
+                                        iconTint = palette.codeTint,
+                                        title = "Archive & Compression Engine",
+                                        subtitle = "7z/ZIP levels, parallelism & methods",
+                                        onClick = { activePage = SettingsSubPage.COMPRESSION },
+                                        trailing = { Chevron() },
+                                    )
+                                }
+                            }
+                        }
+
                         if (showAppearance) {
                             item(key = "group_appearance") {
                                 SettingsGroupCard(title = stringResource(R.string.settings_appearance)) {
@@ -436,6 +608,61 @@ fun SettingsScreen(
                         }
                     }
                 }
+                SettingsSubPage.GENERAL -> GeneralDetailPage(
+                    state = state,
+                    onSetSourceDirectory = onSetSourceDirectory,
+                    onSetExternalStorageAction = onSetExternalStorageAction,
+                    onSetStorageOpenAction = onSetStorageOpenAction,
+                    onSetFileOpenAction = onSetFileOpenAction,
+                    onSetConfirmBeforeCancel = onSetConfirmBeforeCancel,
+                    onSetConfirmBeforeOverwrite = onSetConfirmBeforeOverwrite,
+                    onSetBackButtonBehavior = onSetBackButtonBehavior,
+                    onSetDeleteAfterCompression = onSetDeleteAfterCompression,
+                    onSetInteractivePaste = onSetInteractivePaste,
+                    onSetUseCustomArchiveDir = onSetUseCustomArchiveDir,
+                    onSetArchiveDirectory = onSetArchiveDirectory,
+                )
+                SettingsSubPage.INTERFACE -> InterfaceDetailPage(
+                    state = state,
+                    onSetToolbarColor = onSetToolbarColor,
+                    onSetFileIconTheme = onSetFileIconTheme,
+                    onSetFolderColor = onSetFolderColor,
+                    onSetShowFab = onSetShowFab,
+                    onSetTransparentAddButtons = onSetTransparentAddButtons,
+                    onSetListItemSize = onSetListItemSize,
+                    onSetFontSize = onSetFontSize,
+                    onSetBackgroundStyle = onSetBackgroundStyle,
+                    onSetEnableAnimations = onSetEnableAnimations,
+                    onSetEnableFastScroll = onSetEnableFastScroll,
+                    onSetShowFavoritesPanel = onSetShowFavoritesPanel,
+                )
+                SettingsSubPage.FILE_MANAGEMENT -> FileManagementDetailPage(
+                    state = state,
+                    onSetDefaultSortField = onSetDefaultSortField,
+                    onSetDefaultSortDirection = onSetDefaultSortDirection,
+                    onSetShowParentDirectory = onSetShowParentDirectory,
+                    onSetShowHiddenFiles = onSetShowHiddenFiles,
+                    onSetDefaultViewMode = onSetDefaultViewMode,
+                    onSetShowFileSize = onSetShowFileSize,
+                    onSetShowFileDate = onSetShowFileDate,
+                    onSetShowThumbnails = onSetShowThumbnails,
+                    onSetPdfThumbnails = onSetPdfThumbnails,
+                    onSetVideoThumbnails = onSetVideoThumbnails,
+                    onSetMusicArtwork = onSetMusicArtwork,
+                    onSetApkIcons = onSetApkIcons,
+                )
+                SettingsSubPage.COMPRESSION -> CompressionDetailPage(
+                    state = state,
+                    onSetOpenFilesDirectlyFromArchive = onSetOpenFilesDirectlyFromArchive,
+                    onSetSevenZipCompressionLevel = onSetSevenZipCompressionLevel,
+                    onSetZipCompressionLevel = onSetZipCompressionLevel,
+                    onSetForceAllCompressionLevels = onSetForceAllCompressionLevels,
+                    onSetDefaultCharacterEncoding = onSetDefaultCharacterEncoding,
+                    onSetCompressionParallelism = onSetCompressionParallelism,
+                    onSetSevenZipMethod = onSetSevenZipMethod,
+                    onSetSolidCompression = onSetSolidCompression,
+                    onSetCombinePipelineOperations = onSetCombinePipelineOperations,
+                )
                 SettingsSubPage.APPEARANCE -> AppearanceDetailPage(
                     state = state,
                     onChangeThemeMode = onChangeThemeMode,
@@ -522,7 +749,7 @@ fun SettingsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                 ) {
-                    Text(stringResource(R.string.action_confirm))
+                    Text("Wipe Data")
                 }
             },
             dismissButton = {
@@ -540,33 +767,6 @@ private fun Chevron() {
         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
         contentDescription = null,
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.size(18.dp),
+        modifier = Modifier.size(20.dp),
     )
-}
-
-@Preview(name = "Settings Dark", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
-@Composable
-private fun SettingsScreenPreview() {
-    NexoTheme(themeMode = ThemeMode.DARK, dynamicColor = false) {
-        SettingsScreen(
-            state = SettingsUiState(),
-            onBack = {},
-            onChangeThemeMode = {},
-            onToggleDynamicColor = {},
-            onChangeLanguage = {},
-            onToggleVerifyCopy = {},
-            onToggleBoostFrequent = {},
-            onToggleSaveHistory = {},
-            onClearCache = {},
-            onRebuildIndex = {},
-            onChangeUpdateChannel = {},
-            onCheckUpdates = {},
-            onDownloadUpdate = {},
-            onInstallUpdate = {},
-            onRestoreTrashEntry = {},
-            onDeleteTrashForever = {},
-            onReplayOnboarding = {},
-            onWipeAllData = {},
-        )
-    }
 }

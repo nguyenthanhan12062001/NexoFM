@@ -3,31 +3,31 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "2.1.0",
-    "versionCode": 20100,
+    "versionName": "2.2.0",
+    "versionCode": 20200,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-09",
-    "tag": "v2.1.0",
+    "tag": "v2.2.0",
     "status": "released",
-    "apkName": "nexo-file-stable-2.1.0.apk",
+    "apkName": "nexo-file-stable-2.2.0.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 2.1.0: Thêm thanh cuộn động (scrollbar) ẩn/hiện thông minh ở các tab Tệp, Tìm kiếm và Tác vụ, nâng cấp trải nghiệm cuộn mượt mà.",
-      "en": "Release 2.1.0: Added smart dynamic fading scrollbars to Browse, Search, and Tasks tabs for polished navigation UX."
+      "vi": "Phiên bản 2.2.0: Mở rộng toàn diện hệ thống Cài đặt với 4 nhóm chuyên sâu (General, Interface, File Management, Compression), đồng bộ tùy chọn hiển thị tệp và nén nâng cao.",
+      "en": "Release 2.2.0: Expanded comprehensive Settings suite with 4 advanced configuration groups (General, Interface, File Management, Compression)."
     }
   },
   "beta": {
-    "versionName": "2.2.0-beta.1",
-    "versionCode": 20201,
+    "versionName": "2.3.0-beta.1",
+    "versionCode": 20301,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-09",
-    "tag": "v2.2.0-beta.1",
+    "tag": "v2.3.0-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-2.2.0-beta.1.apk",
+    "apkName": "nexo-file-beta-2.3.0-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 2.2.0-beta.1: Tích hợp scrollbar động cho danh sách tệp, lịch sử tìm kiếm và trung tâm tác vụ.",
-      "en": "Beta 2.2.0-beta.1: Dynamic scrollbars integration for Browse, Search, and Tasks lists."
+      "vi": "Bản thử nghiệm 2.3.0-beta.1: Cấu hình cài đặt chi tiết và tối ưu hóa hiệu suất engine nén/giải nén.",
+      "en": "Beta 2.3.0-beta.1: Detailed settings configuration and archive engine performance optimization."
     }
   },
   "history": [
@@ -110,6 +110,22 @@
       "releaseDate": "2026-12-09",
       "tag": "v2.2.0-beta.1",
       "notes": "Dynamic scrollbars integration for Browse, Search, and Tasks lists."
+    },
+    {
+      "channel": "stable",
+      "versionName": "2.2.0",
+      "versionCode": 20200,
+      "releaseDate": "2026-12-09",
+      "tag": "v2.2.0",
+      "notes": "Expanded comprehensive Settings suite with 4 advanced configuration groups (General, Interface, File Management, Compression)."
+    },
+    {
+      "channel": "beta",
+      "versionName": "2.3.0-beta.1",
+      "versionCode": 20301,
+      "releaseDate": "2026-12-09",
+      "tag": "v2.3.0-beta.1",
+      "notes": "Detailed settings configuration and archive engine performance optimization."
     }
   ]
 }

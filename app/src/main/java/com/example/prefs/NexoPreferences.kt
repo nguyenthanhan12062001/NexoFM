@@ -29,6 +29,59 @@ data class NexoAppPreferences(
     val trashRetentionDays: Int = 14,
     val recentDestinations: List<String> = emptyList(),
     val useShizuku: Boolean = true,
+
+    // 1. General
+    val sourceDirectory: String = "/storage/emulated/0",
+    val externalStorageAction: String = "Browse",
+    val storageOpenAction: String = "Open",
+    val fileOpenAction: String = "View",
+    val confirmBeforeCancel: Boolean = true,
+    val confirmBeforeOverwrite: Boolean = true,
+    val backButtonBehavior: String = "Parent Folder",
+    val deleteAfterCompression: Boolean = false,
+    val interactivePaste: Boolean = true,
+    val useCustomArchiveDir: Boolean = false,
+    val archiveDirectory: String = "/storage/emulated/0/Download",
+
+    // 2. Interface
+    val toolbarColor: String = "Default",
+    val fileIconTheme: String = "Modern",
+    val folderColor: String = "Cyan",
+    val showFab: Boolean = true,
+    val transparentAddButtons: Boolean = false,
+    val listItemSize: String = "Medium",
+    val fontSize: String = "Normal",
+    val backgroundStyle: String = "Default",
+    val customBackgroundPath: String = "",
+    val enableAnimations: Boolean = true,
+    val enableFastScroll: Boolean = true,
+    val showFavoritesPanel: Boolean = true,
+
+    // 3. File Management
+    val defaultSortField: String = "NAME",
+    val defaultSortDirection: String = "ASCENDING",
+    val showParentDirectory: Boolean = true,
+    val showHiddenFiles: Boolean = false,
+    val defaultViewMode: String = "DETAILS",
+    val showFileSize: Boolean = true,
+    val showFileDate: Boolean = true,
+    val showFileTime: Boolean = false,
+    val showThumbnails: Boolean = true,
+    val pdfThumbnails: Boolean = true,
+    val videoThumbnails: Boolean = true,
+    val musicArtwork: Boolean = true,
+    val apkIcons: Boolean = true,
+
+    // 4. Compression
+    val openFilesDirectlyFromArchive: Boolean = true,
+    val sevenZipCompressionLevel: Int = 5,
+    val zipCompressionLevel: Int = 6,
+    val forceAllCompressionLevels: Boolean = false,
+    val defaultCharacterEncoding: String = "UTF-8",
+    val compressionParallelism: Int = 4,
+    val sevenZipMethod: String = "LZMA2",
+    val solidCompression: Boolean = true,
+    val combinePipelineOperations: Boolean = true,
 )
 
 class NexoPreferencesRepository(private val context: Context) {
@@ -46,6 +99,59 @@ class NexoPreferencesRepository(private val context: Context) {
         val TRASH_RETENTION_DAYS = intPreferencesKey("trash_retention_days")
         val RECENT_DESTINATIONS = stringPreferencesKey("recent_destinations")
         val USE_SHIZUKU = booleanPreferencesKey("use_shizuku")
+
+        // General keys
+        val SOURCE_DIRECTORY = stringPreferencesKey("source_directory")
+        val EXTERNAL_STORAGE_ACTION = stringPreferencesKey("external_storage_action")
+        val STORAGE_OPEN_ACTION = stringPreferencesKey("storage_open_action")
+        val FILE_OPEN_ACTION = stringPreferencesKey("file_open_action")
+        val CONFIRM_BEFORE_CANCEL = booleanPreferencesKey("confirm_before_cancel")
+        val CONFIRM_BEFORE_OVERWRITE = booleanPreferencesKey("confirm_before_overwrite")
+        val BACK_BUTTON_BEHAVIOR = stringPreferencesKey("back_button_behavior")
+        val DELETE_AFTER_COMPRESSION = booleanPreferencesKey("delete_after_compression")
+        val INTERACTIVE_PASTE = booleanPreferencesKey("interactive_paste")
+        val USE_CUSTOM_ARCHIVE_DIR = booleanPreferencesKey("use_custom_archive_dir")
+        val ARCHIVE_DIRECTORY = stringPreferencesKey("archive_directory")
+
+        // Interface keys
+        val TOOLBAR_COLOR = stringPreferencesKey("toolbar_color")
+        val FILE_ICON_THEME = stringPreferencesKey("file_icon_theme")
+        val FOLDER_COLOR = stringPreferencesKey("folder_color")
+        val SHOW_FAB = booleanPreferencesKey("show_fab")
+        val TRANSPARENT_ADD_BUTTONS = booleanPreferencesKey("transparent_add_buttons")
+        val LIST_ITEM_SIZE = stringPreferencesKey("list_item_size")
+        val FONT_SIZE = stringPreferencesKey("font_size")
+        val BACKGROUND_STYLE = stringPreferencesKey("background_style")
+        val CUSTOM_BACKGROUND_PATH = stringPreferencesKey("custom_background_path")
+        val ENABLE_ANIMATIONS = booleanPreferencesKey("enable_animations")
+        val ENABLE_FAST_SCROLL = booleanPreferencesKey("enable_fast_scroll")
+        val SHOW_FAVORITES_PANEL = booleanPreferencesKey("show_favorites_panel")
+
+        // File Management keys
+        val DEFAULT_SORT_FIELD = stringPreferencesKey("default_sort_field")
+        val DEFAULT_SORT_DIRECTION = stringPreferencesKey("default_sort_direction")
+        val SHOW_PARENT_DIRECTORY = booleanPreferencesKey("show_parent_directory")
+        val SHOW_HIDDEN_FILES = booleanPreferencesKey("show_hidden_files")
+        val DEFAULT_VIEW_MODE = stringPreferencesKey("default_view_mode")
+        val SHOW_FILE_SIZE = booleanPreferencesKey("show_file_size")
+        val SHOW_FILE_DATE = booleanPreferencesKey("show_file_date")
+        val SHOW_FILE_TIME = booleanPreferencesKey("show_file_time")
+        val SHOW_THUMBNAILS = booleanPreferencesKey("show_thumbnails")
+        val PDF_THUMBNAILS = booleanPreferencesKey("pdf_thumbnails")
+        val VIDEO_THUMBNAILS = booleanPreferencesKey("video_thumbnails")
+        val MUSIC_ARTWORK = booleanPreferencesKey("music_artwork")
+        val APK_ICONS = booleanPreferencesKey("apk_icons")
+
+        // Compression keys
+        val OPEN_FILES_DIRECTLY = booleanPreferencesKey("open_files_directly")
+        val SEVEN_ZIP_LEVEL = intPreferencesKey("seven_zip_level")
+        val ZIP_LEVEL = intPreferencesKey("zip_level")
+        val FORCE_ALL_LEVELS = booleanPreferencesKey("force_all_levels")
+        val DEFAULT_ENCODING = stringPreferencesKey("default_encoding")
+        val COMPRESSION_PARALLELISM = intPreferencesKey("compression_parallelism")
+        val SEVEN_ZIP_METHOD = stringPreferencesKey("seven_zip_method")
+        val SOLID_COMPRESSION = booleanPreferencesKey("solid_compression")
+        val COMBINE_PIPELINE = booleanPreferencesKey("combine_pipeline")
     }
 
     val preferences: Flow<NexoAppPreferences> = context.nexoDataStore.data.map { prefs ->
@@ -65,55 +171,78 @@ class NexoPreferencesRepository(private val context: Context) {
             recentDestinations = (prefs[Keys.RECENT_DESTINATIONS] ?: "")
                 .split("|").filter { it.isNotBlank() },
             useShizuku = prefs[Keys.USE_SHIZUKU] ?: true,
+
+            sourceDirectory = prefs[Keys.SOURCE_DIRECTORY] ?: "/storage/emulated/0",
+            externalStorageAction = prefs[Keys.EXTERNAL_STORAGE_ACTION] ?: "Browse",
+            storageOpenAction = prefs[Keys.STORAGE_OPEN_ACTION] ?: "Open",
+            fileOpenAction = prefs[Keys.FILE_OPEN_ACTION] ?: "View",
+            confirmBeforeCancel = prefs[Keys.CONFIRM_BEFORE_CANCEL] ?: true,
+            confirmBeforeOverwrite = prefs[Keys.CONFIRM_BEFORE_OVERWRITE] ?: true,
+            backButtonBehavior = prefs[Keys.BACK_BUTTON_BEHAVIOR] ?: "Parent Folder",
+            deleteAfterCompression = prefs[Keys.DELETE_AFTER_COMPRESSION] ?: false,
+            interactivePaste = prefs[Keys.INTERACTIVE_PASTE] ?: true,
+            useCustomArchiveDir = prefs[Keys.USE_CUSTOM_ARCHIVE_DIR] ?: false,
+            archiveDirectory = prefs[Keys.ARCHIVE_DIRECTORY] ?: "/storage/emulated/0/Download",
+
+            toolbarColor = prefs[Keys.TOOLBAR_COLOR] ?: "Default",
+            fileIconTheme = prefs[Keys.FILE_ICON_THEME] ?: "Modern",
+            folderColor = prefs[Keys.FOLDER_COLOR] ?: "Cyan",
+            showFab = prefs[Keys.SHOW_FAB] ?: true,
+            transparentAddButtons = prefs[Keys.TRANSPARENT_ADD_BUTTONS] ?: false,
+            listItemSize = prefs[Keys.LIST_ITEM_SIZE] ?: "Medium",
+            fontSize = prefs[Keys.FONT_SIZE] ?: "Normal",
+            backgroundStyle = prefs[Keys.BACKGROUND_STYLE] ?: "Default",
+            customBackgroundPath = prefs[Keys.CUSTOM_BACKGROUND_PATH] ?: "",
+            enableAnimations = prefs[Keys.ENABLE_ANIMATIONS] ?: true,
+            enableFastScroll = prefs[Keys.ENABLE_FAST_SCROLL] ?: true,
+            showFavoritesPanel = prefs[Keys.SHOW_FAVORITES_PANEL] ?: true,
+
+            defaultSortField = prefs[Keys.DEFAULT_SORT_FIELD] ?: "NAME",
+            defaultSortDirection = prefs[Keys.DEFAULT_SORT_DIRECTION] ?: "ASCENDING",
+            showParentDirectory = prefs[Keys.SHOW_PARENT_DIRECTORY] ?: true,
+            showHiddenFiles = prefs[Keys.SHOW_HIDDEN_FILES] ?: false,
+            defaultViewMode = prefs[Keys.DEFAULT_VIEW_MODE] ?: "DETAILS",
+            showFileSize = prefs[Keys.SHOW_FILE_SIZE] ?: true,
+            showFileDate = prefs[Keys.SHOW_FILE_DATE] ?: true,
+            showFileTime = prefs[Keys.SHOW_FILE_TIME] ?: false,
+            showThumbnails = prefs[Keys.SHOW_THUMBNAILS] ?: true,
+            pdfThumbnails = prefs[Keys.PDF_THUMBNAILS] ?: true,
+            videoThumbnails = prefs[Keys.VIDEO_THUMBNAILS] ?: true,
+            musicArtwork = prefs[Keys.MUSIC_ARTWORK] ?: true,
+            apkIcons = prefs[Keys.APK_ICONS] ?: true,
+
+            openFilesDirectlyFromArchive = prefs[Keys.OPEN_FILES_DIRECTLY] ?: true,
+            sevenZipCompressionLevel = prefs[Keys.SEVEN_ZIP_LEVEL] ?: 5,
+            zipCompressionLevel = prefs[Keys.ZIP_LEVEL] ?: 6,
+            forceAllCompressionLevels = prefs[Keys.FORCE_ALL_LEVELS] ?: false,
+            defaultCharacterEncoding = prefs[Keys.DEFAULT_ENCODING] ?: "UTF-8",
+            compressionParallelism = prefs[Keys.COMPRESSION_PARALLELISM] ?: 4,
+            sevenZipMethod = prefs[Keys.SEVEN_ZIP_METHOD] ?: "LZMA2",
+            solidCompression = prefs[Keys.SOLID_COMPRESSION] ?: true,
+            combinePipelineOperations = prefs[Keys.COMBINE_PIPELINE] ?: true,
         )
     }
 
-    suspend fun setThemeMode(mode: ThemeMode) {
-        context.nexoDataStore.edit { it[Keys.THEME_MODE] = mode.name }
-    }
-
-    suspend fun setDynamicColor(enabled: Boolean) {
-        context.nexoDataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
-    }
-
-    suspend fun setLanguageTag(tag: String) {
-        context.nexoDataStore.edit { it[Keys.LANGUAGE_TAG] = tag }
-    }
-
-    suspend fun setUpdateChannel(channel: UpdateChannel) {
-        context.nexoDataStore.edit { it[Keys.UPDATE_CHANNEL] = channel.name }
-    }
-
-    suspend fun completeOnboarding() {
-        context.nexoDataStore.edit { it[Keys.ONBOARDING_DONE] = true }
-    }
-
+    suspend fun setThemeMode(mode: ThemeMode) { context.nexoDataStore.edit { it[Keys.THEME_MODE] = mode.name } }
+    suspend fun setDynamicColor(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled } }
+    suspend fun setLanguageTag(tag: String) { context.nexoDataStore.edit { it[Keys.LANGUAGE_TAG] = tag } }
+    suspend fun setUpdateChannel(channel: UpdateChannel) { context.nexoDataStore.edit { it[Keys.UPDATE_CHANNEL] = channel.name } }
+    suspend fun completeOnboarding() { context.nexoDataStore.edit { it[Keys.ONBOARDING_DONE] = true } }
     suspend fun resetOnboardingAndDiscovery() {
         context.nexoDataStore.edit {
             it[Keys.ONBOARDING_DONE] = false
             it[Keys.DISCOVERED_FEATURES] = emptySet()
         }
     }
-
     suspend fun markFeatureDiscovered(featureKey: String) {
         context.nexoDataStore.edit { prefs ->
             val current = prefs[Keys.DISCOVERED_FEATURES] ?: emptySet()
             prefs[Keys.DISCOVERED_FEATURES] = current + featureKey
         }
     }
-
-    suspend fun setVerifyAfterCopy(enabled: Boolean) {
-        context.nexoDataStore.edit { it[Keys.VERIFY_COPY] = enabled }
-    }
-
-    suspend fun setBoostFrequentSearch(enabled: Boolean) {
-        context.nexoDataStore.edit { it[Keys.BOOST_FREQUENT] = enabled }
-    }
-
-    suspend fun setSaveSearchHistory(enabled: Boolean) {
-        context.nexoDataStore.edit { it[Keys.SAVE_SEARCH_HISTORY] = enabled }
-    }
-
+    suspend fun setVerifyAfterCopy(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.VERIFY_COPY] = enabled } }
+    suspend fun setBoostFrequentSearch(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.BOOST_FREQUENT] = enabled } }
+    suspend fun setSaveSearchHistory(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.SAVE_SEARCH_HISTORY] = enabled } }
     suspend fun addRecentDestination(path: String) {
         context.nexoDataStore.edit { prefs ->
             val existing = (prefs[Keys.RECENT_DESTINATIONS] ?: "").split("|").filter { it.isNotBlank() }
@@ -121,12 +250,60 @@ class NexoPreferencesRepository(private val context: Context) {
             prefs[Keys.RECENT_DESTINATIONS] = updated.joinToString("|")
         }
     }
+    suspend fun setUseShizuku(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.USE_SHIZUKU] = enabled } }
 
-    suspend fun setUseShizuku(enabled: Boolean) {
-        context.nexoDataStore.edit { it[Keys.USE_SHIZUKU] = enabled }
-    }
+    // General Setters
+    suspend fun setSourceDirectory(dir: String) { context.nexoDataStore.edit { it[Keys.SOURCE_DIRECTORY] = dir } }
+    suspend fun setExternalStorageAction(action: String) { context.nexoDataStore.edit { it[Keys.EXTERNAL_STORAGE_ACTION] = action } }
+    suspend fun setStorageOpenAction(action: String) { context.nexoDataStore.edit { it[Keys.STORAGE_OPEN_ACTION] = action } }
+    suspend fun setFileOpenAction(action: String) { context.nexoDataStore.edit { it[Keys.FILE_OPEN_ACTION] = action } }
+    suspend fun setConfirmBeforeCancel(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.CONFIRM_BEFORE_CANCEL] = enabled } }
+    suspend fun setConfirmBeforeOverwrite(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.CONFIRM_BEFORE_OVERWRITE] = enabled } }
+    suspend fun setBackButtonBehavior(behavior: String) { context.nexoDataStore.edit { it[Keys.BACK_BUTTON_BEHAVIOR] = behavior } }
+    suspend fun setDeleteAfterCompression(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.DELETE_AFTER_COMPRESSION] = enabled } }
+    suspend fun setInteractivePaste(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.INTERACTIVE_PASTE] = enabled } }
+    suspend fun setUseCustomArchiveDir(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.USE_CUSTOM_ARCHIVE_DIR] = enabled } }
+    suspend fun setArchiveDirectory(dir: String) { context.nexoDataStore.edit { it[Keys.ARCHIVE_DIRECTORY] = dir } }
 
-    suspend fun clearAll() {
-        context.nexoDataStore.edit { it.clear() }
-    }
+    // Interface Setters
+    suspend fun setToolbarColor(color: String) { context.nexoDataStore.edit { it[Keys.TOOLBAR_COLOR] = color } }
+    suspend fun setFileIconTheme(theme: String) { context.nexoDataStore.edit { it[Keys.FILE_ICON_THEME] = theme } }
+    suspend fun setFolderColor(color: String) { context.nexoDataStore.edit { it[Keys.FOLDER_COLOR] = color } }
+    suspend fun setShowFab(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.SHOW_FAB] = enabled } }
+    suspend fun setTransparentAddButtons(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.TRANSPARENT_ADD_BUTTONS] = enabled } }
+    suspend fun setListItemSize(size: String) { context.nexoDataStore.edit { it[Keys.LIST_ITEM_SIZE] = size } }
+    suspend fun setFontSize(size: String) { context.nexoDataStore.edit { it[Keys.FONT_SIZE] = size } }
+    suspend fun setBackgroundStyle(style: String) { context.nexoDataStore.edit { it[Keys.BACKGROUND_STYLE] = style } }
+    suspend fun setCustomBackgroundPath(path: String) { context.nexoDataStore.edit { it[Keys.CUSTOM_BACKGROUND_PATH] = path } }
+    suspend fun setEnableAnimations(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.ENABLE_ANIMATIONS] = enabled } }
+    suspend fun setEnableFastScroll(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.ENABLE_FAST_SCROLL] = enabled } }
+    suspend fun setShowFavoritesPanel(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.SHOW_FAVORITES_PANEL] = enabled } }
+
+    // File Management Setters
+    suspend fun setDefaultSortField(field: String) { context.nexoDataStore.edit { it[Keys.DEFAULT_SORT_FIELD] = field } }
+    suspend fun setDefaultSortDirection(dir: String) { context.nexoDataStore.edit { it[Keys.DEFAULT_SORT_DIRECTION] = dir } }
+    suspend fun setShowParentDirectory(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.SHOW_PARENT_DIRECTORY] = enabled } }
+    suspend fun setShowHiddenFiles(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.SHOW_HIDDEN_FILES] = enabled } }
+    suspend fun setDefaultViewMode(mode: String) { context.nexoDataStore.edit { it[Keys.DEFAULT_VIEW_MODE] = mode } }
+    suspend fun setShowFileSize(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.SHOW_FILE_SIZE] = enabled } }
+    suspend fun setShowFileDate(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.SHOW_FILE_DATE] = enabled } }
+    suspend fun setShowFileTime(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.SHOW_FILE_TIME] = enabled } }
+    suspend fun setShowThumbnails(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.SHOW_THUMBNAILS] = enabled } }
+    suspend fun setPdfThumbnails(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.PDF_THUMBNAILS] = enabled } }
+    suspend fun setVideoThumbnails(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.VIDEO_THUMBNAILS] = enabled } }
+    suspend fun setMusicArtwork(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.MUSIC_ARTWORK] = enabled } }
+    suspend fun setApkIcons(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.APK_ICONS] = enabled } }
+
+    // Compression Setters
+    suspend fun setOpenFilesDirectlyFromArchive(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.OPEN_FILES_DIRECTLY] = enabled } }
+    suspend fun setSevenZipCompressionLevel(level: Int) { context.nexoDataStore.edit { it[Keys.SEVEN_ZIP_LEVEL] = level } }
+    suspend fun setZipCompressionLevel(level: Int) { context.nexoDataStore.edit { it[Keys.ZIP_LEVEL] = level } }
+    suspend fun setForceAllCompressionLevels(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.FORCE_ALL_LEVELS] = enabled } }
+    suspend fun setDefaultCharacterEncoding(encoding: String) { context.nexoDataStore.edit { it[Keys.DEFAULT_ENCODING] = encoding } }
+    suspend fun setCompressionParallelism(threads: Int) { context.nexoDataStore.edit { it[Keys.COMPRESSION_PARALLELISM] = threads } }
+    suspend fun setSevenZipMethod(method: String) { context.nexoDataStore.edit { it[Keys.SEVEN_ZIP_METHOD] = method } }
+    suspend fun setSolidCompression(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.SOLID_COMPRESSION] = enabled } }
+    suspend fun setCombinePipelineOperations(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.COMBINE_PIPELINE] = enabled } }
+
+    suspend fun clearAll() { context.nexoDataStore.edit { it.clear() } }
 }
