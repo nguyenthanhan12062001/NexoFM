@@ -22,6 +22,7 @@ jobs:
     with:
       channel: stable
       sign_release: true
+      push_native_libs: true
     secrets:
       RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
       RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}

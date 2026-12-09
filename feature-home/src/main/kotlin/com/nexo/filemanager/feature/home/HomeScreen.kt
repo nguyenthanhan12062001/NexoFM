@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SdStorage
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -60,6 +61,8 @@ import com.nexo.filemanager.core.format.ByteSizeFormatter
 import com.nexo.filemanager.core.model.FileCategory
 import com.nexo.filemanager.core.model.FileEntry
 import com.nexo.filemanager.core.model.IndexProgress
+import com.nexo.filemanager.core.model.ShizukuAccessStatus
+import com.nexo.filemanager.core.model.ShizukuStatusSnapshot
 import com.nexo.filemanager.core.model.StorageSourceType
 import com.nexo.filemanager.core.model.StorageVolumeInfo
 import com.nexo.filemanager.designsystem.R
@@ -80,6 +83,7 @@ data class HomeUiState(
     val hasStoragePermission: Boolean = true,
     val updateBannerText: String? = null,
     val showDiscoveryCoachmark: Boolean = false,
+    val shizukuStatus: ShizukuStatusSnapshot = ShizukuStatusSnapshot(),
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -98,6 +102,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenUpdates: () -> Unit,
     onDismissCoachmark: () -> Unit,
+    onRequestShizuku: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val spacing = LocalNexoSpacing.current
@@ -216,11 +221,45 @@ fun HomeScreen(
 
             // Storage Volumes
             item(key = "volumes_header", contentType = "header") {
-                Text(
-                    text = stringResource(R.string.home_storage_sources),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = spacing.md, vertical = 4.dp),
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = spacing.md, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.home_storage_sources),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    if (state.shizukuStatus.status != ShizukuAccessStatus.NOT_INSTALLED) {
+                        AssistChip(
+                            onClick = onRequestShizuku,
+                            label = {
+                                Text(
+                                    if (state.shizukuStatus.isActive) {
+                                        stringResource(R.string.home_shizuku_active)
+                                    } else {
+                                        stringResource(R.string.home_shizuku_setup)
+                                    }
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Security,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = if (state.shizukuStatus.isActive) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            },
+                            modifier = Modifier.testTag("home_shizuku_chip"),
+                        )
+                    }
+                }
             }
 
             item(key = "volumes_row", contentType = "volumes") {

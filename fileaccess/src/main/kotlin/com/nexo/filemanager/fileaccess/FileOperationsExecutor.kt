@@ -21,30 +21,49 @@ data class FileOpOutcome(
 
 /**
  * Executes copy, move, rename, mkdir, trash-move, restore, permanent delete,
- * and FileProvider sharing/APK install intents safely with conflict resolution and optional post-copy hash verification.
+ * and FileProvider sharing/APK install intents safely with conflict resolution,
+ * optional post-copy hash verification, and Shizuku fallback for restricted paths.
  */
-class FileOperationsExecutor(private val context: Context) {
+class FileOperationsExecutor(
+    private val context: Context,
+    private val shizukuManager: ShizukuManager? = null,
+    private val isShizukuEnabled: () -> Boolean = { false },
+) {
 
     val trashRootDir: File
         get() = File(context.filesDir, ".nexo_trash").apply { mkdirs() }
 
-    fun createFolder(parentPath: String, folderName: String): Result<File> = runCatching {
+    private fun canUseShizuku(): Boolean =
+        isShizukuEnabled() && shizukuManager?.state?.value?.isGranted == true
+
+    suspend fun createFolder(parentPath: String, folderName: String): Result<File> = runCatching {
         val target = File(parentPath, folderName.trim())
         if (target.exists()) error("Folder already exists: ${target.name}")
-        if (!target.mkdirs()) error("Failed to create folder: ${target.absolutePath}")
+        val created = target.mkdirs()
+        if (!created) {
+            if (canUseShizuku() && shizukuManager?.mkdirs(target.absolutePath) == true) {
+                return@runCatching target
+            }
+            error("Failed to create folder: ${target.absolutePath}")
+        }
         target
     }
 
-    fun rename(sourcePath: String, newName: String): Result<File> = runCatching {
+    suspend fun rename(sourcePath: String, newName: String): Result<File> = runCatching {
         val src = File(sourcePath)
-        if (!src.exists()) error("Source does not exist")
         val dest = File(src.parentFile, newName.trim())
-        if (dest.exists()) error("Target name already exists: ${dest.name}")
-        if (!src.renameTo(dest)) error("Unable to rename ${src.name}")
-        dest
+        if (src.exists() && dest.exists()) error("Target name already exists: ${dest.name}")
+        if (src.exists() && src.renameTo(dest)) {
+            return@runCatching dest
+        }
+        if (canUseShizuku() && shizukuManager?.rename(sourcePath, dest.absolutePath) == true) {
+            return@runCatching dest
+        }
+        if (!src.exists()) error("Source does not exist")
+        error("Unable to rename ${src.name}")
     }
 
-    fun copyOrMove(
+    suspend fun copyOrMove(
         sources: List<String>,
         destinationDir: String,
         move: Boolean,
@@ -58,37 +77,55 @@ class FileOperationsExecutor(private val context: Context) {
         val created = mutableListOf<String>()
         val skipped = mutableListOf<String>()
         val failed = mutableMapOf<String, String>()
-        val destFolder = File(destinationDir).apply { mkdirs() }
+        val destFolder = File(destinationDir).apply {
+            if (!mkdirs() && !exists() && canUseShizuku()) {
+                shizukuManager?.mkdirs(absolutePath)
+            }
+        }
 
         sources.forEachIndexed { index, srcPath ->
             val srcFile = File(srcPath)
             onProgress(index, sources.size, srcFile.name)
-            if (!srcFile.exists()) {
-                failed[srcPath] = "Source missing"
-                return@forEachIndexed
-            }
 
             var target = File(destFolder, srcFile.name)
             if (target.exists()) {
-                // Default safe collision policy: unique suffix if KEEP_BOTH
                 target = uniqueTargetFile(destFolder, srcFile.name)
             }
 
+            val useShizukuDirectly = canUseShizuku() && (
+                ShizukuPathPolicy.isRestrictedScopedPath(srcPath) ||
+                    ShizukuPathPolicy.isRestrictedScopedPath(destinationDir) ||
+                    !srcFile.canRead() ||
+                    !destFolder.canWrite()
+                )
+
             val opResult = runCatching {
-                if (move && srcFile.renameTo(target)) {
-                    Unit
-                } else {
-                    copyRecursive(srcFile, target)
-                    if (verifyAfterCopy && srcFile.isFile && target.isFile) {
-                        val srcHash = NativeCore.fastHash64(srcFile.absolutePath, -1L)
-                        val dstHash = NativeCore.fastHash64(target.absolutePath, -1L)
-                        if (srcHash != dstHash) {
-                            target.delete()
-                            error("Post-copy integrity check failed for ${srcFile.name}")
-                        }
+                if (useShizukuDirectly) {
+                    val mgr = shizukuManager ?: error("Shizuku unavailable")
+                    val done = if (move) {
+                        mgr.rename(srcPath, target.absolutePath) ||
+                            (mgr.copy(srcPath, target.absolutePath) && mgr.delete(srcPath))
+                    } else {
+                        mgr.copy(srcPath, target.absolutePath)
                     }
-                    if (move) {
-                        srcFile.deleteRecursively()
+                    if (!done) error("Shizuku operation failed for ${srcFile.name}")
+                } else {
+                    if (!srcFile.exists()) error("Source missing")
+                    if (move && srcFile.renameTo(target)) {
+                        Unit
+                    } else {
+                        copyRecursive(srcFile, target)
+                        if (verifyAfterCopy && srcFile.isFile && target.isFile) {
+                            val srcHash = NativeCore.fastHash64(srcFile.absolutePath, -1L)
+                            val dstHash = NativeCore.fastHash64(target.absolutePath, -1L)
+                            if (srcHash != dstHash) {
+                                target.delete()
+                                error("Post-copy integrity check failed for ${srcFile.name}")
+                            }
+                        }
+                        if (move) {
+                            srcFile.deleteRecursively()
+                        }
                     }
                 }
             }
@@ -104,17 +141,19 @@ class FileOperationsExecutor(private val context: Context) {
         return FileOpOutcome(succeeded, created, skipped, failed)
     }
 
-    fun moveToTrash(sourcePaths: List<String>): List<Pair<String, String>> {
+    suspend fun moveToTrash(sourcePaths: List<String>): List<Pair<String, String>> {
         val movedPairs = mutableListOf<Pair<String, String>>()
         val stamp = System.currentTimeMillis()
         for ((idx, srcPath) in sourcePaths.withIndex()) {
             val src = File(srcPath)
-            if (!src.exists()) continue
             val trashTarget = File(trashRootDir, "${stamp}_${idx}_${src.name}")
-            val ok = src.renameTo(trashTarget) || runCatching {
+            val directOk = src.exists() && (src.renameTo(trashTarget) || runCatching {
                 copyRecursive(src, trashTarget)
                 src.deleteRecursively()
-            }.isSuccess
+            }.isSuccess)
+            val ok = directOk || (canUseShizuku() &&
+                shizukuManager?.copy(srcPath, trashTarget.absolutePath) == true &&
+                shizukuManager.delete(srcPath))
             if (ok) {
                 movedPairs.add(srcPath to trashTarget.absolutePath)
             }
@@ -122,21 +161,29 @@ class FileOperationsExecutor(private val context: Context) {
         return movedPairs
     }
 
-    fun restoreFromTrash(trashPath: String, originalPath: String): Boolean {
+    suspend fun restoreFromTrash(trashPath: String, originalPath: String): Boolean {
         val trashFile = File(trashPath)
         if (!trashFile.exists()) return false
         val target = File(originalPath)
         target.parentFile?.mkdirs()
         val dest = if (target.exists()) uniqueTargetFile(target.parentFile!!, target.name) else target
-        return trashFile.renameTo(dest) || runCatching {
+        val directOk = trashFile.renameTo(dest) || runCatching {
             copyRecursive(trashFile, dest)
             trashFile.deleteRecursively()
         }.isSuccess
+        if (directOk) return true
+        return canUseShizuku() &&
+            shizukuManager?.copy(trashFile.absolutePath, dest.absolutePath) == true &&
+            trashFile.deleteRecursively()
     }
 
-    fun permanentlyDelete(path: String): Boolean {
+    suspend fun permanentlyDelete(path: String): Boolean {
         val file = File(path)
-        return if (file.exists()) file.deleteRecursively() else true
+        if (file.exists() && file.deleteRecursively()) return true
+        if (canUseShizuku()) {
+            return shizukuManager?.delete(path) == true
+        }
+        return !file.exists()
     }
 
     fun shareEntries(entries: List<FileEntry>) {

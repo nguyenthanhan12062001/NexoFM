@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "workflowVersion": "1.0.2",
+  "workflowVersion": "1.1.0",
   "workflowTagPrefix": "ci-v",
   "minSupportedAppVersionCode": 10000,
   "changeClassificationRules": {
@@ -19,11 +19,11 @@
     "ci-validate.yml": {
       "role": "validation-and-ci",
       "requiresFullGitHistory": true,
-      "requiredPermissions": ["contents:read"]
+      "requiredPermissions": ["contents:write"]
     },
     "build-reusable.yml": {
       "role": "reusable-build",
-      "inputs": ["channel", "sign_release"],
+      "inputs": ["channel", "sign_release", "push_native_libs"],
       "requiredSecrets": [
         "RELEASE_KEYSTORE_BASE64",
         "RELEASE_STORE_PASSWORD",

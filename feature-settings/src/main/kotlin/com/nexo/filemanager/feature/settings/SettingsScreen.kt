@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -54,6 +55,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.nexo.filemanager.core.format.ByteSizeFormatter
+import com.nexo.filemanager.core.model.ShizukuAccessStatus
+import com.nexo.filemanager.core.model.ShizukuStatusSnapshot
 import com.nexo.filemanager.core.model.TrashEntry
 import com.nexo.filemanager.core.versioning.UpdateChannel
 import com.nexo.filemanager.core.versioning.UpdateStatus
@@ -92,6 +95,7 @@ data class SettingsUiState(
     val appVersionCode: Int = 10000,
     val trashEntries: List<TrashEntry> = emptyList(),
     val trashRetentionDays: Int = 14,
+    val shizukuStatus: ShizukuStatusSnapshot = ShizukuStatusSnapshot(),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -115,6 +119,9 @@ fun SettingsScreen(
     onDeleteTrashForever: (TrashEntry) -> Unit,
     onReplayOnboarding: () -> Unit,
     onWipeAllData: () -> Unit,
+    onRequestShizukuPermission: () -> Unit = {},
+    onOpenShizukuApp: () -> Unit = {},
+    onToggleUseShizuku: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showLanguageDialog by remember { mutableStateOf(false) }
@@ -197,6 +204,17 @@ fun SettingsScreen(
             }
 
             item(key = "divider_2") { HorizontalDivider() }
+
+            item(key = "section_shizuku") {
+                ShizukuSettingsSection(
+                    shizuku = state.shizukuStatus,
+                    onRequestPermission = onRequestShizukuPermission,
+                    onOpenShizukuApp = onOpenShizukuApp,
+                    onToggleUseShizuku = onToggleUseShizuku,
+                )
+            }
+
+            item(key = "divider_shizuku") { HorizontalDivider() }
 
             item(key = "section_perf") {
                 Text(stringResource(R.string.settings_indexing), style = MaterialTheme.typography.titleMedium)
@@ -417,6 +435,110 @@ private fun UpdateStatusCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ShizukuSettingsSection(
+    shizuku: ShizukuStatusSnapshot,
+    onRequestPermission: () -> Unit,
+    onOpenShizukuApp: () -> Unit,
+    onToggleUseShizuku: (Boolean) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(R.string.settings_shizuku_section),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_shizuku_card"),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            ),
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.Security,
+                        contentDescription = null,
+                        tint = if (shizuku.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = when (shizuku.status) {
+                            ShizukuAccessStatus.READY -> stringResource(
+                                R.string.settings_shizuku_status_ready,
+                                shizuku.privilegeLabel,
+                                shizuku.shizukuVersion,
+                            )
+                            ShizukuAccessStatus.PERMISSION_REQUIRED ->
+                                stringResource(R.string.settings_shizuku_status_perm_needed)
+                            ShizukuAccessStatus.PERMISSION_DENIED_PERMANENTLY ->
+                                stringResource(R.string.settings_shizuku_status_perm_denied)
+                            ShizukuAccessStatus.SERVICE_NOT_RUNNING ->
+                                stringResource(R.string.settings_shizuku_status_not_running)
+                            ShizukuAccessStatus.NOT_INSTALLED ->
+                                stringResource(R.string.settings_shizuku_status_not_installed)
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.settings_shizuku_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                when (shizuku.status) {
+                    ShizukuAccessStatus.PERMISSION_REQUIRED -> {
+                        Button(
+                            onClick = onRequestPermission,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("shizuku_request_button"),
+                        ) {
+                            Text(stringResource(R.string.settings_shizuku_request))
+                        }
+                    }
+                    ShizukuAccessStatus.PERMISSION_DENIED_PERMANENTLY,
+                    ShizukuAccessStatus.SERVICE_NOT_RUNNING -> {
+                        OutlinedButton(
+                            onClick = onOpenShizukuApp,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("shizuku_open_app_button"),
+                        ) {
+                            Text(stringResource(R.string.settings_shizuku_open_app))
+                        }
+                    }
+                    ShizukuAccessStatus.NOT_INSTALLED -> {
+                        OutlinedButton(
+                            onClick = onOpenShizukuApp,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("shizuku_open_app_button"),
+                        ) {
+                            Text(stringResource(R.string.settings_shizuku_get_app))
+                        }
+                    }
+                    ShizukuAccessStatus.READY -> Unit
+                }
+            }
+        }
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.settings_shizuku_use_toggle)) },
+            trailingContent = {
+                Switch(
+                    checked = shizuku.useShizuku,
+                    enabled = shizuku.isGranted,
+                    onCheckedChange = onToggleUseShizuku,
+                    modifier = Modifier.testTag("shizuku_use_switch"),
+                )
+            },
+        )
     }
 }
 

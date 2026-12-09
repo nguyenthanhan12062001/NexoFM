@@ -378,6 +378,7 @@ private fun MainAppShell(
                             onOpenSettings = { navController.navigate(NexoRoute.Settings) },
                             onOpenUpdates = { navController.navigate(NexoRoute.Settings) },
                             onDismissCoachmark = { viewModel.markFeatureDiscovered("home") },
+                            onRequestShizuku = { viewModel.requestShizukuPermission() },
                         )
                     }
 
@@ -408,6 +409,7 @@ private fun MainAppShell(
                             onRenameEntry = { entry, newName -> viewModel.renameEntry(entry, newName) },
                             onDismissPreview = { viewModel.dismissPreview() },
                             onDismissCoachmark = { viewModel.markFeatureDiscovered("browse") },
+                            onRequestShizuku = { viewModel.requestShizukuPermission() },
                         )
                     }
 
@@ -480,6 +482,9 @@ private fun MainAppShell(
                                 navController.popBackStack()
                             },
                             onWipeAllData = { viewModel.wipeAllAppData() },
+                            onRequestShizukuPermission = { viewModel.requestShizukuPermission() },
+                            onOpenShizukuApp = { viewModel.openShizukuApp() },
+                            onToggleUseShizuku = { viewModel.setUseShizuku(it) },
                         )
                     }
                 }

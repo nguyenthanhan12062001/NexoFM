@@ -21,6 +21,7 @@ import com.nexo.filemanager.core.format.FileClassifier
 import com.nexo.filemanager.core.model.FileCategory
 import com.nexo.filemanager.core.model.FileEntry
 import com.nexo.filemanager.core.model.FolderPreference
+import com.nexo.filemanager.core.model.ShizukuStatusSnapshot
 import com.nexo.filemanager.core.model.SortSpec
 import com.nexo.filemanager.core.model.StorageVolumeInfo
 import com.nexo.filemanager.core.model.TrashEntry
@@ -37,6 +38,8 @@ import com.nexo.filemanager.feature.settings.SettingsUiState
 import com.nexo.filemanager.fileaccess.FileAccessGateway
 import com.nexo.filemanager.fileaccess.FileOperationsExecutor
 import com.nexo.filemanager.fileaccess.GitHubAutoUpdater
+import com.nexo.filemanager.fileaccess.ShizukuManager
+import com.nexo.filemanager.fileaccess.ShizukuPathPolicy
 import com.nexo.filemanager.fileaccess.StorageSourceRegistry
 import com.nexo.filemanager.index.CacheEngine
 import com.nexo.filemanager.index.IndexingEngine
@@ -70,8 +73,17 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     val prefsRepo = NexoPreferencesRepository(context)
     val orchestrator = CentralTaskOrchestrator()
     val storageRegistry = StorageSourceRegistry(context)
-    val gateway = FileAccessGateway(context)
-    val fileOps = FileOperationsExecutor(context)
+    val shizukuManager = ShizukuManager(context)
+    val gateway = FileAccessGateway(
+        context = context,
+        shizukuManager = shizukuManager,
+        isShizukuEnabled = { appPrefs.value.useShizuku },
+    )
+    val fileOps = FileOperationsExecutor(
+        context = context,
+        shizukuManager = shizukuManager,
+        isShizukuEnabled = { appPrefs.value.useShizuku },
+    )
     val cacheEngine = CacheEngine()
 
     private val sqliteDriver: SQLiteDriver = runCatching {
@@ -113,8 +125,23 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     private val _trash = MutableStateFlow<List<TrashEntry>>(emptyList())
     private val _hasPermission = MutableStateFlow(storageRegistry.hasStoragePermission())
 
+    val shizukuStatus: StateFlow<ShizukuStatusSnapshot> = combine(
+        shizukuManager.state,
+        appPrefs,
+    ) { raw, prefs ->
+        raw.copy(useShizuku = prefs.useShizuku)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, ShizukuStatusSnapshot())
+
     private val _browseState = MutableStateFlow(BrowseUiState())
-    val browseState: StateFlow<BrowseUiState> = _browseState.asStateFlow()
+    val browseState: StateFlow<BrowseUiState> = combine(
+        _browseState,
+        shizukuStatus,
+    ) { browse, shizuku ->
+        browse.copy(
+            isRestrictedScopedFolder = ShizukuPathPolicy.isRestrictedScopedPath(browse.currentPath),
+            shizukuStatus = shizuku,
+        )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, BrowseUiState())
 
     private val _searchState = MutableStateFlow(SearchUiState())
     val searchState: StateFlow<SearchUiState> = _searchState.asStateFlow()
@@ -132,6 +159,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         _hasPermission,
         autoUpdater.status,
         appPrefs,
+        shizukuStatus,
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val vols = values[0] as List<StorageVolumeInfo>
@@ -145,6 +173,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         val hasPerm = values[5] as Boolean
         val upd = values[6] as UpdateStatus
         val prefs = values[7] as NexoAppPreferences
+        val shizuku = values[8] as ShizukuStatusSnapshot
 
         val banner = if (upd is UpdateStatus.UpdateAvailable) {
             "Update ${upd.release.versionName} available (${upd.channel.name})"
@@ -159,6 +188,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             hasStoragePermission = hasPerm,
             updateBannerText = banner,
             showDiscoveryCoachmark = prefs.onboardingCompleted && "home" !in prefs.discoveredFeatures,
+            shizukuStatus = shizuku,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
 
@@ -166,7 +196,8 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         appPrefs,
         autoUpdater.status,
         _trash,
-    ) { prefs, upd, trash ->
+        shizukuStatus,
+    ) { prefs, upd, trash, shizuku ->
         SettingsUiState(
             themeMode = prefs.themeMode,
             dynamicColor = prefs.dynamicColor,
@@ -180,6 +211,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             appVersionCode = BuildConfig.VERSION_CODE,
             trashEntries = trash,
             trashRetentionDays = prefs.trashRetentionDays,
+            shizukuStatus = shizuku,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SettingsUiState())
 
@@ -187,12 +219,25 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
     init {
+        shizukuManager.setOnPermissionGrantedListener {
+            viewModelScope.launch {
+                prefsRepo.setUseShizuku(true)
+                val currentPath = _browseState.value.currentPath
+                cacheEngine.invalidateDirectory(currentPath)
+                loadDirectory(currentPath, forceDiskRefresh = true)
+                _events.tryEmit(MainUiEvent.Snackbar("Shizuku access granted"))
+            }
+        }
         refreshEnvironmentAndIndex()
     }
 
     fun refreshEnvironmentAndIndex() {
         viewModelScope.launch(Dispatchers.IO) {
             _hasPermission.value = storageRegistry.hasStoragePermission()
+            shizukuManager.refreshState()
+            if (shizukuManager.state.value.isGranted && appPrefs.value.useShizuku) {
+                shizukuManager.ensureServiceBoundAsync()
+            }
             val vols = storageRegistry.discoverVolumes()
             _volumes.value = vols
 
@@ -748,8 +793,39 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         } else null
     }
 
+    fun requestShizukuPermission() {
+        val granted = shizukuManager.requestPermission()
+        if (granted) {
+            viewModelScope.launch {
+                prefsRepo.setUseShizuku(true)
+                val currentPath = _browseState.value.currentPath
+                cacheEngine.invalidateDirectory(currentPath)
+                loadDirectory(currentPath, forceDiskRefresh = true)
+            }
+        }
+    }
+
+    fun openShizukuApp() {
+        shizukuManager.openShizukuApp()
+    }
+
+    fun setUseShizuku(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setUseShizuku(enabled)
+            if (enabled) {
+                shizukuManager.ensureServiceBoundAsync()
+            } else {
+                shizukuManager.unbindUserService()
+            }
+            val currentPath = _browseState.value.currentPath
+            cacheEngine.invalidateDirectory(currentPath)
+            loadDirectory(currentPath, forceDiskRefresh = true)
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
+        shizukuManager.release()
         indexingEngine.stopWatching()
         database.close()
     }

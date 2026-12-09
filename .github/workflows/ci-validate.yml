@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: nexo-ci-${{ github.ref }}
@@ -60,7 +60,7 @@ jobs:
       - name: Run unit and Robolectric tests
         run: |
           chmod +x gradlew
-          ./gradlew :core:test :app:testDebugUnitTest --no-daemon
+          ./gradlew :core:test :fileaccess:testDebugUnitTest :app:testDebugUnitTest --no-daemon
 
       - name: Upload test reports
         if: always()
@@ -70,4 +70,57 @@ jobs:
           path: |
             app/build/reports/tests/
             core/build/reports/tests/
+            fileaccess/build/reports/tests/
           retention-days: 7
+
+  build-and-push-native-so:
+    name: Build Native .so & Push to Repo
+    needs: validate-versions-and-workflows
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ github.token }}
+
+      - name: Setup Android environment with NDK/CMake
+        uses: ./.github/actions/setup-android-env
+        with:
+          install-ndk: "true"
+          ndk-version: "27.2.12479018"
+          cmake-version: "3.22.1"
+
+      - name: Build native C++ shared libraries (.so)
+        run: |
+          chmod +x gradlew
+          ./gradlew :native:assembleRelease -PforceNativeBuild=true --no-daemon
+
+      - name: Stage & push prebuilt .so into native/src/main/jniLibs
+        run: |
+          for abi in arm64-v8a armeabi-v7a; do
+            SO_FILE=$(find native/build/intermediates -path "*/release/*/lib/${abi}/libnexo_native.so" | head -n 1)
+            if [ -z "$SO_FILE" ]; then
+              SO_FILE=$(find native/build -path "*/${abi}/libnexo_native.so" | head -n 1)
+            fi
+            if [ -n "$SO_FILE" ]; then
+              mkdir -p "native/src/main/jniLibs/${abi}"
+              cp "$SO_FILE" "native/src/main/jniLibs/${abi}/libnexo_native.so"
+              echo "Copied ${SO_FILE} -> native/src/main/jniLibs/${abi}/libnexo_native.so"
+            else
+              echo "::error::Missing compiled libnexo_native.so for ABI ${abi}"
+              exit 1
+            fi
+          done
+
+          if [ -n "$(git status --porcelain native/src/main/jniLibs/)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add native/src/main/jniLibs/
+            git commit -m "chore(native): sync compiled libnexo_native.so [skip ci]"
+            git pull --rebase origin "${GITHUB_REF_NAME}" || true
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          else
+            echo "Prebuilt .so libraries are already up to date."
+          fi

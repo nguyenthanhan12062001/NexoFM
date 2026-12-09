@@ -111,4 +111,20 @@
     <string name="coach_search_desc">Tap chips or type filters like type:pdf size:&gt;10mb dm:7d — both stay synchronized automatically.</string>
     <string name="coach_tasks_title">Parallel Queue &amp; Trash</string>
     <string name="coach_tasks_desc">Pause or cancel running jobs anytime, and recover deleted files safely from Internal Trash.</string>
+
+    <string name="settings_shizuku_section">Elevated Access (Shizuku)</string>
+    <string name="settings_shizuku_desc">Access Android/data, Android/obb, and restricted folders via Shizuku without root.</string>
+    <string name="settings_shizuku_use_toggle">Use Shizuku for restricted paths</string>
+    <string name="settings_shizuku_request">Grant Shizuku Permission</string>
+    <string name="settings_shizuku_open_app">Open Shizuku</string>
+    <string name="settings_shizuku_get_app">Get Shizuku</string>
+    <string name="settings_shizuku_status_ready">Connected (%1$s · v%2$d)</string>
+    <string name="settings_shizuku_status_perm_needed">Shizuku service running — permission required</string>
+    <string name="settings_shizuku_status_perm_denied">Permission denied — grant access inside Shizuku app</string>
+    <string name="settings_shizuku_status_not_running">Shizuku installed, but service is not running</string>
+    <string name="settings_shizuku_status_not_installed">Shizuku app is not installed</string>
+    <string name="browse_shizuku_banner_active">Shizuku elevated access active (%1$s)</string>
+    <string name="browse_shizuku_banner_needed">Restricted Android folder — enable Shizuku to view &amp; manage files</string>
+    <string name="home_shizuku_active">Shizuku Active</string>
+    <string name="home_shizuku_setup">Grant Shizuku</string>
 </resources>

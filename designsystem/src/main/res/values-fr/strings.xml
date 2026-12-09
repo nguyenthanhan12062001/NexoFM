@@ -12,4 +12,10 @@
     <string name="onboarding_title">Bienvenue dans Nexo File</string>
     <string name="onboarding_start">Commencer</string>
     <string name="onboarding_skip">Passer</string>
+    <string name="settings_shizuku_section">Accès avancé (Shizuku)</string>
+    <string name="settings_shizuku_use_toggle">Utiliser Shizuku pour les dossiers restreints</string>
+    <string name="settings_shizuku_request">Autoriser Shizuku</string>
+    <string name="settings_shizuku_open_app">Ouvrir Shizuku</string>
+    <string name="home_shizuku_active">Shizuku actif</string>
+    <string name="home_shizuku_setup">Activer Shizuku</string>
 </resources>

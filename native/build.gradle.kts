@@ -31,6 +31,8 @@ android {
         }
     }
     if (hasNdkAndCmake || project.hasProperty("forceNativeBuild")) {
+        // When compiling C++ from source, ignore prebuilt jniLibs to avoid duplicate .so packaging
+        sourceSets.getByName("main").jniLibs.setSrcDirs(emptyList<String>())
         externalNativeBuild {
             cmake {
                 path = file("src/main/cpp/CMakeLists.txt")

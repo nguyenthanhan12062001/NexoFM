@@ -28,6 +28,7 @@ data class NexoAppPreferences(
     val saveSearchHistory: Boolean = true,
     val trashRetentionDays: Int = 14,
     val recentDestinations: List<String> = emptyList(),
+    val useShizuku: Boolean = true,
 )
 
 class NexoPreferencesRepository(private val context: Context) {
@@ -44,6 +45,7 @@ class NexoPreferencesRepository(private val context: Context) {
         val SAVE_SEARCH_HISTORY = booleanPreferencesKey("save_search_history")
         val TRASH_RETENTION_DAYS = intPreferencesKey("trash_retention_days")
         val RECENT_DESTINATIONS = stringPreferencesKey("recent_destinations")
+        val USE_SHIZUKU = booleanPreferencesKey("use_shizuku")
     }
 
     val preferences: Flow<NexoAppPreferences> = context.nexoDataStore.data.map { prefs ->
@@ -62,6 +64,7 @@ class NexoPreferencesRepository(private val context: Context) {
             trashRetentionDays = prefs[Keys.TRASH_RETENTION_DAYS] ?: 14,
             recentDestinations = (prefs[Keys.RECENT_DESTINATIONS] ?: "")
                 .split("|").filter { it.isNotBlank() },
+            useShizuku = prefs[Keys.USE_SHIZUKU] ?: true,
         )
     }
 
@@ -117,6 +120,10 @@ class NexoPreferencesRepository(private val context: Context) {
             val updated = (listOf(path) + existing.filter { it != path }).take(6)
             prefs[Keys.RECENT_DESTINATIONS] = updated.joinToString("|")
         }
+    }
+
+    suspend fun setUseShizuku(enabled: Boolean) {
+        context.nexoDataStore.edit { it[Keys.USE_SHIZUKU] = enabled }
     }
 
     suspend fun clearAll() {

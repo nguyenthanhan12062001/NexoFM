@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ViewColumn
@@ -75,6 +76,7 @@ import coil.compose.AsyncImage
 import com.nexo.filemanager.core.format.ByteSizeFormatter
 import com.nexo.filemanager.core.model.FileCategory
 import com.nexo.filemanager.core.model.FileEntry
+import com.nexo.filemanager.core.model.ShizukuStatusSnapshot
 import com.nexo.filemanager.core.model.SortDirection
 import com.nexo.filemanager.core.model.SortField
 import com.nexo.filemanager.core.model.SortSpec
@@ -110,6 +112,8 @@ data class BrowseUiState(
     val previewTextContent: String? = null,
     val showDiscoveryCoachmark: Boolean = false,
     val recentDestinations: List<String> = emptyList(),
+    val isRestrictedScopedFolder: Boolean = false,
+    val shizukuStatus: ShizukuStatusSnapshot = ShizukuStatusSnapshot(),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -138,6 +142,7 @@ fun BrowseScreen(
     onRenameEntry: (FileEntry, String) -> Unit,
     onDismissPreview: () -> Unit,
     onDismissCoachmark: () -> Unit,
+    onRequestShizuku: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val isSelectionMode = state.selectedPaths.isNotEmpty()
@@ -360,6 +365,53 @@ fun BrowseScreen(
                     onSegmentLongClick = onCopyPathToClipboard,
                     onEditPathClick = { showPathInputDialog = true },
                 )
+
+                if (state.isRestrictedScopedFolder) {
+                    Surface(
+                        color = if (state.shizukuStatus.isActive) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                        } else {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("browse_shizuku_banner"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Security,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = if (state.shizukuStatus.isActive) {
+                                    stringResource(
+                                        R.string.browse_shizuku_banner_active,
+                                        state.shizukuStatus.privilegeLabel,
+                                    )
+                                } else {
+                                    stringResource(R.string.browse_shizuku_banner_needed)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (!state.shizukuStatus.isActive) {
+                                TextButton(
+                                    onClick = onRequestShizuku,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("browse_shizuku_action"),
+                                ) {
+                                    Text(stringResource(R.string.home_shizuku_setup))
+                                }
+                            }
+                        }
+                    }
+                }
 
                 if (state.showDiscoveryCoachmark) {
                     FeatureDiscoveryCoachmark(

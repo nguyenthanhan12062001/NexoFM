@@ -12,4 +12,10 @@
     <string name="onboarding_title">欢迎使用 Nexo File</string>
     <string name="onboarding_start">开始探索</string>
     <string name="onboarding_skip">跳过</string>
+    <string name="settings_shizuku_section">高级访问权限 (Shizuku)</string>
+    <string name="settings_shizuku_use_toggle">对受限目录启用 Shizuku</string>
+    <string name="settings_shizuku_request">请求 Shizuku 权限</string>
+    <string name="settings_shizuku_open_app">打开 Shizuku</string>
+    <string name="home_shizuku_active">Shizuku 已启用</string>
+    <string name="home_shizuku_setup">授权 Shizuku</string>
 </resources>

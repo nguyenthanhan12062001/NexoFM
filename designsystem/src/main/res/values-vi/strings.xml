@@ -111,4 +111,20 @@
     <string name="coach_search_desc">Chạm chip hoặc gõ trực tiếp type:pdf size:&gt;10mb dm:7d — cả hai tự động đồng bộ.</string>
     <string name="coach_tasks_title">Hàng đợi song song &amp; Thùng rác</string>
     <string name="coach_tasks_desc">Tạm dừng hoặc hủy tác vụ bất kỳ lúc nào và khôi phục tệp đã xóa từ Thùng rác nội bộ.</string>
+
+    <string name="settings_shizuku_section">Quyền nâng cao (Shizuku)</string>
+    <string name="settings_shizuku_desc">Truy cập Android/data, Android/obb và các thư mục hạn chế qua Shizuku mà không cần root.</string>
+    <string name="settings_shizuku_use_toggle">Dùng Shizuku cho thư mục bị hạn chế</string>
+    <string name="settings_shizuku_request">Cấp quyền Shizuku</string>
+    <string name="settings_shizuku_open_app">Mở Shizuku</string>
+    <string name="settings_shizuku_get_app">Tải Shizuku</string>
+    <string name="settings_shizuku_status_ready">Đã kết nối (%1$s · v%2$d)</string>
+    <string name="settings_shizuku_status_perm_needed">Dịch vụ Shizuku đang chạy — cần cấp quyền</string>
+    <string name="settings_shizuku_status_perm_denied">Quyền bị từ chối — hãy cấp lại trong ứng dụng Shizuku</string>
+    <string name="settings_shizuku_status_not_running">Đã cài Shizuku nhưng dịch vụ chưa chạy</string>
+    <string name="settings_shizuku_status_not_installed">Chưa cài đặt ứng dụng Shizuku</string>
+    <string name="browse_shizuku_banner_active">Đang dùng quyền Shizuku (%1$s)</string>
+    <string name="browse_shizuku_banner_needed">Thư mục Android bị hạn chế — cấp quyền Shizuku để xem và quản lý</string>
+    <string name="home_shizuku_active">Shizuku đang bật</string>
+    <string name="home_shizuku_setup">Cấp quyền Shizuku</string>
 </resources>

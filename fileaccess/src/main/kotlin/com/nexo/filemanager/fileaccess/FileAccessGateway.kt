@@ -9,12 +9,17 @@ import com.nexo.filemanager.nativecore.NativeCore
 import java.io.File
 
 /**
- * Unified read gateway abstracting native direct filesystem access and Android SAF DocumentProvider URIs.
+ * Unified read gateway abstracting native direct filesystem access, Android SAF DocumentProvider URIs,
+ * and privileged Shizuku UserService traversal for scoped directories (e.g. Android/data, Android/obb).
  * Cloud-only virtual files are flagged and never downloaded automatically for preview.
  */
-class FileAccessGateway(private val context: Context) {
+class FileAccessGateway(
+    private val context: Context,
+    private val shizukuManager: ShizukuManager? = null,
+    private val isShizukuEnabled: () -> Boolean = { false },
+) {
 
-    fun listDirectory(
+    suspend fun listDirectory(
         pathOrUri: String,
         volumeId: String = "internal",
         showHidden: Boolean = false,
@@ -22,6 +27,19 @@ class FileAccessGateway(private val context: Context) {
         if (pathOrUri.startsWith("content://")) {
             return listSafDirectory(pathOrUri, volumeId, showHidden)
         }
+
+        val shizukuReady = isShizukuEnabled() && shizukuManager?.state?.value?.isGranted == true
+        val dirFile = File(pathOrUri)
+        val shouldPreferShizuku = shizukuReady &&
+            (ShizukuPathPolicy.isRestrictedScopedPath(pathOrUri) || !dirFile.canRead())
+
+        if (shouldPreferShizuku) {
+            val shizukuResult = shizukuManager?.listDirectory(pathOrUri, volumeId, showHidden)
+            if (shizukuResult != null && shizukuResult.isSuccess) {
+                return shizukuResult.getOrDefault(emptyList())
+            }
+        }
+
         val base = if (pathOrUri.endsWith("/")) pathOrUri.dropLast(1) else pathOrUri
         val scanned = NativeCore.scanDirectory(
             dirPath = pathOrUri,
@@ -114,7 +132,7 @@ class FileAccessGateway(private val context: Context) {
     /**
      * Reads up to [maxBytes] for instant text/code preview without blocking UI or fetching virtual cloud files.
      */
-    fun readTextPreview(entry: FileEntry, maxBytes: Int = 64 * 1024): String {
+    suspend fun readTextPreview(entry: FileEntry, maxBytes: Int = 64 * 1024): String {
         if (entry.isCloudOnly) {
             return "[Cloud-only file — preview disabled to prevent automatic download]"
         }
@@ -127,11 +145,16 @@ class FileAccessGateway(private val context: Context) {
                 } ?: ByteArray(0)
             } else {
                 val file = File(entry.path)
-                if (!file.isFile || !file.canRead()) return ""
-                file.inputStream().use { input ->
-                    val buf = ByteArray(maxBytes)
-                    val read = input.read(buf)
-                    if (read > 0) buf.copyOf(read) else ByteArray(0)
+                if (file.isFile && file.canRead()) {
+                    file.inputStream().use { input ->
+                        val buf = ByteArray(maxBytes)
+                        val read = input.read(buf)
+                        if (read > 0) buf.copyOf(read) else ByteArray(0)
+                    }
+                } else if (isShizukuEnabled() && shizukuManager?.state?.value?.isGranted == true) {
+                    shizukuManager.readHeadBytes(entry.path, maxBytes).getOrDefault(ByteArray(0))
+                } else {
+                    ByteArray(0)
                 }
             }
             String(bytes, Charsets.UTF_8)

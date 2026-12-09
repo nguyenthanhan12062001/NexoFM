@@ -1,0 +1,2 @@
+-keep class com.nexo.filemanager.fileaccess.ShizukuFileService { *; }
+-keep class com.nexo.filemanager.fileaccess.IShizukuFileService** { *; }

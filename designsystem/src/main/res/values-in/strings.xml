@@ -15,4 +15,10 @@
     <string name="onboarding_title">Selamat datang di Nexo File</string>
     <string name="onboarding_start">Mulai Jelajahi</string>
     <string name="onboarding_skip">Lewati</string>
+    <string name="settings_shizuku_section">Akses Lanjutan (Shizuku)</string>
+    <string name="settings_shizuku_use_toggle">Gunakan Shizuku untuk folder terbatas</string>
+    <string name="settings_shizuku_request">Berikan Izin Shizuku</string>
+    <string name="settings_shizuku_open_app">Buka Shizuku</string>
+    <string name="home_shizuku_active">Shizuku Aktif</string>
+    <string name="home_shizuku_setup">Izinkan Shizuku</string>
 </resources>
