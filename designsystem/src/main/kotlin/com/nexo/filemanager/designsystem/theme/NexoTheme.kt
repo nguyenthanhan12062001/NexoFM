@@ -45,31 +45,67 @@ data class NexoSpacingTokens(
 )
 
 @Immutable
+data class NexoSurfaceTokens(
+    val isDark: Boolean,
+    val isAmoled: Boolean,
+    val panelBase: Color,
+    val panelElevated: Color,
+    val panelInteractive: Color,
+    val subtleBorder: Color,
+    val accentGlowStart: Color,
+    val accentGlowEnd: Color,
+    val successTint: Color,
+    val warningTint: Color,
+    val infoTint: Color,
+    val dangerTint: Color,
+)
+
+@Immutable
 data class NexoCategoryPalette(
     val folderTint: Color,
     val imageTint: Color,
     val videoTint: Color,
     val audioTint: Color,
     val docTint: Color,
+    val pdfTint: Color,
     val archiveTint: Color,
     val apkTint: Color,
+    val codeTint: Color,
     val highlightMatchBg: Color,
     val highlightMatchText: Color,
 )
 
 val LocalNexoSpacing = staticCompositionLocalOf { NexoSpacingTokens() }
 val LocalReducedMotion = staticCompositionLocalOf { false }
+val LocalNexoSurfaces = staticCompositionLocalOf {
+    NexoSurfaceTokens(
+        isDark = true,
+        isAmoled = false,
+        panelBase = Color(0xFF0C151A),
+        panelElevated = Color(0xFF111E25),
+        panelInteractive = Color(0xFF162831),
+        subtleBorder = Color(0xFF1D333E),
+        accentGlowStart = Color(0xFF00E5D4),
+        accentGlowEnd = Color(0xFF0EA5E9),
+        successTint = Color(0xFF10B981),
+        warningTint = Color(0xFFF59E0B),
+        infoTint = Color(0xFF22D3EE),
+        dangerTint = Color(0xFFEF4444),
+    )
+}
 val LocalNexoCategories = staticCompositionLocalOf {
     NexoCategoryPalette(
-        folderTint = Color(0xFF00A8E8),
-        imageTint = Color(0xFF10B981),
-        videoTint = Color(0xFFF59E0B),
-        audioTint = Color(0xFFEC4899),
-        docTint = Color(0xFF3B82F6),
-        archiveTint = Color(0xFF8B5CF6),
+        folderTint = Color(0xFFF5B83D),
+        imageTint = Color(0xFF14B8A6),
+        videoTint = Color(0xFF8B5CF6),
+        audioTint = Color(0xFFF59E0B),
+        docTint = Color(0xFF38BDF8),
+        pdfTint = Color(0xFFEF4444),
+        archiveTint = Color(0xFFF97316),
         apkTint = Color(0xFF22C55E),
-        highlightMatchBg = Color(0x3300A8E8),
-        highlightMatchText = Color(0xFF007EA7),
+        codeTint = Color(0xFF06B6D4),
+        highlightMatchBg = Color(0x3D14E0D0),
+        highlightMatchText = Color(0xFF67FFF2),
     )
 }
 
@@ -86,77 +122,119 @@ val JetBrainsMono = FontFamily(
 )
 
 private val NexoLightColors = lightColorScheme(
-    primary = Color(0xFF00668B),
+    primary = Color(0xFF007D77),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFC2E8FF),
-    onPrimaryContainer = Color(0xFF001E2D),
-    secondary = Color(0xFF4D616C),
+    primaryContainer = Color(0xFFBDF2ED),
+    onPrimaryContainer = Color(0xFF00201E),
+    secondary = Color(0xFF2E5E6B),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFD0E6F2),
-    onSecondaryContainer = Color(0xFF081E27),
-    tertiary = Color(0xFF0B7A75),
+    secondaryContainer = Color(0xFFD2EBF2),
+    onSecondaryContainer = Color(0xFF06232B),
+    tertiary = Color(0xFF0284C7),
     onTertiary = Color(0xFFFFFFFF),
-    background = Color(0xFFF6FAFD),
-    onBackground = Color(0xFF171C20),
-    surface = Color(0xFFF6FAFD),
-    onSurface = Color(0xFF171C20),
-    surfaceVariant = Color(0xFFDCE4EA),
-    onSurfaceVariant = Color(0xFF40484D),
-    outline = Color(0xFF70787E),
-    error = Color(0xFFBA1A1A),
+    tertiaryContainer = Color(0xFFCEEBFD),
+    onTertiaryContainer = Color(0xFF002136),
+    background = Color(0xFFF3F8FA),
+    onBackground = Color(0xFF0F1A20),
+    surface = Color(0xFFF7FBFC),
+    onSurface = Color(0xFF0F1A20),
+    surfaceVariant = Color(0xFFE1ECEF),
+    onSurfaceVariant = Color(0xFF44555E),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFEDF4F7),
+    surfaceContainer = Color(0xFFE5EFF3),
+    surfaceContainerHigh = Color(0xFFDCE8ED),
+    surfaceContainerHighest = Color(0xFFD3E1E7),
+    outline = Color(0xFF6B7F89),
+    outlineVariant = Color(0xFFC5D5DC),
+    error = Color(0xFFDC2626),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFEE2E2),
+    onErrorContainer = Color(0xFF450A0A),
 )
 
 private val NexoDarkColors = darkColorScheme(
-    primary = Color(0xFF75D1FF),
-    onPrimary = Color(0xFF00354A),
-    primaryContainer = Color(0xFF004D6A),
-    onPrimaryContainer = Color(0xFFC2E8FF),
-    secondary = Color(0xFFB4CAD6),
-    onSecondary = Color(0xFF1F333D),
-    secondaryContainer = Color(0xFF354A54),
-    onSecondaryContainer = Color(0xFFD0E6F2),
-    tertiary = Color(0xFF56D7CE),
-    onTertiary = Color(0xFF003734),
-    background = Color(0xFF0D1419),
-    onBackground = Color(0xFFE0E6EB),
-    surface = Color(0xFF111920),
-    onSurface = Color(0xFFE0E6EB),
-    surfaceVariant = Color(0xFF28323A),
-    onSurfaceVariant = Color(0xFFBFC8CE),
-    outline = Color(0xFF8A9298),
-    error = Color(0xFFFFB4AB),
+    primary = Color(0xFF14E0D0),
+    onPrimary = Color(0xFF002B28),
+    primaryContainer = Color(0xFF084240),
+    onPrimaryContainer = Color(0xFFA2FFF6),
+    secondary = Color(0xFF72C5D4),
+    onSecondary = Color(0xFF032A33),
+    secondaryContainer = Color(0xFF143540),
+    onSecondaryContainer = Color(0xFFCBEFF6),
+    tertiary = Color(0xFF38BDF8),
+    onTertiary = Color(0xFF00273B),
+    tertiaryContainer = Color(0xFF0B364D),
+    onTertiaryContainer = Color(0xFFC7ECFF),
+    background = Color(0xFF070E12),
+    onBackground = Color(0xFFE6F0F4),
+    surface = Color(0xFF0A1318),
+    onSurface = Color(0xFFE6F0F4),
+    surfaceVariant = Color(0xFF18272F),
+    onSurfaceVariant = Color(0xFF91A7B3),
+    surfaceContainerLowest = Color(0xFF050A0D),
+    surfaceContainerLow = Color(0xFF0E1920),
+    surfaceContainer = Color(0xFF122028),
+    surfaceContainerHigh = Color(0xFF172933),
+    surfaceContainerHighest = Color(0xFF1D333E),
+    outline = Color(0xFF435B66),
+    outlineVariant = Color(0xFF1D323D),
+    error = Color(0xFFF87171),
+    onError = Color(0xFF450A0A),
+    errorContainer = Color(0xFF4C1418),
+    onErrorContainer = Color(0xFFFEE2E2),
 )
 
 private val NexoAmoledColors = NexoDarkColors.copy(
     background = Color(0xFF000000),
-    surface = Color(0xFF000000),
-    surfaceVariant = Color(0xFF141B22),
+    surface = Color(0xFF020507),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF070E12),
+    surfaceContainer = Color(0xFF0C161C),
+    surfaceContainerHigh = Color(0xFF111E25),
+    surfaceContainerHighest = Color(0xFF162730),
+    surfaceVariant = Color(0xFF111C22),
+    outlineVariant = Color(0xFF182A33),
 )
 
 val NexoTypography = Typography(
+    headlineLarge = TextStyle(
+        fontFamily = PlusJakartaSans,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        letterSpacing = (-0.4).sp,
+    ),
     headlineMedium = TextStyle(
         fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 32.sp,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.2).sp,
     ),
     titleLarge = TextStyle(
         fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 28.sp,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
     ),
     titleMedium = TextStyle(
         fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
+    ),
+    titleSmall = TextStyle(
+        fontFamily = PlusJakartaSans,
+        fontWeight = FontWeight.Medium,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
     ),
     bodyLarge = TextStyle(
         fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
-        lineHeight = 22.sp,
+        lineHeight = 21.sp,
     ),
     bodyMedium = TextStyle(
         fontFamily = PlusJakartaSans,
@@ -164,26 +242,40 @@ val NexoTypography = Typography(
         fontSize = 13.sp,
         lineHeight = 18.sp,
     ),
+    bodySmall = TextStyle(
+        fontFamily = PlusJakartaSans,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+    ),
+    labelLarge = TextStyle(
+        fontFamily = PlusJakartaSans,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+    ),
     labelMedium = TextStyle(
         fontFamily = JetBrainsMono,
         fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
+        fontSize = 11.5.sp,
         lineHeight = 16.sp,
+        fontFeatureSettings = "tnum",
     ),
     labelSmall = TextStyle(
         fontFamily = JetBrainsMono,
         fontWeight = FontWeight.Normal,
         fontSize = 11.sp,
         lineHeight = 14.sp,
+        fontFeatureSettings = "tnum",
     ),
 )
 
 val NexoShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(24.dp),
 )
 
 @Composable
@@ -199,9 +291,10 @@ fun NexoTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK, ThemeMode.AMOLED -> true
     }
+    val isAmoled = themeMode == ThemeMode.AMOLED
 
     val baseScheme = when {
-        themeMode == ThemeMode.AMOLED -> NexoAmoledColors
+        isAmoled -> NexoAmoledColors
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
@@ -217,21 +310,56 @@ fun NexoTheme(
         ) == 0f
     }.getOrDefault(false)
 
+    val surfaces = if (useDark) {
+        NexoSurfaceTokens(
+            isDark = true,
+            isAmoled = isAmoled,
+            panelBase = if (isAmoled) Color(0xFF070D11) else Color(0xFF0E1A20),
+            panelElevated = if (isAmoled) Color(0xFF0D171D) else Color(0xFF13222A),
+            panelInteractive = if (isAmoled) Color(0xFF132129) else Color(0xFF182C36),
+            subtleBorder = if (isAmoled) Color(0xFF172932) else Color(0xFF1E3440),
+            accentGlowStart = baseScheme.primary,
+            accentGlowEnd = baseScheme.tertiary,
+            successTint = Color(0xFF10B981),
+            warningTint = Color(0xFFF59E0B),
+            infoTint = Color(0xFF22D3EE),
+            dangerTint = Color(0xFFEF4444),
+        )
+    } else {
+        NexoSurfaceTokens(
+            isDark = false,
+            isAmoled = false,
+            panelBase = Color(0xFFFFFFFF),
+            panelElevated = Color(0xFFF0F6F8),
+            panelInteractive = Color(0xFFE4EEF2),
+            subtleBorder = Color(0xFFC9D9E0),
+            accentGlowStart = baseScheme.primary,
+            accentGlowEnd = baseScheme.tertiary,
+            successTint = Color(0xFF059669),
+            warningTint = Color(0xFFD97706),
+            infoTint = Color(0xFF0284C7),
+            dangerTint = Color(0xFFDC2626),
+        )
+    }
+
     val categories = NexoCategoryPalette(
-        folderTint = if (useDark) Color(0xFF56CCF2) else Color(0xFF0077B6),
-        imageTint = if (useDark) Color(0xFF4ADE80) else Color(0xFF059669),
-        videoTint = if (useDark) Color(0xFFFBBF24) else Color(0xFFD97706),
-        audioTint = if (useDark) Color(0xFFF472B6) else Color(0xFFDB2777),
-        docTint = if (useDark) Color(0xFF60A5FA) else Color(0xFF2563EB),
-        archiveTint = if (useDark) Color(0xFFA78BFA) else Color(0xFF7C3AED),
-        apkTint = if (useDark) Color(0xFF34D399) else Color(0xFF16A34A),
-        highlightMatchBg = baseScheme.primaryContainer,
-        highlightMatchText = baseScheme.onPrimaryContainer,
+        folderTint = if (useDark) Color(0xFFF6BD41) else Color(0xFFD99000),
+        imageTint = if (useDark) Color(0xFF2DD4BF) else Color(0xFF0D9488),
+        videoTint = if (useDark) Color(0xFFA78BFA) else Color(0xFF7C3AED),
+        audioTint = if (useDark) Color(0xFFFBBF24) else Color(0xFFD97706),
+        docTint = if (useDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
+        pdfTint = if (useDark) Color(0xFFF87171) else Color(0xFFDC2626),
+        archiveTint = if (useDark) Color(0xFFFB923C) else Color(0xFFEA580C),
+        apkTint = if (useDark) Color(0xFF4ADE80) else Color(0xFF16A34A),
+        codeTint = if (useDark) Color(0xFF22D3EE) else Color(0xFF0891B2),
+        highlightMatchBg = baseScheme.primary.copy(alpha = if (useDark) 0.24f else 0.18f),
+        highlightMatchText = baseScheme.primary,
     )
 
     CompositionLocalProvider(
         LocalNexoSpacing provides NexoSpacingTokens(),
         LocalReducedMotion provides reducedMotion,
+        LocalNexoSurfaces provides surfaces,
         LocalNexoCategories provides categories,
     ) {
         MaterialTheme(

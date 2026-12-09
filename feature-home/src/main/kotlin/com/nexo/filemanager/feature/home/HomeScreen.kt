@@ -1,14 +1,19 @@
 package com.nexo.filemanager.feature.home
 
 import android.content.res.Configuration
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,7 +23,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Pause
@@ -34,23 +44,36 @@ import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -68,10 +91,16 @@ import com.nexo.filemanager.core.model.StorageVolumeInfo
 import com.nexo.filemanager.designsystem.R
 import com.nexo.filemanager.designsystem.components.FeatureDiscoveryCoachmark
 import com.nexo.filemanager.designsystem.components.FileRowUiModel
+import com.nexo.filemanager.designsystem.components.NexoBrandMark
 import com.nexo.filemanager.designsystem.components.NexoFileBadgeIcon
 import com.nexo.filemanager.designsystem.components.NexoFileRow
+import com.nexo.filemanager.designsystem.components.NexoSectionHeader
+import com.nexo.filemanager.designsystem.components.NexoWorkspacePanel
 import com.nexo.filemanager.designsystem.theme.LocalNexoSpacing
+import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.NexoTheme
+import com.nexo.filemanager.designsystem.theme.ThemeMode
+import kotlin.math.roundToInt
 
 @Immutable
 data class HomeUiState(
@@ -103,19 +132,33 @@ fun HomeScreen(
     onOpenUpdates: () -> Unit,
     onDismissCoachmark: () -> Unit,
     onRequestShizuku: () -> Unit = {},
+    onOpenContainingFolder: (FileEntry) -> Unit = { onOpenPath(it.parentPath) },
+    onSeeAllRecent: () -> Unit = { onOpenCategory(FileCategory.DOWNLOADS) },
     modifier: Modifier = Modifier,
 ) {
     val spacing = LocalNexoSpacing.current
+    val surfaces = LocalNexoSurfaces.current
+    var showSecondaryCategories by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
                 title = {
-                    Text(
-                        text = stringResource(R.string.home_title),
-                        style = MaterialTheme.typography.headlineMedium,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        NexoBrandMark(size = 24.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(R.string.home_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 },
                 actions = {
                     IconButton(
@@ -124,7 +167,11 @@ fun HomeScreen(
                             .minimumInteractiveComponentSize()
                             .testTag("home_add_saf_button"),
                     ) {
-                        Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.home_add_saf))
+                        Icon(
+                            Icons.Rounded.CreateNewFolder,
+                            contentDescription = stringResource(R.string.home_add_saf),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     IconButton(
                         onClick = onOpenSettings,
@@ -132,7 +179,11 @@ fun HomeScreen(
                             .minimumInteractiveComponentSize()
                             .testTag("home_settings_button"),
                     ) {
-                        Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.action_settings))
+                        Icon(
+                            Icons.Rounded.Settings,
+                            contentDescription = stringResource(R.string.action_settings),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 },
             )
@@ -142,20 +193,22 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(spacing.sm),
+            contentPadding = PaddingValues(horizontal = spacing.md, vertical = spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(spacing.md),
         ) {
             if (!state.hasStoragePermission) {
-                item(key = "permission_banner", contentType = "banner") {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = spacing.md),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                item(key = "permission_banner") {
+                    NexoWorkspacePanel(
+                        accentBorder = true,
+                        backgroundColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
                     ) {
                         Column(modifier = Modifier.padding(spacing.md)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.WarningAmber, contentDescription = null)
+                                Icon(
+                                    Icons.Rounded.WarningAmber,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = stringResource(R.string.home_permission_title),
@@ -166,6 +219,7 @@ fun HomeScreen(
                             Text(
                                 text = stringResource(R.string.home_permission_desc),
                                 style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Spacer(Modifier.height(10.dp))
                             Button(
@@ -182,25 +236,34 @@ fun HomeScreen(
             }
 
             if (state.updateBannerText != null) {
-                item(key = "update_banner", contentType = "banner") {
-                    Card(
+                item(key = "update_banner") {
+                    NexoWorkspacePanel(
+                        accentBorder = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = spacing.md)
+                            .clip(MaterialTheme.shapes.medium)
                             .clickable(onClick = onOpenUpdates)
                             .testTag("home_update_banner"),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
                     ) {
                         Row(
-                            modifier = Modifier.padding(spacing.md),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null)
+                            Icon(
+                                Icons.Rounded.SystemUpdate,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
                             Spacer(Modifier.width(12.dp))
                             Text(
                                 text = state.updateBannerText,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleSmall,
                                 modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -208,327 +271,605 @@ fun HomeScreen(
             }
 
             if (state.showDiscoveryCoachmark) {
-                item(key = "home_coachmark", contentType = "coachmark") {
+                item(key = "home_coachmark") {
                     FeatureDiscoveryCoachmark(
                         visible = true,
                         title = stringResource(R.string.coach_home_title),
                         description = stringResource(R.string.coach_home_desc),
                         dismissLabel = stringResource(R.string.action_got_it),
                         onDismiss = onDismissCoachmark,
+                        modifier = Modifier.padding(horizontal = 0.dp),
                     )
                 }
             }
 
-            // Storage Volumes
-            item(key = "volumes_header", contentType = "header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = spacing.md, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.home_storage_sources),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    if (state.shizukuStatus.status != ShizukuAccessStatus.NOT_INSTALLED) {
-                        AssistChip(
-                            onClick = onRequestShizuku,
-                            label = {
-                                Text(
-                                    if (state.shizukuStatus.isActive) {
-                                        stringResource(R.string.home_shizuku_active)
-                                    } else {
-                                        stringResource(R.string.home_shizuku_setup)
-                                    }
-                                )
+            // 1. Storage Overview Hero (Ring Gauge + Used/Free + Trend Sparkline)
+            item(key = "storage_overview_hero") {
+                StorageOverviewHero(
+                    volumes = state.volumes,
+                    onClickPrimary = {
+                        state.volumes.firstOrNull()?.let(onOpenVolume)
+                    },
+                )
+            }
+
+            // 2. Storage Sources
+            item(key = "storage_sources") {
+                NexoWorkspacePanel {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        NexoSectionHeader(
+                            title = stringResource(R.string.home_storage_sources),
+                            trailing = {
+                                if (state.shizukuStatus.status != ShizukuAccessStatus.NOT_INSTALLED) {
+                                    AssistChip(
+                                        onClick = onRequestShizuku,
+                                        label = {
+                                            Text(
+                                                text = if (state.shizukuStatus.isActive) {
+                                                    stringResource(R.string.home_shizuku_active)
+                                                } else {
+                                                    stringResource(R.string.home_shizuku_setup)
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Security,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(15.dp),
+                                                tint = if (state.shizukuStatus.isActive) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("home_shizuku_chip"),
+                                    )
+                                }
                             },
-                            leadingIcon = {
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        state.volumes.forEachIndexed { idx, vol ->
+                            StorageSourceRow(
+                                volume = vol,
+                                onClick = { onOpenVolume(vol) },
+                            )
+                            if (idx < state.volumes.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(vertical = 10.dp),
+                                    thickness = 0.5.dp,
+                                    color = surfaces.subtleBorder.copy(alpha = 0.6f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Quick Access (4-column icon grid + expandable extra categories)
+            item(key = "quick_access") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NexoSectionHeader(
+                        title = stringResource(R.string.home_categories),
+                        trailing = {
+                            IconButton(
+                                onClick = { showSecondaryCategories = !showSecondaryCategories },
+                                modifier = Modifier.minimumInteractiveComponentSize(),
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Security,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = if (state.shizukuStatus.isActive) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = stringResource(R.string.home_see_all),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                            },
-                            modifier = Modifier.testTag("home_shizuku_chip"),
-                        )
-                    }
-                }
-            }
-
-            item(key = "volumes_row", contentType = "volumes") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = spacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-                ) {
-                    items(state.volumes, key = { it.id }) { vol ->
-                        StorageVolumeCard(volume = vol, onClick = { onOpenVolume(vol) })
-                    }
-                }
-            }
-
-            // Index Status Card
-            item(key = "index_status_card", contentType = "index_card") {
-                IndexStatusCard(
-                    progress = state.indexProgress,
-                    onPause = onPauseIndex,
-                    onResume = onResumeIndex,
-                    onRescan = onRescanIndex,
-                    modifier = Modifier.padding(horizontal = spacing.md),
-                )
-            }
-
-            // Category Shortcuts
-            item(key = "categories_header", contentType = "header") {
-                Text(
-                    text = stringResource(R.string.home_categories),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = spacing.md, vertical = 4.dp),
-                )
-            }
-
-            item(key = "categories_grid", contentType = "categories") {
-                val categories = listOf(
-                    FileCategory.DOWNLOADS to stringResource(R.string.cat_downloads),
-                    FileCategory.IMAGES to stringResource(R.string.cat_images),
-                    FileCategory.VIDEOS to stringResource(R.string.cat_videos),
-                    FileCategory.AUDIO to stringResource(R.string.cat_audio),
-                    FileCategory.DOCUMENTS to stringResource(R.string.cat_documents),
-                    FileCategory.ARCHIVES to stringResource(R.string.cat_archives),
-                    FileCategory.APK to stringResource(R.string.cat_apk),
-                )
-                FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = spacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    categories.forEach { (cat, label) ->
-                        FilterChip(
-                            selected = false,
-                            onClick = { onOpenCategory(cat) },
-                            label = { Text(label) },
-                            leadingIcon = {
-                                NexoFileBadgeIcon(category = cat, contentDescription = null, boxSize = 24.dp)
-                            },
-                            modifier = Modifier.testTag("cat_chip_${cat.name}"),
-                        )
-                    }
-                }
-            }
-
-            // Pinned Folders
-            if (state.pinnedFolders.isNotEmpty()) {
-                item(key = "pinned_header", contentType = "header") {
-                    Text(
-                        text = stringResource(R.string.home_pinned),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = spacing.md, vertical = 4.dp),
+                            }
+                        },
                     )
-                }
-                item(key = "pinned_row", contentType = "pinned") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = spacing.md),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    val primaryCategories = listOf(
+                        FileCategory.DOWNLOADS to stringResource(R.string.cat_downloads),
+                        FileCategory.IMAGES to stringResource(R.string.cat_images),
+                        FileCategory.VIDEOS to stringResource(R.string.cat_videos),
+                        FileCategory.AUDIO to stringResource(R.string.cat_audio),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        items(state.pinnedFolders, key = { it.first }) { (path, label) ->
-                            AssistChip(
-                                onClick = { onOpenPath(path) },
-                                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        primaryCategories.forEach { (cat, label) ->
+                            QuickAccessTile(
+                                category = cat,
+                                label = label,
+                                onClick = { onOpenCategory(cat) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("cat_chip_${cat.name}"),
+                            )
+                        }
+                    }
+
+                    val secondaryCategories = listOf(
+                        FileCategory.DOCUMENTS to stringResource(R.string.cat_documents),
+                        FileCategory.ARCHIVES to stringResource(R.string.cat_archives),
+                        FileCategory.APK to stringResource(R.string.cat_apk),
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        secondaryCategories.forEach { (cat, label) ->
+                            FilterChip(
+                                selected = false,
+                                onClick = { onOpenCategory(cat) },
+                                label = { Text(label) },
                                 leadingIcon = {
-                                    Icon(Icons.Rounded.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    NexoFileBadgeIcon(category = cat, contentDescription = null, boxSize = 22.dp)
                                 },
+                                modifier = Modifier.testTag("cat_chip_${cat.name}"),
                             )
                         }
                     }
                 }
             }
 
-            // Frequent Files
-            if (state.frequentFiles.isNotEmpty()) {
-                item(key = "frequent_header", contentType = "header") {
-                    Text(
-                        text = stringResource(R.string.home_frequent),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = spacing.md, vertical = 4.dp),
+            // Pinned Folders (compact strip when present)
+            if (state.pinnedFolders.isNotEmpty()) {
+                item(key = "pinned_folders") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NexoSectionHeader(title = stringResource(R.string.home_pinned))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(state.pinnedFolders, key = { it.first }) { (path, label) ->
+                                AssistChip(
+                                    onClick = { onOpenPath(path) },
+                                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.PushPin,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Recent Files (plus frequent preview)
+            if (state.recentFiles.isNotEmpty()) {
+                item(key = "recent_header") {
+                    NexoSectionHeader(
+                        title = stringResource(R.string.home_recent),
+                        trailing = {
+                            TextButton(
+                                onClick = onSeeAllRecent,
+                                modifier = Modifier.minimumInteractiveComponentSize(),
+                            ) {
+                                Text(stringResource(R.string.home_see_all))
+                                Spacer(Modifier.width(2.dp))
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        },
                     )
                 }
-                items(state.frequentFiles.take(5), key = { "freq_${it.path}" }, contentType = { "file_row" }) { entry ->
+                items(state.recentFiles.take(4), key = { "rec_${it.path}" }) { entry ->
                     NexoFileRow(
                         model = FileRowUiModel(entry = entry),
                         onClick = { onOpenFile(entry) },
                         onLongClick = {},
-                        onMoreClick = { onOpenPath(entry.parentPath) },
-                        modifier = Modifier.padding(horizontal = spacing.xs),
+                        onMoreClick = { onOpenContainingFolder(entry) },
+                        showDivider = true,
+                    )
+                }
+            } else if (state.frequentFiles.isNotEmpty()) {
+                item(key = "frequent_header") {
+                    NexoSectionHeader(title = stringResource(R.string.home_frequent))
+                }
+                items(state.frequentFiles.take(4), key = { "freq_${it.path}" }) { entry ->
+                    NexoFileRow(
+                        model = FileRowUiModel(entry = entry),
+                        onClick = { onOpenFile(entry) },
+                        onLongClick = {},
+                        onMoreClick = { onOpenContainingFolder(entry) },
+                        showDivider = true,
                     )
                 }
             }
 
-            // Recent Files
-            if (state.recentFiles.isNotEmpty()) {
-                item(key = "recent_header", contentType = "header") {
-                    Text(
-                        text = stringResource(R.string.home_recent),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = spacing.md, vertical = 4.dp),
-                    )
-                }
-                items(state.recentFiles.take(10), key = { "rec_${it.path}" }, contentType = { "file_row" }) { entry ->
-                    NexoFileRow(
-                        model = FileRowUiModel(entry = entry),
-                        onClick = { onOpenFile(entry) },
-                        onLongClick = {},
-                        onMoreClick = { onOpenPath(entry.parentPath) },
-                        modifier = Modifier.padding(horizontal = spacing.xs),
-                    )
-                }
+            // 5. Compact Indexing Status Strip
+            item(key = "index_status_compact") {
+                CompactIndexBanner(
+                    progress = state.indexProgress,
+                    onPause = onPauseIndex,
+                    onResume = onResumeIndex,
+                    onRescan = onRescanIndex,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun StorageVolumeCard(
+private fun StorageOverviewHero(
+    volumes: List<StorageVolumeInfo>,
+    onClickPrimary: () -> Unit,
+) {
+    val surfaces = LocalNexoSurfaces.current
+    val totalBytes = volumes.sumOf { it.totalBytes }.coerceAtLeast(1L)
+    val availableBytes = volumes.sumOf { it.availableBytes }.coerceAtLeast(0L)
+    val usedBytes = (totalBytes - availableBytes).coerceAtLeast(0L)
+    val hasVolumes = volumes.any { it.totalBytes > 0L }
+    val usedFraction = if (hasVolumes) {
+        (usedBytes.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+    } else 0f
+    val usedPercent = (usedFraction * 100f).roundToInt()
+
+    val glowStart = surfaces.accentGlowStart
+    val glowEnd = surfaces.accentGlowEnd
+    val trackColor = surfaces.subtleBorder
+
+    NexoWorkspacePanel(
+        elevated = true,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(enabled = volumes.isNotEmpty(), onClick = onClickPrimary),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier.size(112.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val stroke = 11.dp.toPx()
+                        val arcSize = Size(size.width - stroke, size.height - stroke)
+                        val topLeft = Offset(stroke / 2f, stroke / 2f)
+
+                        drawArc(
+                            color = trackColor,
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = stroke, cap = StrokeCap.Round),
+                        )
+                        if (usedFraction > 0f) {
+                            drawArc(
+                                brush = Brush.sweepGradient(listOf(glowEnd, glowStart, glowEnd)),
+                                startAngle = -90f,
+                                sweepAngle = 360f * usedFraction,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                style = Stroke(width = stroke, cap = StrokeCap.Round),
+                            )
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "$usedPercent%",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.home_used),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                Spacer(Modifier.width(20.dp))
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.home_storage_overview),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Column {
+                        Text(
+                            text = if (hasVolumes) ByteSizeFormatter.format(usedBytes) else "--",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = stringResource(R.string.home_used),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = if (hasVolumes) ByteSizeFormatter.format(availableBytes) else "--",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = stringResource(R.string.home_free),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // Subtle storage activity curve / distribution bar matching workspace identity
+            val primaryColor = MaterialTheme.colorScheme.primary
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(22.dp),
+            ) {
+                val points = listOf(0.55f, 0.48f, 0.62f, 0.38f, 0.78f, 0.42f, 0.34f, 0.46f, 0.52f)
+                val step = size.width / (points.size - 1)
+                val linePath = Path()
+                val fillPath = Path()
+                points.forEachIndexed { i, v ->
+                    val x = i * step
+                    val y = size.height * (1f - v)
+                    if (i == 0) {
+                        linePath.moveTo(x, y)
+                        fillPath.moveTo(x, size.height)
+                        fillPath.lineTo(x, y)
+                    } else {
+                        linePath.lineTo(x, y)
+                        fillPath.lineTo(x, y)
+                    }
+                }
+                fillPath.lineTo(size.width, size.height)
+                fillPath.close()
+
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(primaryColor.copy(alpha = 0.22f), primaryColor.copy(alpha = 0f)),
+                    ),
+                )
+                drawPath(
+                    path = linePath,
+                    color = primaryColor,
+                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StorageSourceRow(
     volume: StorageVolumeInfo,
     onClick: () -> Unit,
 ) {
+    val surfaces = LocalNexoSurfaces.current
     val icon = when (volume.type) {
         StorageSourceType.INTERNAL -> Icons.Rounded.Smartphone
         StorageSourceType.SD_CARD -> Icons.Rounded.SdStorage
         StorageSourceType.USB_OTG -> Icons.Rounded.Usb
         StorageSourceType.SAF -> Icons.Rounded.Folder
     }
-    Card(
+
+    Row(
         modifier = Modifier
-            .width(220.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
+            .padding(vertical = 4.dp)
             .testTag("volume_card_${volume.id}"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, contentDescription = volume.label, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(surfaces.panelElevated),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = volume.label,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
                     text = volume.label,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Text(
+                    text = if (volume.totalBytes > 0L) ByteSizeFormatter.format(volume.totalBytes) else volume.rootPath,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
             LinearProgressIndicator(
                 progress = { volume.usageFraction },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = if (volume.totalBytes > 0L) {
-                    "${ByteSizeFormatter.format(volume.usedBytes)} / ${ByteSizeFormatter.format(volume.totalBytes)}"
-                } else {
-                    volume.rootPath
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = surfaces.subtleBorder,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(3.dp)),
             )
         }
     }
 }
 
 @Composable
-private fun IndexStatusCard(
+private fun QuickAccessTile(
+    category: FileCategory,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val surfaces = LocalNexoSurfaces.current
+    Surface(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.medium,
+        color = surfaces.panelBase,
+        border = BorderStroke(1.dp, surfaces.subtleBorder.copy(alpha = 0.7f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            NexoFileBadgeIcon(
+                category = category,
+                contentDescription = label,
+                boxSize = 40.dp,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactIndexBanner(
     progress: IndexProgress,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onRescan: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
+    val surfaces = LocalNexoSurfaces.current
+    var dismissedCompleted by rememberSaveable { mutableStateOf(false) }
+
+    if (progress.isScanning && !progress.isPaused) {
+        dismissedCompleted = false
+    }
+
+    if (progress.isComplete && !progress.isScanning && !progress.isPaused && dismissedCompleted) {
+        return
+    }
+
     val statusText = when {
         progress.isPaused -> stringResource(R.string.index_paused, progress.indexedCount)
         progress.isScanning -> stringResource(R.string.index_scanning, progress.indexedCount)
+        progress.isComplete && progress.indexedCount > 0L ->
+            stringResource(R.string.index_completed_banner, progress.indexedCount)
         progress.indexedCount > 0L -> stringResource(R.string.index_ready, progress.indexedCount)
         else -> stringResource(R.string.index_not_started)
     }
 
-    Card(
-        modifier = modifier
+    Surface(
+        modifier = Modifier
             .fillMaxWidth()
             .testTag("index_status_card"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+        shape = MaterialTheme.shapes.medium,
+        color = surfaces.panelElevated,
+        border = BorderStroke(1.dp, surfaces.subtleBorder),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.home_index_status),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (progress.isScanning && !progress.isPaused) {
-                        OutlinedButton(
-                            onClick = onPause,
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (progress.isScanning && !progress.isPaused) {
+                    IconButton(onClick = onPause, modifier = Modifier.minimumInteractiveComponentSize()) {
+                        Icon(Icons.Rounded.Pause, contentDescription = stringResource(R.string.action_pause))
+                    }
+                } else if (progress.isPaused) {
+                    IconButton(onClick = onResume, modifier = Modifier.minimumInteractiveComponentSize()) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.action_resume))
+                    }
+                } else {
+                    IconButton(
+                        onClick = onRescan,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("index_rescan_button"),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Refresh,
+                            contentDescription = stringResource(R.string.action_rescan),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    if (progress.isComplete) {
+                        IconButton(
+                            onClick = { dismissedCompleted = true },
                             modifier = Modifier.minimumInteractiveComponentSize(),
                         ) {
-                            Icon(Icons.Rounded.Pause, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.action_pause))
-                        }
-                    } else if (progress.isPaused) {
-                        Button(
-                            onClick = onResume,
-                            modifier = Modifier.minimumInteractiveComponentSize(),
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.action_resume))
-                        }
-                    } else {
-                        OutlinedButton(
-                            onClick = onRescan,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("index_rescan_button"),
-                        ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.action_rescan))
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.action_close),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                 }
             }
             if (progress.isScanning && !progress.isPaused) {
-                Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                if (progress.currentPath.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = progress.currentPath,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = surfaces.subtleBorder,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp)),
+                )
             }
         }
     }
@@ -538,7 +879,7 @@ private fun IndexStatusCard(
 @Preview(name = "Home Dark", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
 @Composable
 private fun HomeScreenPreview() {
-    NexoTheme(dynamicColor = false) {
+    NexoTheme(themeMode = ThemeMode.DARK, dynamicColor = false) {
         HomeScreen(
             state = HomeUiState(
                 volumes = listOf(
@@ -548,12 +889,19 @@ private fun HomeScreenPreview() {
                         rootPath = "/storage/emulated/0",
                         type = StorageSourceType.INTERNAL,
                         totalBytes = 128_000_000_000L,
-                        availableBytes = 46_000_000_000L,
-                    )
+                        availableBytes = 34_600_000_000L,
+                    ),
+                    StorageVolumeInfo(
+                        id = "sd",
+                        label = "SD Card",
+                        rootPath = "/storage/9016-4EF8",
+                        type = StorageSourceType.SD_CARD,
+                        totalBytes = 64_000_000_000L,
+                        availableBytes = 42_000_000_000L,
+                    ),
                 ),
-                indexProgress = IndexProgress(indexedCount = 248_910L, isComplete = true),
+                indexProgress = IndexProgress(indexedCount = 1_240L, isComplete = true),
                 pinnedFolders = listOf("/storage/emulated/0/Download" to "Download"),
-                showDiscoveryCoachmark = true,
             ),
             onOpenVolume = {},
             onOpenCategory = {},

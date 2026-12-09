@@ -7,37 +7,55 @@ import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -55,13 +73,17 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.example.onboarding.OnboardingScreen
 import com.nexo.filemanager.designsystem.R as DesignR
+import com.nexo.filemanager.designsystem.components.NexoBrandMark
+import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.NexoTheme
 import com.nexo.filemanager.feature.browse.BrowseScreen
 import com.nexo.filemanager.feature.home.HomeScreen
 import com.nexo.filemanager.feature.search.SearchScreen
 import com.nexo.filemanager.feature.settings.SettingsScreen
+import com.nexo.filemanager.feature.settings.SettingsSubPage
 import com.nexo.filemanager.feature.tasks.TasksScreen
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -73,7 +95,7 @@ sealed interface NexoRoute {
     @Serializable data object Browse : NexoRoute
     @Serializable data object Search : NexoRoute
     @Serializable data object Tasks : NexoRoute
-    @Serializable data object Settings : NexoRoute
+    @Serializable data class Settings(val initialPage: String = SettingsSubPage.HUB.name) : NexoRoute
 }
 
 class MainActivity : ComponentActivity() {
@@ -183,6 +205,7 @@ class MainActivity : ComponentActivity() {
                                 applyRuntimeLocale(tag)
                             }
                         },
+                        onExitApp = { finish() },
                         viewModel = viewModel,
                     )
                 }
@@ -233,24 +256,56 @@ private fun MainAppShell(
     onGrantStoragePermission: () -> Unit,
     onAddSafFolder: () -> Unit,
     onApplyLanguage: (String) -> Unit,
+    onExitApp: () -> Unit,
     viewModel: NexoMainViewModel,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDest = backStackEntry?.destination
     val scope = rememberCoroutineScope()
+    val surfaces = LocalNexoSurfaces.current
+
+    val exitPromptMessage = stringResource(DesignR.string.back_press_again_to_exit)
+    var lastHomeBackMillis by remember { mutableLongStateOf(0L) }
 
     val navigateTab: (NexoRoute) -> Unit = { route ->
-        navController.navigate(route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
+        val alreadyOnRoute = when (route) {
+            is NexoRoute.Home -> currentDest?.hasRoute<NexoRoute.Home>() == true
+            is NexoRoute.Browse -> currentDest?.hasRoute<NexoRoute.Browse>() == true
+            is NexoRoute.Search -> currentDest?.hasRoute<NexoRoute.Search>() == true
+            is NexoRoute.Tasks -> currentDest?.hasRoute<NexoRoute.Tasks>() == true
+            is NexoRoute.Settings -> currentDest?.hasRoute<NexoRoute.Settings>() == true
+        }
+        if (!alreadyOnRoute) {
+            navController.navigate(route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
             }
-            launchSingleTop = true
-            restoreState = true
         }
     }
 
+    val isOnHome = currentDest?.hasRoute<NexoRoute.Home>() == true
     val showBottomOrRail = currentDest?.hasRoute<NexoRoute.Settings>() != true
+
+    // Top-level Home double-back protection so users never abruptly lose workspace state
+    BackHandler(enabled = isOnHome) {
+        val now = System.currentTimeMillis()
+        if (now - lastHomeBackMillis <= 2_000L) {
+            onExitApp()
+        } else {
+            lastHomeBackMillis = now
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(
+                    message = exitPromptMessage,
+                    duration = SnackbarDuration.Short,
+                )
+            }
+        }
+    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -259,7 +314,12 @@ private fun MainAppShell(
                 if (event.type == KeyEventType.KeyDown) {
                     when {
                         event.isCtrlPressed && event.key == Key.F -> {
-                            navigateTab(NexoRoute.Search)
+                            if (currentDest?.hasRoute<NexoRoute.Browse>() == true) {
+                                viewModel.openSearchFromBrowse()
+                                navController.navigate(NexoRoute.Search) { launchSingleTop = true }
+                            } else {
+                                navigateTab(NexoRoute.Search)
+                            }
                             true
                         }
                         event.isAltPressed && event.key == Key.DirectionLeft -> {
@@ -276,36 +336,87 @@ private fun MainAppShell(
     ) {
         val isExpanded = maxWidth >= 600.dp
 
+        val navBarColors = NavigationBarItemDefaults.colors(
+            selectedIconColor = MaterialTheme.colorScheme.primary,
+            selectedTextColor = MaterialTheme.colorScheme.primary,
+            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val railColors = NavigationRailItemDefaults.colors(
+            selectedIconColor = MaterialTheme.colorScheme.primary,
+            selectedTextColor = MaterialTheme.colorScheme.primary,
+            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
         Scaffold(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 if (showBottomOrRail && !isExpanded) {
-                    NavigationBar {
-                        NavigationBarItem(
-                            selected = currentDest?.hasRoute<NexoRoute.Home>() == true,
-                            onClick = { navigateTab(NexoRoute.Home) },
-                            icon = { Icon(Icons.Rounded.Home, contentDescription = stringResource(DesignR.string.nav_home)) },
-                            label = { Text(stringResource(DesignR.string.nav_home)) },
-                        )
-                        NavigationBarItem(
-                            selected = currentDest?.hasRoute<NexoRoute.Browse>() == true,
-                            onClick = { navigateTab(NexoRoute.Browse) },
-                            icon = { Icon(Icons.Rounded.Folder, contentDescription = stringResource(DesignR.string.nav_browse)) },
-                            label = { Text(stringResource(DesignR.string.nav_browse)) },
-                        )
-                        NavigationBarItem(
-                            selected = currentDest?.hasRoute<NexoRoute.Search>() == true,
-                            onClick = { navigateTab(NexoRoute.Search) },
-                            icon = { Icon(Icons.Rounded.Search, contentDescription = stringResource(DesignR.string.nav_search)) },
-                            label = { Text(stringResource(DesignR.string.nav_search)) },
-                        )
-                        NavigationBarItem(
-                            selected = currentDest?.hasRoute<NexoRoute.Tasks>() == true,
-                            onClick = { navigateTab(NexoRoute.Tasks) },
-                            icon = { Icon(Icons.Rounded.TaskAlt, contentDescription = stringResource(DesignR.string.nav_tasks)) },
-                            label = { Text(stringResource(DesignR.string.nav_tasks)) },
-                        )
+                    Column {
+                        HorizontalDivider(thickness = 1.dp, color = surfaces.subtleBorder.copy(alpha = 0.7f))
+                        NavigationBar(
+                            containerColor = surfaces.panelBase,
+                            tonalElevation = 0.dp,
+                        ) {
+                            val homeSelected = currentDest?.hasRoute<NexoRoute.Home>() == true
+                            val browseSelected = currentDest?.hasRoute<NexoRoute.Browse>() == true
+                            val searchSelected = currentDest?.hasRoute<NexoRoute.Search>() == true
+                            val tasksSelected = currentDest?.hasRoute<NexoRoute.Tasks>() == true
+
+                            NavigationBarItem(
+                                selected = homeSelected,
+                                onClick = { navigateTab(NexoRoute.Home) },
+                                icon = {
+                                    Icon(
+                                        if (homeSelected) Icons.Rounded.Home else Icons.Outlined.Home,
+                                        contentDescription = stringResource(DesignR.string.nav_home),
+                                    )
+                                },
+                                label = { Text(stringResource(DesignR.string.nav_home), maxLines = 1) },
+                                colors = navBarColors,
+                            )
+                            NavigationBarItem(
+                                selected = browseSelected,
+                                onClick = { navigateTab(NexoRoute.Browse) },
+                                icon = {
+                                    Icon(
+                                        if (browseSelected) Icons.Rounded.Folder else Icons.Outlined.Folder,
+                                        contentDescription = stringResource(DesignR.string.nav_browse),
+                                    )
+                                },
+                                label = { Text(stringResource(DesignR.string.nav_browse), maxLines = 1) },
+                                colors = navBarColors,
+                            )
+                            NavigationBarItem(
+                                selected = searchSelected,
+                                onClick = { navigateTab(NexoRoute.Search) },
+                                icon = {
+                                    Icon(
+                                        if (searchSelected) Icons.Rounded.Search else Icons.Outlined.Search,
+                                        contentDescription = stringResource(DesignR.string.nav_search),
+                                    )
+                                },
+                                label = { Text(stringResource(DesignR.string.nav_search), maxLines = 1) },
+                                colors = navBarColors,
+                            )
+                            NavigationBarItem(
+                                selected = tasksSelected,
+                                onClick = { navigateTab(NexoRoute.Tasks) },
+                                icon = {
+                                    Icon(
+                                        if (tasksSelected) Icons.Rounded.TaskAlt else Icons.Outlined.TaskAlt,
+                                        contentDescription = stringResource(DesignR.string.nav_tasks),
+                                    )
+                                },
+                                label = { Text(stringResource(DesignR.string.nav_tasks), maxLines = 1) },
+                                colors = navBarColors,
+                            )
+                        }
                     }
                 }
             },
@@ -316,31 +427,61 @@ private fun MainAppShell(
                     .padding(innerPadding),
             ) {
                 if (showBottomOrRail && isExpanded) {
-                    NavigationRail {
+                    NavigationRail(
+                        containerColor = surfaces.panelBase,
+                        header = {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Spacer(Modifier.height(8.dp))
+                                NexoBrandMark(size = 28.dp)
+                            }
+                        },
+                    ) {
+                        val homeSelected = currentDest?.hasRoute<NexoRoute.Home>() == true
+                        val browseSelected = currentDest?.hasRoute<NexoRoute.Browse>() == true
+                        val searchSelected = currentDest?.hasRoute<NexoRoute.Search>() == true
+                        val tasksSelected = currentDest?.hasRoute<NexoRoute.Tasks>() == true
+
                         NavigationRailItem(
-                            selected = currentDest?.hasRoute<NexoRoute.Home>() == true,
+                            selected = homeSelected,
                             onClick = { navigateTab(NexoRoute.Home) },
-                            icon = { Icon(Icons.Rounded.Home, contentDescription = stringResource(DesignR.string.nav_home)) },
+                            icon = { Icon(if (homeSelected) Icons.Rounded.Home else Icons.Outlined.Home, contentDescription = stringResource(DesignR.string.nav_home)) },
                             label = { Text(stringResource(DesignR.string.nav_home)) },
+                            colors = railColors,
                         )
                         NavigationRailItem(
-                            selected = currentDest?.hasRoute<NexoRoute.Browse>() == true,
+                            selected = browseSelected,
                             onClick = { navigateTab(NexoRoute.Browse) },
-                            icon = { Icon(Icons.Rounded.Folder, contentDescription = stringResource(DesignR.string.nav_browse)) },
+                            icon = { Icon(if (browseSelected) Icons.Rounded.Folder else Icons.Outlined.Folder, contentDescription = stringResource(DesignR.string.nav_browse)) },
                             label = { Text(stringResource(DesignR.string.nav_browse)) },
+                            colors = railColors,
                         )
                         NavigationRailItem(
-                            selected = currentDest?.hasRoute<NexoRoute.Search>() == true,
+                            selected = searchSelected,
                             onClick = { navigateTab(NexoRoute.Search) },
-                            icon = { Icon(Icons.Rounded.Search, contentDescription = stringResource(DesignR.string.nav_search)) },
+                            icon = { Icon(if (searchSelected) Icons.Rounded.Search else Icons.Outlined.Search, contentDescription = stringResource(DesignR.string.nav_search)) },
                             label = { Text(stringResource(DesignR.string.nav_search)) },
+                            colors = railColors,
                         )
                         NavigationRailItem(
-                            selected = currentDest?.hasRoute<NexoRoute.Tasks>() == true,
+                            selected = tasksSelected,
                             onClick = { navigateTab(NexoRoute.Tasks) },
-                            icon = { Icon(Icons.Rounded.TaskAlt, contentDescription = stringResource(DesignR.string.nav_tasks)) },
+                            icon = { Icon(if (tasksSelected) Icons.Rounded.TaskAlt else Icons.Outlined.TaskAlt, contentDescription = stringResource(DesignR.string.nav_tasks)) },
                             label = { Text(stringResource(DesignR.string.nav_tasks)) },
+                            colors = railColors,
                         )
+                        Spacer(Modifier.weight(1f))
+                        IconButton(
+                            onClick = { navController.navigate(NexoRoute.Settings()) },
+                            modifier = Modifier
+                                .padding(bottom = 12.dp)
+                                .minimumInteractiveComponentSize(),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Settings,
+                                contentDescription = stringResource(DesignR.string.action_settings),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
 
@@ -365,8 +506,21 @@ private fun MainAppShell(
                                 navigateTab(NexoRoute.Browse)
                             },
                             onOpenFile = { entry ->
-                                viewModel.openEntry(entry)
+                                if (entry.isDirectory) {
+                                    viewModel.loadDirectory(entry.path)
+                                    navigateTab(NexoRoute.Browse)
+                                } else {
+                                    viewModel.openEntry(entry)
+                                    navigateTab(NexoRoute.Browse)
+                                }
+                            },
+                            onOpenContainingFolder = { entry ->
+                                viewModel.loadDirectory(entry.parentPath)
                                 navigateTab(NexoRoute.Browse)
+                            },
+                            onSeeAllRecent = {
+                                viewModel.openRecentFilesSearch()
+                                navigateTab(NexoRoute.Search)
                             },
                             onPauseIndex = { viewModel.indexingEngine.pauseIndex() },
                             onResumeIndex = { viewModel.indexingEngine.resumeIndex() },
@@ -375,8 +529,8 @@ private fun MainAppShell(
                             },
                             onGrantStoragePermission = onGrantStoragePermission,
                             onAddSafFolder = onAddSafFolder,
-                            onOpenSettings = { navController.navigate(NexoRoute.Settings) },
-                            onOpenUpdates = { navController.navigate(NexoRoute.Settings) },
+                            onOpenSettings = { navController.navigate(NexoRoute.Settings()) },
+                            onOpenUpdates = { navController.navigate(NexoRoute.Settings(SettingsSubPage.UPDATES.name)) },
                             onDismissCoachmark = { viewModel.markFeatureDiscovered("home") },
                             onRequestShizuku = { viewModel.requestShizukuPermission() },
                         )
@@ -388,6 +542,10 @@ private fun MainAppShell(
                                 showDiscoveryCoachmark = "browse" !in discoveredFeatures,
                             ),
                             isExpandedScreen = isExpanded,
+                            canNavigateUp = viewModel.canNavigateUp(),
+                            getScrollPosition = { path -> viewModel.getScrollPosition(path) },
+                            onSaveScrollPosition = { path, idx, offset -> viewModel.saveScrollPosition(path, idx, offset) },
+                            onNavigateBackDestination = { navController.popBackStack() },
                             onNavigateToPath = { viewModel.loadDirectory(it) },
                             onNavigateUp = { viewModel.navigateUp() },
                             onCopyPathToClipboard = { viewModel.copyPathToClipboard(it) },
@@ -396,20 +554,35 @@ private fun MainAppShell(
                             onChangeSort = { viewModel.changeSort(it) },
                             onToggleHidden = { viewModel.toggleShowHidden() },
                             onTogglePin = { viewModel.togglePinCurrentFolder() },
+                            onTogglePinPath = { viewModel.togglePinFolder(it) },
                             onCreateFolder = { viewModel.createFolder(it) },
                             onEntryClick = { viewModel.openEntry(it) },
+                            onOpenWithSystem = { viewModel.openWithSystem(it) },
                             onToggleSelect = { viewModel.toggleSelect(it) },
                             onSelectAll = { viewModel.selectAll() },
                             onInvertSelection = { viewModel.invertSelection() },
                             onClearSelection = { viewModel.clearSelection() },
                             onCopySelected = { viewModel.copyOrMoveSelected(it, move = false) },
                             onMoveSelected = { viewModel.copyOrMoveSelected(it, move = true) },
+                            onStartClipboardCopy = { viewModel.stageClipboardFromSelection(move = false) },
+                            onStartClipboardMove = { viewModel.stageClipboardFromSelection(move = true) },
+                            onStartClipboardSingle = { entry, move -> viewModel.stageClipboardSingle(entry, move) },
+                            onPasteClipboardHere = { viewModel.pasteClipboardHere() },
+                            onCancelClipboard = { viewModel.clearClipboard() },
                             onDeleteSelected = { viewModel.deleteSelectedToTrash() },
+                            onDeleteSingle = { viewModel.deleteEntryToTrash(it) },
                             onShareSelected = { viewModel.shareSelected() },
+                            onShareSingle = { viewModel.shareEntry(it) },
                             onRenameEntry = { entry, newName -> viewModel.renameEntry(entry, newName) },
                             onDismissPreview = { viewModel.dismissPreview() },
                             onDismissCoachmark = { viewModel.markFeatureDiscovered("browse") },
                             onRequestShizuku = { viewModel.requestShizukuPermission() },
+                            onOpenSearchInFolder = {
+                                viewModel.openSearchFromBrowse()
+                                navController.navigate(NexoRoute.Search) {
+                                    launchSingleTop = true
+                                }
+                            },
                         )
                     }
 
@@ -422,7 +595,12 @@ private fun MainAppShell(
                             onScopeChange = { viewModel.updateSearchScope(it) },
                             onToggleFilterToken = { viewModel.toggleSearchFilterToken(it) },
                             onClearHistory = { viewModel.clearSearchHistory() },
-                            onOpenEntry = { viewModel.openEntry(it) },
+                            onOpenEntry = { entry ->
+                                viewModel.openEntry(entry)
+                                if (entry.isDirectory) {
+                                    navigateTab(NexoRoute.Browse)
+                                }
+                            },
                             onOpenContainingFolder = { entry ->
                                 viewModel.loadDirectory(entry.parentPath)
                                 navigateTab(NexoRoute.Browse)
@@ -440,14 +618,20 @@ private fun MainAppShell(
                             onResumeTask = { viewModel.orchestrator.resume(it) },
                             onCancelTask = { viewModel.orchestrator.cancel(it) },
                             onClearCompleted = { viewModel.orchestrator.clearCompleted() },
-                            onOpenTrash = { navController.navigate(NexoRoute.Settings) },
+                            onOpenTrash = { navController.navigate(NexoRoute.Settings(SettingsSubPage.TRASH.name)) },
                             onDismissCoachmark = { viewModel.markFeatureDiscovered("tasks") },
                         )
                     }
 
-                    composable<NexoRoute.Settings> {
+                    composable<NexoRoute.Settings> { entry ->
+                        val routeArgs = entry.toRoute<NexoRoute.Settings>()
+                        val initialSubPage = runCatching {
+                            SettingsSubPage.valueOf(routeArgs.initialPage)
+                        }.getOrDefault(SettingsSubPage.HUB)
+
                         SettingsScreen(
                             state = settingsState,
+                            initialSubPage = initialSubPage,
                             onBack = { navController.popBackStack() },
                             onChangeThemeMode = { mode ->
                                 scope.launch { viewModel.prefsRepo.setThemeMode(mode) }
@@ -485,6 +669,8 @@ private fun MainAppShell(
                             onRequestShizukuPermission = { viewModel.requestShizukuPermission() },
                             onOpenShizukuApp = { viewModel.openShizukuApp() },
                             onToggleUseShizuku = { viewModel.setUseShizuku(it) },
+                            onGrantStoragePermission = onGrantStoragePermission,
+                            onAddSafFolder = onAddSafFolder,
                         )
                     }
                 }

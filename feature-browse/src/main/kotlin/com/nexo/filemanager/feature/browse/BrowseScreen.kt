@@ -2,84 +2,103 @@ package com.nexo.filemanager.feature.browse
 
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ViewColumn
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import com.nexo.filemanager.core.format.ByteSizeFormatter
 import com.nexo.filemanager.core.model.FileCategory
 import com.nexo.filemanager.core.model.FileEntry
 import com.nexo.filemanager.core.model.ShizukuStatusSnapshot
 import com.nexo.filemanager.core.model.SortDirection
 import com.nexo.filemanager.core.model.SortField
 import com.nexo.filemanager.core.model.SortSpec
+import com.nexo.filemanager.core.model.StorageVolumeInfo
 import com.nexo.filemanager.core.model.ViewMode
 import com.nexo.filemanager.designsystem.R
 import com.nexo.filemanager.designsystem.components.FeatureDiscoveryCoachmark
@@ -89,15 +108,22 @@ import com.nexo.filemanager.designsystem.components.NexoEmptyOrErrorState
 import com.nexo.filemanager.designsystem.components.NexoFileRow
 import com.nexo.filemanager.designsystem.components.NexoGridTile
 import com.nexo.filemanager.designsystem.components.NexoSkeletonFileList
-import com.nexo.filemanager.designsystem.theme.JetBrainsMono
+import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.NexoTheme
-import java.io.File
-import java.text.DateFormat
-import java.util.Date
+import com.nexo.filemanager.designsystem.theme.ThemeMode
+import kotlinx.coroutines.flow.distinctUntilChanged
+
+@Immutable
+data class BrowseClipboardUi(
+    val count: Int,
+    val isMove: Boolean,
+    val sourceDir: String,
+)
 
 @Immutable
 data class BrowseUiState(
     val currentPath: String = "/storage/emulated/0",
+    val volumes: List<StorageVolumeInfo> = emptyList(),
     val entries: List<FileEntry> = emptyList(),
     val selectedPaths: Set<String> = emptySet(),
     val viewMode: ViewMode = ViewMode.DETAILS,
@@ -114,6 +140,7 @@ data class BrowseUiState(
     val recentDestinations: List<String> = emptyList(),
     val isRestrictedScopedFolder: Boolean = false,
     val shizukuStatus: ShizukuStatusSnapshot = ShizukuStatusSnapshot(),
+    val clipboard: BrowseClipboardUi? = null,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -143,27 +170,96 @@ fun BrowseScreen(
     onDismissPreview: () -> Unit,
     onDismissCoachmark: () -> Unit,
     onRequestShizuku: () -> Unit = {},
+    canNavigateUp: Boolean = true,
+    getScrollPosition: (String) -> Pair<Int, Int> = { 0 to 0 },
+    onSaveScrollPosition: (String, Int, Int) -> Unit = { _, _, _ -> },
+    onNavigateBackDestination: () -> Unit = {},
+    onOpenSearchInFolder: () -> Unit = {},
+    onOpenWithSystem: (FileEntry) -> Unit = onEntryClick,
+    onTogglePinPath: (String) -> Unit = { onTogglePin() },
+    onStartClipboardCopy: () -> Unit = {},
+    onStartClipboardMove: () -> Unit = {},
+    onStartClipboardSingle: (FileEntry, Boolean) -> Unit = { _, _ -> },
+    onPasteClipboardHere: () -> Unit = {},
+    onCancelClipboard: () -> Unit = {},
+    onDeleteSingle: (FileEntry) -> Unit = {},
+    onShareSingle: (FileEntry) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val surfaces = LocalNexoSurfaces.current
     val isSelectionMode = state.selectedPaths.isNotEmpty()
+
     var showSortMenu by remember { mutableStateOf(false) }
+    var showViewMenu by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var showPathInputDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<FileEntry?>(null) }
     var propertiesTarget by remember { mutableStateOf<FileEntry?>(null) }
-    var pendingTransferMode by remember { mutableStateOf<String?>(null) } // "COPY" or "MOVE"
+    var contextMenuTarget by remember { mutableStateOf<FileEntry?>(null) }
+    var pendingTransferMode by remember { mutableStateOf<String?>(null) }
 
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+
+    // Restore scroll position when returning to a directory
+    LaunchedEffect(state.currentPath, state.entries.isNotEmpty()) {
+        if (state.entries.isNotEmpty()) {
+            val (idx, offset) = getScrollPosition(state.currentPath)
+            val clampedIdx = idx.coerceIn(0, (state.entries.size - 1).coerceAtLeast(0))
+            if (state.viewMode == ViewMode.DETAILS) {
+                listState.scrollToItem(clampedIdx, offset)
+            } else {
+                gridState.scrollToItem(clampedIdx, offset)
+            }
+        }
+    }
+
+    // Continuously persist scroll offset for the active path
+    LaunchedEffect(state.currentPath, state.viewMode) {
+        snapshotFlow {
+            if (state.viewMode == ViewMode.DETAILS) {
+                listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+            } else {
+                gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
+            }
+        }.distinctUntilChanged().collect { (idx, offset) ->
+            if (state.entries.isNotEmpty()) {
+                onSaveScrollPosition(state.currentPath, idx, offset)
+            }
+        }
+    }
+
+    // Back priority:
+    // 1. Modals/dialogs/context menu handle their own BackHandler
+    // 2. Preview panel/sheet
+    BackHandler(enabled = state.previewEntry != null) {
+        onDismissPreview()
+    }
+    // 3. Multi-selection mode exits first while staying in the current directory
     BackHandler(enabled = isSelectionMode) {
         onClearSelection()
     }
+    // 4. Subfolders step up to parent directory down to storage root
+    BackHandler(enabled = !isSelectionMode && state.previewEntry == null && canNavigateUp) {
+        onNavigateUp()
+    }
+    // At storage root, Back pops NavHost back to previous tab!
 
     Scaffold(
         modifier = modifier,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             if (isSelectionMode) {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = surfaces.panelElevated),
                     title = {
-                        Text(stringResource(R.string.browse_selected_count, state.selectedPaths.size))
+                        Text(
+                            text = stringResource(R.string.browse_selected_count, state.selectedPaths.size),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     },
                     navigationIcon = {
                         IconButton(
@@ -192,21 +288,43 @@ fun BrowseScreen(
                 )
             } else {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                    navigationIcon = {
+                        IconButton(
+                            onClick = {
+                                if (canNavigateUp) onNavigateUp() else onNavigateBackDestination()
+                            },
+                            modifier = Modifier.minimumInteractiveComponentSize(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back",
+                            )
+                        }
+                    },
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            val titleText = state.volumes
+                                .firstOrNull { it.rootPath.trimEnd('/') == state.currentPath.trimEnd('/') }
+                                ?.label
+                                ?: state.currentPath.trimEnd('/').substringAfterLast('/').ifBlank { "/" }
                             Text(
-                                text = File(state.currentPath).name.ifBlank { state.currentPath },
+                                text = titleText,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             if (state.isCachedData) {
                                 Spacer(Modifier.width(8.dp))
                                 Surface(
-                                    shape = MaterialTheme.shapes.small,
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                                 ) {
                                     Text(
                                         text = stringResource(R.string.browse_cached_badge),
                                         style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     )
                                 }
@@ -215,6 +333,14 @@ fun BrowseScreen(
                     },
                     actions = {
                         IconButton(
+                            onClick = onOpenSearchInFolder,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("browse_search_button"),
+                        ) {
+                            Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.nav_search))
+                        }
+                        IconButton(
                             onClick = { showNewFolderDialog = true },
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -222,67 +348,62 @@ fun BrowseScreen(
                         ) {
                             Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.action_new_folder))
                         }
-                        IconButton(
-                            onClick = onTogglePin,
-                            modifier = Modifier.minimumInteractiveComponentSize(),
-                        ) {
-                            Icon(
-                                Icons.Rounded.PushPin,
-                                contentDescription = "Pin folder",
-                                tint = if (state.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                val next = when (state.viewMode) {
-                                    ViewMode.DETAILS -> ViewMode.GRID
-                                    ViewMode.GRID -> if (isExpandedScreen) ViewMode.COLUMNS else ViewMode.DETAILS
-                                    ViewMode.COLUMNS -> ViewMode.DETAILS
-                                }
-                                onChangeViewMode(next)
-                            },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("toggle_view_mode_button"),
-                        ) {
-                            val icon = when (state.viewMode) {
-                                ViewMode.DETAILS -> Icons.AutoMirrored.Rounded.ViewList
-                                ViewMode.GRID -> Icons.Rounded.GridView
-                                ViewMode.COLUMNS -> Icons.Rounded.ViewColumn
-                            }
-                            Icon(icon, contentDescription = "Switch view mode")
-                        }
-                        IconButton(
-                            onClick = onToggleHidden,
-                            modifier = Modifier.minimumInteractiveComponentSize(),
-                        ) {
-                            Icon(
-                                if (state.showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                                contentDescription = "Toggle hidden files",
-                            )
-                        }
                         Box {
                             IconButton(
-                                onClick = { showSortMenu = true },
-                                modifier = Modifier.minimumInteractiveComponentSize(),
+                                onClick = { showOverflowMenu = true },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("browse_overflow_button"),
                             ) {
-                                Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Sort")
+                                Icon(Icons.Rounded.MoreVert, contentDescription = "Folder actions")
                             }
-                            DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                                SortField.entries.forEach { field ->
-                                    DropdownMenuItem(
-                                        text = { Text("${field.name} (${state.sortSpec.direction.name})") },
-                                        onClick = {
-                                            val dir = if (state.sortSpec.primary == field && state.sortSpec.direction == SortDirection.ASC) {
-                                                SortDirection.DESC
-                                            } else {
-                                                SortDirection.ASC
-                                            }
-                                            onChangeSort(state.sortSpec.copy(primary = field, direction = dir))
-                                            showSortMenu = false
-                                        },
-                                    )
-                                }
+                            DropdownMenu(
+                                expanded = showOverflowMenu,
+                                onDismissRequest = { showOverflowMenu = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (state.isPinned) stringResource(R.string.browse_unpin_folder)
+                                            else stringResource(R.string.browse_pin_folder)
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.PushPin,
+                                            contentDescription = null,
+                                            tint = if (state.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onTogglePin()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.action_select_all)) },
+                                    leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onSelectAll()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.browse_go_to_path)) },
+                                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        showPathInputDialog = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.action_rescan)) },
+                                    leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onRefresh()
+                                    },
+                                )
                             }
                         }
                     },
@@ -290,61 +411,45 @@ fun BrowseScreen(
             }
         },
         bottomBar = {
-            if (isSelectionMode) {
-                BottomAppBar {
-                    IconButton(
-                        onClick = { pendingTransferMode = "COPY" },
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .testTag("action_copy"),
-                    ) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.action_copy))
-                    }
-                    IconButton(
-                        onClick = { pendingTransferMode = "MOVE" },
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .testTag("action_move"),
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = stringResource(R.string.action_move))
-                    }
-                    IconButton(
-                        onClick = onDeleteSelected,
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .testTag("action_delete"),
-                    ) {
-                        Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.action_delete))
-                    }
-                    IconButton(
-                        onClick = onShareSelected,
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .testTag("action_share"),
-                    ) {
-                        Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.action_share))
-                    }
-                    if (state.selectedPaths.size == 1) {
-                        val single = state.entries.firstOrNull { it.path in state.selectedPaths }
-                        if (single != null) {
-                            IconButton(
-                                onClick = { renameTarget = single },
-                                modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
-                            ) {
-                                Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = stringResource(R.string.action_rename))
-                            }
-                            IconButton(
-                                onClick = { propertiesTarget = single },
-                                modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
-                            ) {
-                                Icon(Icons.Rounded.Info, contentDescription = stringResource(R.string.action_properties))
-                            }
-                        }
-                    }
+            when {
+                isSelectionMode -> {
+                    ContextualSelectionBar(
+                        singleEntry = if (state.selectedPaths.size == 1) {
+                            state.entries.firstOrNull { it.path in state.selectedPaths }
+                        } else null,
+                        onClearSelection = onClearSelection,
+                        onShare = onShareSelected,
+                        onCopy = {
+                            if (state.entries.isNotEmpty()) onStartClipboardCopy()
+                            else pendingTransferMode = "COPY"
+                        },
+                        onMove = {
+                            if (state.entries.isNotEmpty()) onStartClipboardMove()
+                            else pendingTransferMode = "MOVE"
+                        },
+                        onDelete = onDeleteSelected,
+                        onRename = { renameTarget = it },
+                        onProperties = { propertiesTarget = it },
+                    )
+                }
+                state.clipboard != null -> {
+                    FloatingPasteBar(
+                        clipboard = state.clipboard,
+                        onPasteHere = onPasteClipboardHere,
+                        onCancel = onCancelClipboard,
+                    )
+                }
+            }
+        },
+        floatingActionButton = {
+            if (!isSelectionMode && state.clipboard == null) {
+                FloatingActionButton(
+                    onClick = { showNewFolderDialog = true },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.action_new_folder))
                 }
             }
         },
@@ -361,17 +466,146 @@ fun BrowseScreen(
             ) {
                 NexoBreadcrumbBar(
                     currentPath = state.currentPath,
+                    volumes = state.volumes,
                     onSegmentClick = onNavigateToPath,
                     onSegmentLongClick = onCopyPathToClipboard,
                     onEditPathClick = { showPathInputDialog = true },
                 )
 
+                // Crisp Explorer Toolbar Pills (Sort / View / Hidden / Item Count)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box {
+                        ToolbarPill(
+                            icon = Icons.AutoMirrored.Rounded.Sort,
+                            label = "${stringResource(R.string.browse_sort)} · ${state.sortSpec.primary.name.lowercase().replaceFirstChar { it.uppercase() }}",
+                            trailingIcon = if (state.sortSpec.direction == SortDirection.ASC) {
+                                Icons.Rounded.ArrowUpward
+                            } else {
+                                Icons.Rounded.ArrowDownward
+                            },
+                            active = false,
+                            onClick = { showSortMenu = true },
+                            modifier = Modifier.testTag("browse_sort_pill"),
+                        )
+                        DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                            SortField.entries.forEach { field ->
+                                val selected = state.sortSpec.primary == field
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = field.name.lowercase().replaceFirstChar { it.uppercase() },
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    },
+                                    trailingIcon = if (selected) {
+                                        {
+                                            Icon(
+                                                imageVector = if (state.sortSpec.direction == SortDirection.ASC) {
+                                                    Icons.Rounded.ArrowUpward
+                                                } else {
+                                                    Icons.Rounded.ArrowDownward
+                                                },
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    } else null,
+                                    onClick = {
+                                        val dir = if (selected && state.sortSpec.direction == SortDirection.ASC) {
+                                            SortDirection.DESC
+                                        } else {
+                                            SortDirection.ASC
+                                        }
+                                        onChangeSort(state.sortSpec.copy(primary = field, direction = dir))
+                                        showSortMenu = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    Box {
+                        val viewIcon = when (state.viewMode) {
+                            ViewMode.DETAILS -> Icons.AutoMirrored.Rounded.ViewList
+                            ViewMode.GRID -> Icons.Rounded.GridView
+                            ViewMode.COLUMNS -> Icons.Rounded.ViewColumn
+                        }
+                        val viewLabel = when (state.viewMode) {
+                            ViewMode.DETAILS -> stringResource(R.string.browse_view_list)
+                            ViewMode.GRID -> stringResource(R.string.browse_view_grid)
+                            ViewMode.COLUMNS -> stringResource(R.string.browse_view_columns)
+                        }
+                        ToolbarPill(
+                            icon = viewIcon,
+                            label = viewLabel,
+                            trailingIcon = Icons.Rounded.KeyboardArrowDown,
+                            active = false,
+                            onClick = { showViewMenu = true },
+                            modifier = Modifier.testTag("toggle_view_mode_button"),
+                        )
+                        DropdownMenu(expanded = showViewMenu, onDismissRequest = { showViewMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.browse_view_list)) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ViewList, contentDescription = null) },
+                                onClick = {
+                                    showViewMenu = false
+                                    onChangeViewMode(ViewMode.DETAILS)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.browse_view_grid)) },
+                                leadingIcon = { Icon(Icons.Rounded.GridView, contentDescription = null) },
+                                onClick = {
+                                    showViewMenu = false
+                                    onChangeViewMode(ViewMode.GRID)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.browse_view_columns)) },
+                                leadingIcon = { Icon(Icons.Rounded.ViewColumn, contentDescription = null) },
+                                onClick = {
+                                    showViewMenu = false
+                                    onChangeViewMode(ViewMode.COLUMNS)
+                                },
+                            )
+                        }
+                    }
+
+                    ToolbarPill(
+                        icon = if (state.showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                        label = stringResource(R.string.browse_hidden),
+                        active = state.showHidden,
+                        onClick = onToggleHidden,
+                        modifier = Modifier.testTag("browse_hidden_pill"),
+                    )
+
+                    if (state.entries.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.browse_items_count, state.entries.size),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                }
+
+                HorizontalDivider(thickness = 0.5.dp, color = surfaces.subtleBorder.copy(alpha = 0.7f))
+
                 if (state.isRestrictedScopedFolder) {
                     Surface(
                         color = if (state.shizukuStatus.isActive) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                         } else {
-                            MaterialTheme.colorScheme.secondaryContainer
+                            surfaces.panelElevated
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -385,6 +619,7 @@ fun BrowseScreen(
                                 imageVector = Icons.Rounded.Security,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
                             )
                             Spacer(Modifier.width(10.dp))
                             Text(
@@ -434,7 +669,7 @@ fun BrowseScreen(
                         }
                         state.errorMessage != null && state.entries.isEmpty() -> {
                             NexoEmptyOrErrorState(
-                                title = "Unable to read folder",
+                                title = stringResource(R.string.browse_error_title),
                                 subtitle = state.errorMessage,
                                 actionLabel = stringResource(R.string.action_retry),
                                 onAction = onRefresh,
@@ -448,10 +683,12 @@ fun BrowseScreen(
                                 onAction = { showNewFolderDialog = true },
                             )
                         }
-                        state.viewMode == ViewMode.GRID -> {
+                        state.viewMode == ViewMode.GRID || state.viewMode == ViewMode.COLUMNS -> {
+                            val minCell = if (state.viewMode == ViewMode.COLUMNS) 210.dp else 148.dp
                             LazyVerticalGrid(
-                                columns = GridCells.Adaptive(140.dp),
-                                contentPadding = PaddingValues(12.dp),
+                                state = gridState,
+                                columns = GridCells.Adaptive(minCell),
+                                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 84.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.fillMaxSize(),
@@ -461,23 +698,43 @@ fun BrowseScreen(
                                     key = { it.path },
                                     contentType = { if (it.isDirectory) "dir_grid" else "file_grid" },
                                 ) { entry ->
-                                    NexoGridTile(
-                                        model = FileRowUiModel(
-                                            entry = entry,
-                                            isSelected = entry.path in state.selectedPaths,
-                                        ),
-                                        onClick = {
-                                            if (isSelectionMode) onToggleSelect(entry.path)
-                                            else onEntryClick(entry)
-                                        },
-                                        onLongClick = { onToggleSelect(entry.path) },
-                                    )
+                                    if (state.viewMode == ViewMode.COLUMNS) {
+                                        NexoFileRow(
+                                            model = FileRowUiModel(
+                                                entry = entry,
+                                                isSelected = entry.path in state.selectedPaths,
+                                                isSelectionMode = isSelectionMode,
+                                            ),
+                                            onClick = {
+                                                if (isSelectionMode) onToggleSelect(entry.path)
+                                                else onEntryClick(entry)
+                                            },
+                                            onLongClick = { onToggleSelect(entry.path) },
+                                            onMoreClick = { contextMenuTarget = entry },
+                                            showDivider = false,
+                                        )
+                                    } else {
+                                        NexoGridTile(
+                                            model = FileRowUiModel(
+                                                entry = entry,
+                                                isSelected = entry.path in state.selectedPaths,
+                                                isSelectionMode = isSelectionMode,
+                                            ),
+                                            onClick = {
+                                                if (isSelectionMode) onToggleSelect(entry.path)
+                                                else onEntryClick(entry)
+                                            },
+                                            onLongClick = { onToggleSelect(entry.path) },
+                                            onMoreClick = { contextMenuTarget = entry },
+                                        )
+                                    }
                                 }
                             }
                         }
                         else -> {
                             LazyColumn(
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                state = listState,
+                                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 84.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                                 modifier = Modifier.fillMaxSize(),
                             ) {
@@ -490,13 +747,14 @@ fun BrowseScreen(
                                         model = FileRowUiModel(
                                             entry = entry,
                                             isSelected = entry.path in state.selectedPaths,
+                                            isSelectionMode = isSelectionMode,
                                         ),
                                         onClick = {
                                             if (isSelectionMode) onToggleSelect(entry.path)
                                             else onEntryClick(entry)
                                         },
                                         onLongClick = { onToggleSelect(entry.path) },
-                                        onMoreClick = { propertiesTarget = entry },
+                                        onMoreClick = { contextMenuTarget = entry },
                                     )
                                 }
                             }
@@ -511,11 +769,14 @@ fun BrowseScreen(
                     modifier = Modifier
                         .width(340.dp)
                         .fillMaxHeight(),
-                    tonalElevation = 2.dp,
+                    color = surfaces.panelBase,
+                    border = BorderStroke(1.dp, surfaces.subtleBorder),
                 ) {
                     PreviewPanelContent(
                         entry = state.previewEntry,
                         textContent = state.previewTextContent,
+                        onOpenWithSystem = { onOpenWithSystem(state.previewEntry) },
+                        onShare = { onShareSingle(state.previewEntry) },
                         onClose = onDismissPreview,
                     )
                 }
@@ -523,18 +784,38 @@ fun BrowseScreen(
         }
     }
 
-    // Mobile Bottom Sheet Quick Preview
     if (!isExpandedScreen && state.previewEntry != null) {
-        ModalBottomSheet(onDismissRequest = onDismissPreview) {
+        val previewSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(onDismissRequest = onDismissPreview, sheetState = previewSheetState) {
             PreviewPanelContent(
                 entry = state.previewEntry,
                 textContent = state.previewTextContent,
+                onOpenWithSystem = { onOpenWithSystem(state.previewEntry) },
+                onShare = { onShareSingle(state.previewEntry) },
                 onClose = onDismissPreview,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 24.dp),
             )
         }
+    }
+
+    contextMenuTarget?.let { target ->
+        EntryContextMenuSheet(
+            entry = target,
+            onDismiss = { contextMenuTarget = null },
+            onOpen = {
+                if (target.isDirectory) onEntryClick(target) else onOpenWithSystem(target)
+            },
+            onCopy = { onStartClipboardSingle(target, false) },
+            onMove = { onStartClipboardSingle(target, true) },
+            onRename = { renameTarget = target },
+            onShare = { onShareSingle(target) },
+            onCopyPath = { onCopyPathToClipboard(target.path) },
+            onPinFolder = { onTogglePinPath(target.path) },
+            onProperties = { propertiesTarget = target },
+            onDelete = { onDeleteSingle(target) },
+        )
     }
 
     if (showNewFolderDialog) {
@@ -551,7 +832,7 @@ fun BrowseScreen(
 
     if (showPathInputDialog) {
         TextPromptDialog(
-            title = "Go to Path",
+            title = stringResource(R.string.browse_go_to_path),
             initialValue = state.currentPath,
             onDismiss = { showPathInputDialog = false },
             onConfirm = { path ->
@@ -576,28 +857,9 @@ fun BrowseScreen(
     }
 
     propertiesTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { propertiesTarget = null },
-            title = { Text(target.name) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Path: ${target.path}", style = MaterialTheme.typography.labelMedium)
-                    Text(
-                        "Size: ${ByteSizeFormatter.format(target.sizeBytes)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text("MIME: ${target.mimeType}", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "Modified: ${DateFormat.getDateTimeInstance().format(Date(target.modifiedAtMillis))}",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { propertiesTarget = null }) {
-                    Text(stringResource(R.string.action_close))
-                }
-            },
+        PropertiesDialog(
+            target = target,
+            onDismiss = { propertiesTarget = null },
         )
     }
 
@@ -607,6 +869,9 @@ fun BrowseScreen(
             currentPath = state.currentPath,
             recentDestinations = state.recentDestinations,
             onDismiss = { pendingTransferMode = null },
+            onBrowseAndPaste = {
+                if (mode == "COPY") onStartClipboardCopy() else onStartClipboardMove()
+            },
             onSelectDestination = { dest ->
                 if (mode == "COPY") onCopySelected(dest) else onMoveSelected(dest)
                 pendingTransferMode = null
@@ -616,66 +881,54 @@ fun BrowseScreen(
 }
 
 @Composable
-private fun PreviewPanelContent(
-    entry: FileEntry,
-    textContent: String?,
-    onClose: () -> Unit,
+private fun ToolbarPill(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    trailingIcon: ImageVector? = null,
 ) {
-    Column(modifier = modifier.padding(16.dp)) {
+    val surfaces = LocalNexoSurfaces.current
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(10.dp),
+        color = if (active) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+        } else {
+            surfaces.panelBase
+        },
+        border = BorderStroke(
+            1.dp,
+            if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else surfaces.subtleBorder,
+        ),
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = entry.name,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
             )
-            IconButton(onClick = onClose, modifier = Modifier.minimumInteractiveComponentSize()) {
-                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close))
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        when {
-            entry.isCloudOnly -> {
-                Text(
-                    text = "Cloud-only file: automatic download skipped to protect data and latency.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            entry.category == FileCategory.IMAGES -> {
-                AsyncImage(
-                    model = if (entry.isSafUri) entry.path else File(entry.path),
-                    contentDescription = entry.name,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(260.dp),
-                )
-            }
-            textContent != null -> {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(300.dp),
-                ) {
-                    Text(
-                        text = textContent.ifEmpty { "(Empty file)" },
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMono),
-                        modifier = Modifier
-                            .padding(12.dp)
-                            .verticalScroll(rememberScrollState()),
-                    )
-                }
-            }
-            else -> {
-                Text(
-                    text = "Size: ${ByteSizeFormatter.format(entry.sizeBytes)}\nType: ${entry.mimeType}",
-                    style = MaterialTheme.typography.bodyMedium,
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+            if (trailingIcon != null) {
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = trailingIcon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp),
                 )
             }
         }
@@ -683,84 +936,161 @@ private fun PreviewPanelContent(
 }
 
 @Composable
-private fun TextPromptDialog(
-    title: String,
-    initialValue: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
+private fun ContextualSelectionBar(
+    singleEntry: FileEntry?,
+    onClearSelection: () -> Unit,
+    onShare: () -> Unit,
+    onCopy: () -> Unit,
+    onMove: () -> Unit,
+    onDelete: () -> Unit,
+    onRename: (FileEntry) -> Unit,
+    onProperties: (FileEntry) -> Unit,
 ) {
-    var value by remember(initialValue) { mutableStateOf(initialValue) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(
-                value = value,
-                onValueChange = { value = it },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+    val surfaces = LocalNexoSurfaces.current
+    Surface(
+        color = surfaces.panelElevated,
+        border = BorderStroke(1.dp, surfaces.subtleBorder),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ContextualActionButton(
+                icon = Icons.Rounded.Close,
+                label = stringResource(R.string.action_close),
+                onClick = onClearSelection,
+                modifier = Modifier.weight(1f),
             )
-        },
-        confirmButton = {
-            Button(onClick = { onConfirm(value) }) {
-                Text(stringResource(R.string.action_confirm))
+            ContextualActionButton(
+                icon = Icons.Rounded.Share,
+                label = stringResource(R.string.action_share),
+                onClick = onShare,
+                modifier = Modifier.weight(1f).testTag("action_share"),
+            )
+            ContextualActionButton(
+                icon = Icons.Rounded.ContentCopy,
+                label = stringResource(R.string.action_copy),
+                onClick = onCopy,
+                modifier = Modifier.weight(1f).testTag("action_copy"),
+            )
+            ContextualActionButton(
+                icon = Icons.AutoMirrored.Rounded.DriveFileMove,
+                label = stringResource(R.string.action_move),
+                onClick = onMove,
+                modifier = Modifier.weight(1f).testTag("action_move"),
+            )
+            if (singleEntry != null) {
+                ContextualActionButton(
+                    icon = Icons.Rounded.DriveFileRenameOutline,
+                    label = stringResource(R.string.action_rename),
+                    onClick = { onRename(singleEntry) },
+                    modifier = Modifier.weight(1f),
+                )
+                ContextualActionButton(
+                    icon = Icons.Rounded.Info,
+                    label = stringResource(R.string.action_properties),
+                    onClick = { onProperties(singleEntry) },
+                    modifier = Modifier.weight(1f),
+                )
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    )
+            ContextualActionButton(
+                icon = Icons.Rounded.Delete,
+                label = stringResource(R.string.action_delete),
+                tint = MaterialTheme.colorScheme.error,
+                onClick = onDelete,
+                modifier = Modifier.weight(1f).testTag("action_delete"),
+            )
+        }
+    }
 }
 
 @Composable
-private fun DestinationPickerDialog(
-    title: String,
-    currentPath: String,
-    recentDestinations: List<String>,
-    onDismiss: () -> Unit,
-    onSelectDestination: (String) -> Unit,
+private fun ContextualActionButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
 ) {
-    var customDest by remember(currentPath) { mutableStateOf(currentPath) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = customDest,
-                    onValueChange = { customDest = it },
-                    label = { Text("Destination folder") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                recentDestinations.take(4).forEach { dest ->
-                    AssistChip(
-                        onClick = { customDest = dest },
-                        label = { Text(dest, maxLines = 1) },
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = { onSelectDestination(customDest.trim()) }) {
-                Text(stringResource(R.string.action_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    )
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
-@Preview(name = "Browse Light", showBackground = true)
+@Composable
+private fun FloatingPasteBar(
+    clipboard: BrowseClipboardUi,
+    onPasteHere: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val surfaces = LocalNexoSurfaces.current
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("browse_paste_bar"),
+        shape = MaterialTheme.shapes.medium,
+        color = surfaces.panelElevated,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ContentPaste,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = if (clipboard.isMove) {
+                    stringResource(R.string.browse_clipboard_move, clipboard.count)
+                } else {
+                    stringResource(R.string.browse_clipboard_copy, clipboard.count)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onCancel, modifier = Modifier.minimumInteractiveComponentSize()) {
+                Text(stringResource(R.string.action_cancel))
+            }
+            Button(
+                onClick = onPasteHere,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("browse_paste_here_button"),
+            ) {
+                Text(stringResource(R.string.browse_paste_here))
+            }
+        }
+    }
+}
+
 @Preview(name = "Browse Dark", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
 @Composable
 private fun BrowseScreenPreview() {
-    NexoTheme(dynamicColor = false) {
+    NexoTheme(themeMode = ThemeMode.DARK, dynamicColor = false) {
         BrowseScreen(
             state = BrowseUiState(
                 currentPath = "/storage/emulated/0/Documents",
@@ -768,8 +1098,8 @@ private fun BrowseScreenPreview() {
                     FileEntry(
                         volumeId = "internal",
                         parentPath = "/storage/emulated/0/Documents",
-                        name = "Invoices",
-                        path = "/storage/emulated/0/Documents/Invoices",
+                        name = "Work",
+                        path = "/storage/emulated/0/Documents/Work",
                         extension = "",
                         sizeBytes = 0L,
                         modifiedAtMillis = 1765238400000L,
@@ -777,10 +1107,22 @@ private fun BrowseScreenPreview() {
                         isHidden = false,
                         category = FileCategory.FOLDERS,
                         mimeType = "vnd.android.document/directory",
-                    )
+                        childCount = 12,
+                    ),
+                    FileEntry(
+                        volumeId = "internal",
+                        parentPath = "/storage/emulated/0/Documents",
+                        name = "Design_Presentation.pptx",
+                        path = "/storage/emulated/0/Documents/Design_Presentation.pptx",
+                        extension = "pptx",
+                        sizeBytes = 8_700_000L,
+                        modifiedAtMillis = 1765238400000L,
+                        isDirectory = false,
+                        isHidden = false,
+                        category = FileCategory.DOCUMENTS,
+                        mimeType = "application/vnd.ms-powerpoint",
+                    ),
                 ),
-                isCachedData = true,
-                showDiscoveryCoachmark = true,
             ),
             isExpandedScreen = false,
             onNavigateToPath = {},

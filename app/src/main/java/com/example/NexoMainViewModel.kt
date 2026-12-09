@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -28,9 +27,8 @@ import com.nexo.filemanager.core.model.TrashEntry
 import com.nexo.filemanager.core.model.ViewMode
 import com.nexo.filemanager.core.search.SearchQueryParser
 import com.nexo.filemanager.core.search.SearchScope
-import com.nexo.filemanager.core.versioning.UpdateChannel
 import com.nexo.filemanager.core.versioning.UpdateStatus
-import com.nexo.filemanager.designsystem.theme.ThemeMode
+import com.nexo.filemanager.feature.browse.BrowseClipboardUi
 import com.nexo.filemanager.feature.browse.BrowseUiState
 import com.nexo.filemanager.feature.home.HomeUiState
 import com.nexo.filemanager.feature.search.SearchUiState
@@ -62,10 +60,17 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 sealed interface MainUiEvent {
     data class Snackbar(val message: String, val withUndoTrash: Boolean = false) : MainUiEvent
 }
+
+private data class ClipboardPayload(
+    val paths: List<String>,
+    val isMove: Boolean,
+    val sourceDir: String,
+)
 
 class NexoMainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -125,6 +130,9 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     private val _recent = MutableStateFlow<List<FileEntry>>(emptyList())
     private val _trash = MutableStateFlow<List<TrashEntry>>(emptyList())
     private val _hasPermission = MutableStateFlow(storageRegistry.hasStoragePermission())
+    private val _clipboard = MutableStateFlow<ClipboardPayload?>(null)
+
+    private val folderScrollPositions = ConcurrentHashMap<String, Pair<Int, Int>>()
 
     val shizukuStatus: StateFlow<ShizukuStatusSnapshot> = combine(
         shizukuManager.state,
@@ -137,10 +145,20 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     val browseState: StateFlow<BrowseUiState> = combine(
         _browseState,
         shizukuStatus,
-    ) { browse, shizuku ->
+        _volumes,
+        _clipboard,
+    ) { browse, shizuku, vols, clip ->
         browse.copy(
+            volumes = vols,
             isRestrictedScopedFolder = ShizukuPathPolicy.isRestrictedScopedPath(browse.currentPath),
             shizukuStatus = shizuku,
+            clipboard = clip?.let {
+                BrowseClipboardUi(
+                    count = it.paths.size,
+                    isMove = it.isMove,
+                    sourceDir = it.sourceDir,
+                )
+            },
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, BrowseUiState())
 
@@ -198,7 +216,17 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         autoUpdater.status,
         _trash,
         shizukuStatus,
-    ) { prefs, upd, trash, shizuku ->
+        indexingEngine.progress,
+        _hasPermission,
+    ) { values ->
+        val prefs = values[0] as NexoAppPreferences
+        val upd = values[1] as UpdateStatus
+        @Suppress("UNCHECKED_CAST")
+        val trash = values[2] as List<TrashEntry>
+        val shizuku = values[3] as ShizukuStatusSnapshot
+        val idxProg = values[4] as com.nexo.filemanager.core.model.IndexProgress
+        val hasPerm = values[5] as Boolean
+
         SettingsUiState(
             themeMode = prefs.themeMode,
             dynamicColor = prefs.dynamicColor,
@@ -213,6 +241,8 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             trashEntries = trash,
             trashRetentionDays = prefs.trashRetentionDays,
             shizukuStatus = shizuku,
+            indexProgress = idxProg,
+            hasStoragePermission = hasPerm,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SettingsUiState())
 
@@ -230,6 +260,16 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             }
         }
         refreshEnvironmentAndIndex()
+    }
+
+    fun saveScrollPosition(path: String, index: Int, offset: Int) {
+        if (path.isNotBlank()) {
+            folderScrollPositions[path] = index to offset
+        }
+    }
+
+    fun getScrollPosition(path: String): Pair<Int, Int> {
+        return folderScrollPositions[path] ?: (0 to 0)
     }
 
     fun refreshEnvironmentAndIndex() {
@@ -266,6 +306,15 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun loadDirectory(path: String, forceDiskRefresh: Boolean = false) {
+        val currentSnapshot = _browseState.value
+        if (!forceDiskRefresh &&
+            currentSnapshot.currentPath == path &&
+            currentSnapshot.entries.isNotEmpty() &&
+            !currentSnapshot.isLoading
+        ) {
+            return
+        }
+
         viewModelScope.launch {
             val folderPref = database.getFolderPreference(path) ?: FolderPreference(path)
             val cacheKey = "$path|${folderPref.sortSpec.primary}|${folderPref.sortSpec.direction}|${folderPref.showHidden}"
@@ -286,6 +335,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                             isCachedData = true,
                             isPinned = pinnedList,
                             errorMessage = null,
+                            selectedPaths = emptySet(),
                         )
                     }
                     return@launch
@@ -298,10 +348,11 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                     viewMode = folderPref.viewMode,
                     sortSpec = folderPref.sortSpec,
                     showHidden = folderPref.showHidden,
-                    isLoading = it.entries.isEmpty(),
+                    isLoading = it.currentPath != path || it.entries.isEmpty(),
                     isRefreshing = forceDiskRefresh,
                     isPinned = pinnedList,
                     errorMessage = null,
+                    selectedPaths = emptySet(),
                 )
             }
 
@@ -361,8 +412,21 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun canNavigateUp(): Boolean {
+        val current = _browseState.value.currentPath.trimEnd('/')
+        if (current.isEmpty() || current == "/") return false
+        if (current.startsWith("content://")) return false
+
+        val normalizedVolRoots = _volumes.value.map { it.rootPath.trimEnd('/') } + "/storage/emulated/0"
+        if (current in normalizedVolRoots) return false
+
+        val parent = File(current).parent ?: return false
+        return parent != current
+    }
+
     fun navigateUp(): Boolean {
-        val current = _browseState.value.currentPath
+        if (!canNavigateUp()) return false
+        val current = _browseState.value.currentPath.trimEnd('/')
         val parent = File(current).parent ?: return false
         if (parent == current) return false
         loadDirectory(parent)
@@ -386,24 +450,27 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                     it.copy(previewEntry = entry, previewTextContent = text)
                 }
             } else {
-                // Trigger OS intent viewer via FileProvider
-                runCatching {
-                    val uri = if (entry.isSafUri) Uri.parse(entry.path) else {
-                        androidx.core.content.FileProvider.getUriForFile(
-                            context,
-                            "${context.packageName}.fileprovider",
-                            File(entry.path),
-                        )
-                    }
-                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(uri, entry.mimeType)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    context.startActivity(intent)
-                }.onFailure {
-                    _events.tryEmit(MainUiEvent.Snackbar("No app available to open ${entry.name}"))
-                }
+                openWithSystem(entry)
             }
+        }
+    }
+
+    fun openWithSystem(entry: FileEntry) {
+        runCatching {
+            val uri = if (entry.isSafUri) Uri.parse(entry.path) else {
+                androidx.core.content.FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    File(entry.path),
+                )
+            }
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, entry.mimeType)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }.onFailure {
+            _events.tryEmit(MainUiEvent.Snackbar("No app available to open ${entry.name}"))
         }
     }
 
@@ -445,12 +512,21 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun togglePinCurrentFolder() {
+        val path = _browseState.value.currentPath
+        togglePinFolder(path)
+    }
+
+    fun togglePinFolder(path: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val path = _browseState.value.currentPath
             val label = File(path).name.ifBlank { path }
             val pinned = database.togglePinFolder(path, label)
-            _browseState.update { it.copy(isPinned = pinned) }
+            if (path == _browseState.value.currentPath) {
+                _browseState.update { it.copy(isPinned = pinned) }
+            }
             refreshHomeLists()
+            _events.tryEmit(
+                MainUiEvent.Snackbar(if (pinned) "Pinned $label" else "Unpinned $label")
+            )
         }
     }
 
@@ -476,6 +552,42 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
 
     fun clearSelection() {
         _browseState.update { it.copy(selectedPaths = emptySet()) }
+    }
+
+    fun stageClipboardFromSelection(move: Boolean) {
+        val selected = _browseState.value.selectedPaths.toList()
+        if (selected.isEmpty()) return
+        val sourceDir = _browseState.value.currentPath
+        clearSelection()
+        _clipboard.value = ClipboardPayload(
+            paths = selected,
+            isMove = move,
+            sourceDir = sourceDir,
+        )
+    }
+
+    fun stageClipboardSingle(entry: FileEntry, move: Boolean) {
+        _clipboard.value = ClipboardPayload(
+            paths = listOf(entry.path),
+            isMove = move,
+            sourceDir = entry.parentPath,
+        )
+    }
+
+    fun clearClipboard() {
+        _clipboard.value = null
+    }
+
+    fun pasteClipboardHere() {
+        val clip = _clipboard.value ?: return
+        val destDir = _browseState.value.currentPath
+        _clipboard.value = null
+        executeTransfer(
+            sources = clip.paths,
+            sourceParent = clip.sourceDir,
+            destinationDir = destDir,
+            move = clip.isMove,
+        )
     }
 
     fun createFolder(name: String) {
@@ -507,7 +619,19 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         if (sources.isEmpty()) return
         val sourceParent = _browseState.value.currentPath
         clearSelection()
+        executeTransfer(sources, sourceParent, destinationDir, move)
+    }
 
+    fun copyOrMoveSingle(entry: FileEntry, destinationDir: String, move: Boolean) {
+        executeTransfer(listOf(entry.path), entry.parentPath, destinationDir, move)
+    }
+
+    private fun executeTransfer(
+        sources: List<String>,
+        sourceParent: String,
+        destinationDir: String,
+        move: Boolean,
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
             prefsRepo.addRecentDestination(destinationDir)
             _browseState.update { it.copy(recentDestinations = appPrefs.value.recentDestinations) }
@@ -532,7 +656,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             )
             cacheEngine.invalidateDirectory(sourceParent)
             cacheEngine.invalidateDirectory(destinationDir)
-            loadDirectory(sourceParent, forceDiskRefresh = true)
+            loadDirectory(_browseState.value.currentPath, forceDiskRefresh = true)
             if (outcome.failedErrors.isNotEmpty()) {
                 _events.tryEmit(MainUiEvent.Snackbar("${outcome.failedErrors.size} item(s) failed"))
             } else {
@@ -552,10 +676,20 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         val currentDir = _browseState.value.currentPath
         val entriesMap = _browseState.value.entries.associateBy { it.path }
         clearSelection()
+        movePathsToTrash(selected, currentDir, entriesMap)
+    }
 
+    fun deleteEntryToTrash(entry: FileEntry) {
+        movePathsToTrash(listOf(entry.path), entry.parentPath, mapOf(entry.path to entry))
+    }
+
+    private fun movePathsToTrash(
+        paths: List<String>,
+        parentDir: String,
+        entriesMap: Map<String, FileEntry>,
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
-            val moved = fileOps.moveToTrash(selected)
-            val createdTrash = mutableListOf<TrashEntry>()
+            val moved = fileOps.moveToTrash(paths)
             for ((orig, trashPath) in moved) {
                 val meta = entriesMap[orig]
                 database.insertTrashEntry(
@@ -569,8 +703,8 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             val latestTrash = database.getTrashEntries()
             lastTrashedUndoItems = latestTrash.take(moved.size)
             _trash.value = latestTrash
-            cacheEngine.invalidateDirectory(currentDir)
-            loadDirectory(currentDir, forceDiskRefresh = true)
+            cacheEngine.invalidateDirectory(parentDir)
+            loadDirectory(_browseState.value.currentPath, forceDiskRefresh = true)
             if (moved.isNotEmpty()) {
                 _events.tryEmit(MainUiEvent.Snackbar("Moved ${moved.size} item(s) to Trash", withUndoTrash = true))
             }
@@ -599,6 +733,10 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun shareEntry(entry: FileEntry) {
+        runCatching { fileOps.shareEntries(listOf(entry)) }
+    }
+
     fun copyPathToClipboard(path: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipboard?.setPrimaryClip(ClipData.newPlainText("Path", path))
@@ -606,13 +744,27 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     }
 
     // Search
+    fun openSearchFromBrowse() {
+        val folderName = File(_browseState.value.currentPath).name.ifBlank { _browseState.value.currentPath }
+        _searchState.update {
+            it.copy(
+                scope = SearchScope.CURRENT_WITH_SUBFOLDERS,
+                currentFolderName = folderName,
+                autoFocusOnEnter = true,
+            )
+        }
+        executeSearch(_searchState.value.query, SearchScope.CURRENT_WITH_SUBFOLDERS)
+    }
+
     fun updateSearchQuery(newQuery: String) {
-        _searchState.update { it.copy(query = newQuery) }
+        val folderName = File(_browseState.value.currentPath).name.ifBlank { _browseState.value.currentPath }
+        _searchState.update { it.copy(query = newQuery, currentFolderName = folderName) }
         executeSearch(newQuery, _searchState.value.scope)
     }
 
     fun updateSearchScope(newScope: SearchScope) {
-        _searchState.update { it.copy(scope = newScope) }
+        val folderName = File(_browseState.value.currentPath).name.ifBlank { _browseState.value.currentPath }
+        _searchState.update { it.copy(scope = newScope, currentFolderName = folderName) }
         executeSearch(_searchState.value.query, newScope)
     }
 
@@ -643,6 +795,11 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         }
         updateSearchScope(SearchScope.ALL_DEVICE)
         updateSearchQuery(token)
+    }
+
+    fun openRecentFilesSearch() {
+        updateSearchScope(SearchScope.ALL_DEVICE)
+        updateSearchQuery("dm:7d")
     }
 
     private fun executeSearch(query: String, scope: SearchScope) {

@@ -1,55 +1,86 @@
 package com.nexo.filemanager.feature.tasks
 
 import android.content.res.Configuration
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Cancel
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TaskAlt
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.nexo.filemanager.designsystem.R
 import com.nexo.filemanager.designsystem.components.FeatureDiscoveryCoachmark
 import com.nexo.filemanager.designsystem.components.NexoEmptyOrErrorState
+import com.nexo.filemanager.designsystem.components.NexoSectionHeader
+import com.nexo.filemanager.designsystem.components.NexoWorkspacePanel
 import com.nexo.filemanager.designsystem.theme.LocalNexoSpacing
+import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.NexoTheme
+import com.nexo.filemanager.designsystem.theme.ThemeMode
 import com.nexo.filemanager.orchestrator.TaskGroup
 import com.nexo.filemanager.orchestrator.TaskPriority
 import com.nexo.filemanager.orchestrator.TaskRecord
 import com.nexo.filemanager.orchestrator.TaskStatus
+import kotlin.math.roundToInt
+
+private enum class TaskFilter { ALL, RUNNING, COMPLETED, FAILED }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,24 +97,50 @@ fun TasksScreen(
     modifier: Modifier = Modifier,
 ) {
     val spacing = LocalNexoSpacing.current
+    val surfaces = LocalNexoSurfaces.current
+    var selectedFilter by rememberSaveable { mutableStateOf(TaskFilter.ALL) }
+
+    val runningTasks = remember(tasks) {
+        tasks.filter {
+            it.status == TaskStatus.RUNNING || it.status == TaskStatus.QUEUED || it.status == TaskStatus.PAUSED
+        }
+    }
+    val completedTasks = remember(tasks) {
+        tasks.filter { it.status == TaskStatus.COMPLETED }
+    }
+    val failedOrCancelledTasks = remember(tasks) {
+        tasks.filter { it.status == TaskStatus.FAILED || it.status == TaskStatus.CANCELLED }
+    }
+    val historyTasks = remember(tasks, selectedFilter) {
+        when (selectedFilter) {
+            TaskFilter.ALL -> completedTasks + failedOrCancelledTasks
+            TaskFilter.RUNNING -> emptyList()
+            TaskFilter.COMPLETED -> completedTasks
+            TaskFilter.FAILED -> failedOrCancelledTasks
+        }
+    }
 
     Scaffold(
         modifier = modifier,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.tasks_title)) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                title = {
+                    Text(
+                        text = stringResource(R.string.tasks_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
                 actions = {
-                    if (tasks.any {
-                            it.status == TaskStatus.COMPLETED ||
-                                it.status == TaskStatus.CANCELLED ||
-                                it.status == TaskStatus.FAILED
-                        }
-                    ) {
+                    if (completedTasks.isNotEmpty() || failedOrCancelledTasks.isNotEmpty()) {
                         TextButton(
                             onClick = onClearCompleted,
                             modifier = Modifier.minimumInteractiveComponentSize(),
                         ) {
-                            Icon(Icons.Rounded.DoneAll, contentDescription = null)
+                            Icon(Icons.Rounded.DoneAll, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.tasks_clear_completed))
                         }
@@ -92,62 +149,165 @@ fun TasksScreen(
             )
         },
     ) { innerPadding ->
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(spacing.md),
-            verticalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
-            if (showDiscoveryCoachmark) {
-                item(key = "tasks_coachmark") {
-                    FeatureDiscoveryCoachmark(
-                        visible = true,
-                        title = stringResource(R.string.coach_tasks_title),
-                        description = stringResource(R.string.coach_tasks_desc),
-                        dismissLabel = stringResource(R.string.action_got_it),
-                        onDismiss = onDismissCoachmark,
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = spacing.md, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val filterChips = listOf(
+                    TaskFilter.ALL to R.string.tasks_filter_all,
+                    TaskFilter.RUNNING to R.string.tasks_filter_running,
+                    TaskFilter.COMPLETED to R.string.tasks_filter_completed,
+                    TaskFilter.FAILED to R.string.tasks_filter_failed,
+                )
+                items(filterChips, key = { it.first.name }) { (filter, labelRes) ->
+                    FilterChip(
+                        selected = selectedFilter == filter,
+                        onClick = { selectedFilter = filter },
+                        label = { Text(stringResource(labelRes)) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
                     )
                 }
             }
 
-            item(key = "trash_shortcut") {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenTrash)
-                        .testTag("tasks_trash_card"),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(spacing.md),
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+            ) {
+                if (showDiscoveryCoachmark) {
+                    item(key = "tasks_coachmark") {
+                        FeatureDiscoveryCoachmark(
+                            visible = true,
+                            title = stringResource(R.string.coach_tasks_title),
+                            description = stringResource(R.string.coach_tasks_desc),
+                            dismissLabel = stringResource(R.string.action_got_it),
+                            onDismiss = onDismissCoachmark,
+                            modifier = Modifier.padding(horizontal = 0.dp),
+                        )
+                    }
+                }
+
+                // Active & Running section
+                if (runningTasks.isNotEmpty() && (selectedFilter == TaskFilter.ALL || selectedFilter == TaskFilter.RUNNING)) {
+                    item(key = "running_header") {
+                        NexoSectionHeader(
+                            title = stringResource(R.string.tasks_running_section),
+                            trailing = {
+                                Text(
+                                    text = "${runningTasks.size}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            },
+                        )
+                    }
+                    items(runningTasks, key = { it.id }) { task ->
+                        RunningTaskHeroCard(
+                            task = task,
+                            onPause = { onPauseTask(task.id) },
+                            onResume = { onResumeTask(task.id) },
+                            onCancel = { onCancelTask(task.id) },
+                        )
+                    }
+                }
+
+                // Recent / Completed / Failed section
+                if (historyTasks.isNotEmpty()) {
+                    item(key = "recent_tasks_header") {
+                        NexoSectionHeader(title = stringResource(R.string.tasks_recent_section))
+                    }
+                    items(historyTasks, key = { it.id }) { task ->
+                        HistoryTaskRow(task = task)
+                    }
+                }
+
+                // Trash quick link
+                item(key = "trash_shortcut") {
+                    NexoWorkspacePanel(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable(onClick = onOpenTrash)
+                            .testTag("tasks_trash_card"),
                     ) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = stringResource(R.string.tasks_trash_card, trashItemCount),
-                            style = MaterialTheme.typography.titleMedium,
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.DeleteOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = stringResource(R.string.tasks_trash_card, trashItemCount),
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                if (tasks.isEmpty()) {
+                    item(key = "tasks_empty") {
+                        NexoEmptyOrErrorState(
+                            title = stringResource(R.string.tasks_empty_title),
+                            subtitle = stringResource(R.string.tasks_empty_desc),
+                            icon = Icons.Rounded.TaskAlt,
                         )
                     }
                 }
             }
 
-            if (tasks.isEmpty()) {
-                item(key = "tasks_empty") {
-                    NexoEmptyOrErrorState(
-                        title = stringResource(R.string.tasks_empty_title),
-                        subtitle = stringResource(R.string.tasks_empty_desc),
-                        icon = Icons.Rounded.TaskAlt,
+            // Bottom Activity Summary Strip
+            Surface(
+                color = surfaces.panelBase,
+                border = BorderStroke(1.dp, surfaces.subtleBorder.copy(alpha = 0.7f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    SummaryMetric(
+                        label = stringResource(R.string.tasks_total),
+                        value = "${tasks.size}",
+                        valueColor = MaterialTheme.colorScheme.primary,
                     )
-                }
-            } else {
-                items(tasks, key = { it.id }) { task ->
-                    TaskCard(
-                        task = task,
-                        onPause = { onPauseTask(task.id) },
-                        onResume = { onResumeTask(task.id) },
-                        onCancel = { onCancelTask(task.id) },
+                    SummaryMetric(
+                        label = stringResource(R.string.tasks_success),
+                        value = "${completedTasks.size}",
+                        valueColor = surfaces.successTint,
+                    )
+                    SummaryMetric(
+                        label = stringResource(R.string.tasks_failed),
+                        value = "${failedOrCancelledTasks.size}",
+                        valueColor = surfaces.dangerTint,
                     )
                 }
             }
@@ -156,97 +316,193 @@ fun TasksScreen(
 }
 
 @Composable
-private fun TaskCard(
+private fun RunningTaskHeroCard(
     task: TaskRecord,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    Card(
+    val surfaces = LocalNexoSurfaces.current
+    val pct = (task.progress * 100f).roundToInt().coerceIn(0, 100)
+
+    NexoWorkspacePanel(
+        elevated = true,
+        accentBorder = true,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("task_card_${task.id}"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SwapHoriz,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = task.title,
                         style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val detail = task.errorMessage ?: task.subtitle.ifBlank { task.status.name }
+                    val subtitle = task.subtitle.ifBlank { task.status.name }
                     Text(
-                        text = detail,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (task.status == TaskStatus.FAILED) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        maxLines = 2,
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (task.status == TaskStatus.RUNNING || task.status == TaskStatus.QUEUED) {
-                    IconButton(
-                        onClick = onPause,
-                        modifier = Modifier.minimumInteractiveComponentSize(),
-                    ) {
-                        Icon(Icons.Rounded.Pause, contentDescription = stringResource(R.string.action_pause))
+                Text(
+                    text = "$pct%",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(end = 6.dp),
+                )
+                if (task.status == TaskStatus.PAUSED) {
+                    IconButton(onClick = onResume, modifier = Modifier.minimumInteractiveComponentSize()) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.action_resume), tint = MaterialTheme.colorScheme.primary)
                     }
-                    IconButton(
-                        onClick = onCancel,
-                        modifier = Modifier.minimumInteractiveComponentSize(),
-                    ) {
-                        Icon(Icons.Rounded.Cancel, contentDescription = stringResource(R.string.action_cancel))
-                    }
-                } else if (task.status == TaskStatus.PAUSED) {
-                    IconButton(
-                        onClick = onResume,
-                        modifier = Modifier.minimumInteractiveComponentSize(),
-                    ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.action_resume))
-                    }
-                    IconButton(
-                        onClick = onCancel,
-                        modifier = Modifier.minimumInteractiveComponentSize(),
-                    ) {
-                        Icon(Icons.Rounded.Cancel, contentDescription = stringResource(R.string.action_cancel))
+                } else {
+                    IconButton(onClick = onPause, modifier = Modifier.minimumInteractiveComponentSize()) {
+                        Icon(Icons.Rounded.Pause, contentDescription = stringResource(R.string.action_pause), tint = MaterialTheme.colorScheme.primary)
                     }
                 }
+                IconButton(onClick = onCancel, modifier = Modifier.minimumInteractiveComponentSize()) {
+                    Icon(Icons.Rounded.Cancel, contentDescription = stringResource(R.string.action_cancel), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            if (task.status == TaskStatus.RUNNING || task.status == TaskStatus.PAUSED) {
-                Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(
-                    progress = { task.progress },
-                    modifier = Modifier.fillMaxWidth(),
+            Spacer(Modifier.height(10.dp))
+            LinearProgressIndicator(
+                progress = { task.progress.coerceIn(0f, 1f) },
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = surfaces.subtleBorder,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HistoryTaskRow(task: TaskRecord) {
+    val surfaces = LocalNexoSurfaces.current
+    val (icon, tint) = when (task.status) {
+        TaskStatus.COMPLETED -> Icons.Rounded.CheckCircle to surfaces.successTint
+        TaskStatus.FAILED -> Icons.Rounded.Error to surfaces.dangerTint
+        TaskStatus.CANCELLED -> Icons.Rounded.Cancel to surfaces.warningTint
+        else -> Icons.Rounded.Info to surfaces.infoTint
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("task_card_${task.id}"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp, horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(tint.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = task.status.name, tint = tint, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = task.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = task.errorMessage ?: task.subtitle.ifBlank { task.status.name },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (task.status == TaskStatus.FAILED) surfaces.dangerTint else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
+        HorizontalDivider(
+            modifier = Modifier.padding(start = 52.dp),
+            thickness = 0.5.dp,
+            color = surfaces.subtleBorder.copy(alpha = 0.5f),
+        )
+    }
+}
+
+@Composable
+private fun SummaryMetric(
+    label: String,
+    value: String,
+    valueColor: Color,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = valueColor,
+        )
     }
 }
 
 @Preview(name = "Tasks Dark", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
 @Composable
 private fun TasksScreenPreview() {
-    NexoTheme(dynamicColor = false) {
+    NexoTheme(themeMode = ThemeMode.DARK, dynamicColor = false) {
         TasksScreen(
             tasks = listOf(
                 TaskRecord(
                     id = "1",
-                    title = "Indexing Internal Storage",
-                    subtitle = "/storage/emulated/0/Documents",
-                    group = TaskGroup.INDEXING,
-                    priority = TaskPriority.BACKGROUND_INDEX,
+                    title = "Copying 24 files...",
+                    subtitle = "2.1 GB / 3.1 GB",
+                    group = TaskGroup.FILE_MUTATION,
+                    priority = TaskPriority.USER_MUTATION,
                     status = TaskStatus.RUNNING,
                     progress = 0.65f,
-                )
+                ),
+                TaskRecord(
+                    id = "2",
+                    title = "Move 12 files",
+                    subtitle = "Completed",
+                    group = TaskGroup.FILE_MUTATION,
+                    priority = TaskPriority.USER_MUTATION,
+                    status = TaskStatus.COMPLETED,
+                    progress = 1f,
+                ),
             ),
             trashItemCount = 3,
             showDiscoveryCoachmark = false,
