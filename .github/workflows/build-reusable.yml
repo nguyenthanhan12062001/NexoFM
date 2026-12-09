@@ -84,9 +84,13 @@ jobs:
         uses: ./.github/actions/setup-android-env
         with:
           install-ndk: "true"
+          ndk-version: "27.2.12479018"
+          cmake-version: "3.22.1"
 
       - name: Validate version history before building
-        run: ./gradlew validateVersionHistory -PstrictGitHistory=true --no-daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew validateVersionHistory -PstrictGitHistory=true --no-daemon
 
       - name: Decode release keystore
         if: inputs.sign_release

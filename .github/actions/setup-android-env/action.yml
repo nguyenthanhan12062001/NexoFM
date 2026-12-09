@@ -9,6 +9,14 @@ inputs:
     description: "Whether to install NDK & CMake for native C++ compilation"
     required: false
     default: "true"
+  ndk-version:
+    description: "Android NDK version required by :native"
+    required: false
+    default: "27.2.12479018"
+  cmake-version:
+    description: "CMake version required by :native"
+    required: false
+    default: "3.22.1"
 runs:
   using: "composite"
   steps:
@@ -18,14 +26,27 @@ runs:
         distribution: "temurin"
         java-version: ${{ inputs.java-version }}
 
-    - name: Setup Android SDK
-      uses: android-actions/setup-android@v3
-
-    - name: Install NDK and CMake (optional)
+    - name: Setup Android SDK with NDK & CMake
       if: inputs.install-ndk == 'true'
-      shell: bash
-      run: |
-        sdkmanager --install "ndk;27.2.12479018" "cmake;3.22.1" || echo "WARN: NDK/CMake install skipped"
+      uses: android-actions/setup-android@v3
+      with:
+        packages: |
+          platform-tools
+          platforms;android-36
+          platforms;android-36.1
+          build-tools;36.0.0
+          ndk;${{ inputs.ndk-version }}
+          cmake;${{ inputs.cmake-version }}
+
+    - name: Setup Android SDK (without NDK)
+      if: inputs.install-ndk != 'true'
+      uses: android-actions/setup-android@v3
+      with:
+        packages: |
+          platform-tools
+          platforms;android-36
+          platforms;android-36.1
+          build-tools;36.0.0
 
     - name: Setup Gradle
       uses: gradle/actions/setup-gradle@v4
