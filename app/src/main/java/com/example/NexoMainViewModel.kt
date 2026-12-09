@@ -1,0 +1,756 @@
+package com.example
+
+import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentCallbacks2
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.sqlite.SQLiteDriver
+import androidx.sqlite.driver.AndroidSQLiteDriver
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.example.prefs.NexoAppPreferences
+import com.example.prefs.NexoPreferencesRepository
+import com.nexo.filemanager.core.format.FileClassifier
+import com.nexo.filemanager.core.model.FileCategory
+import com.nexo.filemanager.core.model.FileEntry
+import com.nexo.filemanager.core.model.FolderPreference
+import com.nexo.filemanager.core.model.SortSpec
+import com.nexo.filemanager.core.model.StorageVolumeInfo
+import com.nexo.filemanager.core.model.TrashEntry
+import com.nexo.filemanager.core.model.ViewMode
+import com.nexo.filemanager.core.search.SearchQueryParser
+import com.nexo.filemanager.core.search.SearchScope
+import com.nexo.filemanager.core.versioning.UpdateChannel
+import com.nexo.filemanager.core.versioning.UpdateStatus
+import com.nexo.filemanager.designsystem.theme.ThemeMode
+import com.nexo.filemanager.feature.browse.BrowseUiState
+import com.nexo.filemanager.feature.home.HomeUiState
+import com.nexo.filemanager.feature.search.SearchUiState
+import com.nexo.filemanager.feature.settings.SettingsUiState
+import com.nexo.filemanager.fileaccess.FileAccessGateway
+import com.nexo.filemanager.fileaccess.FileOperationsExecutor
+import com.nexo.filemanager.fileaccess.GitHubAutoUpdater
+import com.nexo.filemanager.fileaccess.StorageSourceRegistry
+import com.nexo.filemanager.index.CacheEngine
+import com.nexo.filemanager.index.IndexingEngine
+import com.nexo.filemanager.index.NexoIndexDatabase
+import com.nexo.filemanager.orchestrator.CentralTaskOrchestrator
+import com.nexo.filemanager.orchestrator.ResourcePressure
+import com.nexo.filemanager.orchestrator.TaskGroup
+import com.nexo.filemanager.orchestrator.TaskPriority
+import com.nexo.filemanager.orchestrator.TaskRecord
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.File
+
+sealed interface MainUiEvent {
+    data class Snackbar(val message: String, val withUndoTrash: Boolean = false) : MainUiEvent
+}
+
+class NexoMainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val context = application.applicationContext
+    val prefsRepo = NexoPreferencesRepository(context)
+    val orchestrator = CentralTaskOrchestrator()
+    val storageRegistry = StorageSourceRegistry(context)
+    val gateway = FileAccessGateway(context)
+    val fileOps = FileOperationsExecutor(context)
+    val cacheEngine = CacheEngine()
+
+    private val sqliteDriver: SQLiteDriver = runCatching {
+        BundledSQLiteDriver().also { it.open(":memory:").close() }
+    }.getOrElse { AndroidSQLiteDriver() }
+
+    val database = NexoIndexDatabase(
+        dbPath = File(context.filesDir, "nexo_index.db").absolutePath,
+        driver = sqliteDriver,
+    )
+
+    val indexingEngine = IndexingEngine(
+        database = database,
+        gateway = gateway,
+        cache = cacheEngine,
+        orchestrator = orchestrator,
+    )
+
+    val autoUpdater = GitHubAutoUpdater(
+        context = context,
+        currentVersionCode = BuildConfig.VERSION_CODE,
+        currentVersionName = BuildConfig.VERSION_NAME,
+        repository = BuildConfig.GITHUB_REPO,
+    )
+
+    private val _events = MutableSharedFlow<MainUiEvent>(extraBufferCapacity = 8)
+    val events: SharedFlow<MainUiEvent> = _events.asSharedFlow()
+
+    val appPrefs: StateFlow<NexoAppPreferences> = prefsRepo.preferences.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        NexoAppPreferences(),
+    )
+
+    private val _volumes = MutableStateFlow<List<StorageVolumeInfo>>(emptyList())
+    private val _pinned = MutableStateFlow<List<Pair<String, String>>>(emptyList())
+    private val _frequent = MutableStateFlow<List<FileEntry>>(emptyList())
+    private val _recent = MutableStateFlow<List<FileEntry>>(emptyList())
+    private val _trash = MutableStateFlow<List<TrashEntry>>(emptyList())
+    private val _hasPermission = MutableStateFlow(storageRegistry.hasStoragePermission())
+
+    private val _browseState = MutableStateFlow(BrowseUiState())
+    val browseState: StateFlow<BrowseUiState> = _browseState.asStateFlow()
+
+    private val _searchState = MutableStateFlow(SearchUiState())
+    val searchState: StateFlow<SearchUiState> = _searchState.asStateFlow()
+
+    val tasksState: StateFlow<List<TaskRecord>> = orchestrator.tasks
+
+    private var lastTrashedUndoItems: List<TrashEntry> = emptyList()
+
+    val homeState: StateFlow<HomeUiState> = combine(
+        _volumes,
+        indexingEngine.progress,
+        _pinned,
+        _frequent,
+        _recent,
+        _hasPermission,
+        autoUpdater.status,
+        appPrefs,
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val vols = values[0] as List<StorageVolumeInfo>
+        val idxProg = values[1] as com.nexo.filemanager.core.model.IndexProgress
+        @Suppress("UNCHECKED_CAST")
+        val pinned = values[2] as List<Pair<String, String>>
+        @Suppress("UNCHECKED_CAST")
+        val freq = values[3] as List<FileEntry>
+        @Suppress("UNCHECKED_CAST")
+        val rec = values[4] as List<FileEntry>
+        val hasPerm = values[5] as Boolean
+        val upd = values[6] as UpdateStatus
+        val prefs = values[7] as NexoAppPreferences
+
+        val banner = if (upd is UpdateStatus.UpdateAvailable) {
+            "Update ${upd.release.versionName} available (${upd.channel.name})"
+        } else null
+
+        HomeUiState(
+            volumes = vols,
+            indexProgress = idxProg,
+            pinnedFolders = pinned,
+            frequentFiles = freq,
+            recentFiles = rec,
+            hasStoragePermission = hasPerm,
+            updateBannerText = banner,
+            showDiscoveryCoachmark = prefs.onboardingCompleted && "home" !in prefs.discoveredFeatures,
+        )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
+
+    val settingsState: StateFlow<SettingsUiState> = combine(
+        appPrefs,
+        autoUpdater.status,
+        _trash,
+    ) { prefs, upd, trash ->
+        SettingsUiState(
+            themeMode = prefs.themeMode,
+            dynamicColor = prefs.dynamicColor,
+            selectedLanguageTag = prefs.languageTag,
+            verifyAfterCopy = prefs.verifyAfterCopy,
+            boostFrequentSearch = prefs.boostFrequentSearch,
+            saveSearchHistory = prefs.saveSearchHistory,
+            updateChannel = prefs.updateChannel,
+            updateStatus = upd,
+            appVersionName = BuildConfig.VERSION_NAME,
+            appVersionCode = BuildConfig.VERSION_CODE,
+            trashEntries = trash,
+            trashRetentionDays = prefs.trashRetentionDays,
+        )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, SettingsUiState())
+
+    val trashCount: StateFlow<Int> = combine(_trash) { it.first().size }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    init {
+        refreshEnvironmentAndIndex()
+    }
+
+    fun refreshEnvironmentAndIndex() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _hasPermission.value = storageRegistry.hasStoragePermission()
+            val vols = storageRegistry.discoverVolumes()
+            _volumes.value = vols
+
+            val primaryRoot = vols.firstOrNull()?.rootPath ?: "/storage/emulated/0"
+            if (_browseState.value.currentPath == "/storage/emulated/0" && primaryRoot != "/storage/emulated/0") {
+                _browseState.update { it.copy(currentPath = primaryRoot) }
+            }
+
+            indexingEngine.refreshProgressFromDb()
+            refreshHomeLists()
+            loadDirectory(_browseState.value.currentPath)
+
+            if (_hasPermission.value && indexingEngine.progress.value.indexedCount == 0L) {
+                indexingEngine.startBackgroundIndex(vols, rebuild = false)
+            }
+        }
+    }
+
+    private suspend fun refreshHomeLists() {
+        _pinned.value = database.getPinnedFolders()
+        _frequent.value = database.queryFrequentFiles(10)
+        _recent.value = database.queryRecentFiles(15)
+        _trash.value = database.getTrashEntries()
+        _searchState.update { it.copy(history = database.getSearchHistory()) }
+    }
+
+    fun loadDirectory(path: String, forceDiskRefresh: Boolean = false) {
+        viewModelScope.launch {
+            val folderPref = database.getFolderPreference(path) ?: FolderPreference(path)
+            val cacheKey = "$path|${folderPref.sortSpec.primary}|${folderPref.sortSpec.direction}|${folderPref.showHidden}"
+            val pinnedList = database.getPinnedFolders().any { it.first == path }
+
+            // 1. Instant cache / DB index read (< 100ms)
+            if (!forceDiskRefresh) {
+                val memCached = cacheEngine.getDirectory(cacheKey)
+                if (memCached != null) {
+                    _browseState.update {
+                        it.copy(
+                            currentPath = path,
+                            entries = memCached,
+                            viewMode = folderPref.viewMode,
+                            sortSpec = folderPref.sortSpec,
+                            showHidden = folderPref.showHidden,
+                            isLoading = false,
+                            isCachedData = true,
+                            isPinned = pinnedList,
+                            errorMessage = null,
+                        )
+                    }
+                    return@launch
+                }
+            }
+
+            _browseState.update {
+                it.copy(
+                    currentPath = path,
+                    viewMode = folderPref.viewMode,
+                    sortSpec = folderPref.sortSpec,
+                    showHidden = folderPref.showHidden,
+                    isLoading = it.entries.isEmpty(),
+                    isRefreshing = forceDiskRefresh,
+                    isPinned = pinnedList,
+                    errorMessage = null,
+                )
+            }
+
+            val indexedRows = database.queryDirectoryPaginated(
+                parentPath = path,
+                sortSpec = folderPref.sortSpec,
+                showHidden = folderPref.showHidden,
+                limit = 1_000,
+                offset = 0,
+            )
+
+            if (indexedRows.isNotEmpty() && !forceDiskRefresh) {
+                cacheEngine.putDirectory(cacheKey, indexedRows)
+                _browseState.update {
+                    it.copy(
+                        entries = indexedRows,
+                        isLoading = false,
+                        isRefreshing = false,
+                        isCachedData = true,
+                    )
+                }
+            }
+
+            // 2. Refresh live filesystem via UI-critical orchestrator gate with 3s fail-fast timeout
+            val liveResult = orchestrator.runUiCritical(coalesceKey = "dir_$path") {
+                val volumeId = _volumes.value.firstOrNull { path.startsWith(it.rootPath) }?.id ?: "internal"
+                val raw = gateway.listDirectory(path, volumeId, folderPref.showHidden)
+                val sorted = sortEntries(raw, folderPref.sortSpec)
+                database.replaceDirectoryEntries(path, sorted)
+                cacheEngine.putDirectory(cacheKey, sorted)
+                sorted
+            }
+
+            liveResult.onSuccess { sorted ->
+                _browseState.update {
+                    it.copy(
+                        entries = sorted,
+                        isLoading = false,
+                        isRefreshing = false,
+                        isCachedData = false,
+                        errorMessage = null,
+                    )
+                }
+            }.onFailure { err ->
+                _browseState.update {
+                    it.copy(
+                        isLoading = false,
+                        isRefreshing = false,
+                        errorMessage = if (it.entries.isEmpty()) (err.message ?: "Access error") else null,
+                    )
+                }
+            }
+
+            indexingEngine.watchActiveDirectory(path) {
+                loadDirectory(path, forceDiskRefresh = true)
+            }
+        }
+    }
+
+    fun navigateUp(): Boolean {
+        val current = _browseState.value.currentPath
+        val parent = File(current).parent ?: return false
+        if (parent == current) return false
+        loadDirectory(parent)
+        return true
+    }
+
+    fun openEntry(entry: FileEntry) {
+        if (entry.isDirectory) {
+            loadDirectory(entry.path)
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            database.recordOpenStat(entry.path)
+            refreshHomeLists()
+
+            if (entry.category == FileCategory.IMAGES || FileClassifier.isTextPreviewable(entry.extension)) {
+                val text = if (FileClassifier.isTextPreviewable(entry.extension)) {
+                    gateway.readTextPreview(entry)
+                } else null
+                _browseState.update {
+                    it.copy(previewEntry = entry, previewTextContent = text)
+                }
+            } else {
+                // Trigger OS intent viewer via FileProvider
+                runCatching {
+                    val uri = if (entry.isSafUri) Uri.parse(entry.path) else {
+                        androidx.core.content.FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.fileprovider",
+                            File(entry.path),
+                        )
+                    }
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, entry.mimeType)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                }.onFailure {
+                    _events.tryEmit(MainUiEvent.Snackbar("No app available to open ${entry.name}"))
+                }
+            }
+        }
+    }
+
+    fun dismissPreview() {
+        _browseState.update { it.copy(previewEntry = null, previewTextContent = null) }
+    }
+
+    fun changeViewMode(mode: ViewMode) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val state = _browseState.value
+            database.saveFolderPreference(
+                FolderPreference(state.currentPath, mode, state.sortSpec, state.showHidden)
+            )
+            _browseState.update { it.copy(viewMode = mode) }
+        }
+    }
+
+    fun changeSort(sortSpec: SortSpec) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val state = _browseState.value
+            database.saveFolderPreference(
+                FolderPreference(state.currentPath, state.viewMode, sortSpec, state.showHidden)
+            )
+            val sorted = sortEntries(state.entries, sortSpec)
+            _browseState.update { it.copy(sortSpec = sortSpec, entries = sorted) }
+        }
+    }
+
+    fun toggleShowHidden() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val state = _browseState.value
+            val next = !state.showHidden
+            database.saveFolderPreference(
+                FolderPreference(state.currentPath, state.viewMode, state.sortSpec, next)
+            )
+            _browseState.update { it.copy(showHidden = next) }
+            loadDirectory(state.currentPath, forceDiskRefresh = true)
+        }
+    }
+
+    fun togglePinCurrentFolder() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val path = _browseState.value.currentPath
+            val label = File(path).name.ifBlank { path }
+            val pinned = database.togglePinFolder(path, label)
+            _browseState.update { it.copy(isPinned = pinned) }
+            refreshHomeLists()
+        }
+    }
+
+    fun toggleSelect(path: String) {
+        _browseState.update { state ->
+            val next = if (path in state.selectedPaths) state.selectedPaths - path else state.selectedPaths + path
+            state.copy(selectedPaths = next)
+        }
+    }
+
+    fun selectAll() {
+        _browseState.update { state ->
+            state.copy(selectedPaths = state.entries.map { it.path }.toSet())
+        }
+    }
+
+    fun invertSelection() {
+        _browseState.update { state ->
+            val all = state.entries.map { it.path }.toSet()
+            state.copy(selectedPaths = all - state.selectedPaths)
+        }
+    }
+
+    fun clearSelection() {
+        _browseState.update { it.copy(selectedPaths = emptySet()) }
+    }
+
+    fun createFolder(name: String) {
+        val parent = _browseState.value.currentPath
+        viewModelScope.launch(Dispatchers.IO) {
+            fileOps.createFolder(parent, name).onSuccess {
+                cacheEngine.invalidateDirectory(parent)
+                loadDirectory(parent, forceDiskRefresh = true)
+            }.onFailure {
+                _events.tryEmit(MainUiEvent.Snackbar(it.message ?: "Failed to create folder"))
+            }
+        }
+    }
+
+    fun renameEntry(entry: FileEntry, newName: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            fileOps.rename(entry.path, newName).onSuccess {
+                cacheEngine.invalidateDirectory(entry.parentPath)
+                clearSelection()
+                loadDirectory(entry.parentPath, forceDiskRefresh = true)
+            }.onFailure {
+                _events.tryEmit(MainUiEvent.Snackbar(it.message ?: "Rename failed"))
+            }
+        }
+    }
+
+    fun copyOrMoveSelected(destinationDir: String, move: Boolean) {
+        val sources = _browseState.value.selectedPaths.toList()
+        if (sources.isEmpty()) return
+        val sourceParent = _browseState.value.currentPath
+        clearSelection()
+
+        viewModelScope.launch(Dispatchers.IO) {
+            prefsRepo.addRecentDestination(destinationDir)
+            _browseState.update { it.copy(recentDestinations = appPrefs.value.recentDestinations) }
+        }
+
+        orchestrator.submit(
+            title = if (move) "Moving ${sources.size} items" else "Copying ${sources.size} items",
+            subtitle = destinationDir,
+            group = TaskGroup.FILE_MUTATION,
+            priority = TaskPriority.USER_MUTATION,
+            totalItems = sources.size.toLong(),
+        ) { ctx ->
+            val outcome = fileOps.copyOrMove(
+                sources = sources,
+                destinationDir = destinationDir,
+                move = move,
+                verifyAfterCopy = appPrefs.value.verifyAfterCopy,
+                onProgress = { done, total, currentName ->
+                    val frac = if (total > 0) done.toFloat() / total.toFloat() else 0f
+                    ctx.updateProgress(frac, done.toLong(), total.toLong(), currentName)
+                },
+            )
+            cacheEngine.invalidateDirectory(sourceParent)
+            cacheEngine.invalidateDirectory(destinationDir)
+            loadDirectory(sourceParent, forceDiskRefresh = true)
+            if (outcome.failedErrors.isNotEmpty()) {
+                _events.tryEmit(MainUiEvent.Snackbar("${outcome.failedErrors.size} item(s) failed"))
+            } else {
+                _events.tryEmit(
+                    MainUiEvent.Snackbar(
+                        if (move) "Moved ${outcome.succeededPaths.size} items"
+                        else "Copied ${outcome.succeededPaths.size} items"
+                    )
+                )
+            }
+        }
+    }
+
+    fun deleteSelectedToTrash() {
+        val selected = _browseState.value.selectedPaths.toList()
+        if (selected.isEmpty()) return
+        val currentDir = _browseState.value.currentPath
+        val entriesMap = _browseState.value.entries.associateBy { it.path }
+        clearSelection()
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val moved = fileOps.moveToTrash(selected)
+            val createdTrash = mutableListOf<TrashEntry>()
+            for ((orig, trashPath) in moved) {
+                val meta = entriesMap[orig]
+                database.insertTrashEntry(
+                    originalPath = orig,
+                    trashPath = trashPath,
+                    name = meta?.name ?: File(orig).name,
+                    size = meta?.sizeBytes ?: 0L,
+                    isDir = meta?.isDirectory ?: false,
+                )
+            }
+            val latestTrash = database.getTrashEntries()
+            lastTrashedUndoItems = latestTrash.take(moved.size)
+            _trash.value = latestTrash
+            cacheEngine.invalidateDirectory(currentDir)
+            loadDirectory(currentDir, forceDiskRefresh = true)
+            if (moved.isNotEmpty()) {
+                _events.tryEmit(MainUiEvent.Snackbar("Moved ${moved.size} item(s) to Trash", withUndoTrash = true))
+            }
+        }
+    }
+
+    fun undoLastTrash() {
+        val items = lastTrashedUndoItems
+        if (items.isEmpty()) return
+        lastTrashedUndoItems = emptyList()
+        viewModelScope.launch(Dispatchers.IO) {
+            items.forEach { item ->
+                if (fileOps.restoreFromTrash(item.trashPath, item.originalPath)) {
+                    database.deleteTrashRow(item.id)
+                }
+            }
+            refreshHomeLists()
+            loadDirectory(_browseState.value.currentPath, forceDiskRefresh = true)
+        }
+    }
+
+    fun shareSelected() {
+        val selected = _browseState.value.entries.filter { it.path in _browseState.value.selectedPaths }
+        if (selected.isNotEmpty()) {
+            runCatching { fileOps.shareEntries(selected) }
+        }
+    }
+
+    fun copyPathToClipboard(path: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("Path", path))
+        _events.tryEmit(MainUiEvent.Snackbar("Copied path: $path"))
+    }
+
+    // Search
+    fun updateSearchQuery(newQuery: String) {
+        _searchState.update { it.copy(query = newQuery) }
+        executeSearch(newQuery, _searchState.value.scope)
+    }
+
+    fun updateSearchScope(newScope: SearchScope) {
+        _searchState.update { it.copy(scope = newScope) }
+        executeSearch(_searchState.value.query, newScope)
+    }
+
+    fun toggleSearchFilterToken(token: String) {
+        val current = _searchState.value.query
+        val next = if (current.contains(token, ignoreCase = true)) {
+            current.replace(Regex("(?i)\\b${Regex.escape(token)}\\b"), "")
+                .replace(token, "", ignoreCase = true)
+                .replace(Regex("\\s+"), " ")
+                .trim()
+        } else {
+            "$token $current".trim()
+        }
+        updateSearchQuery(next)
+    }
+
+    fun openCategorySearch(category: FileCategory) {
+        val token = when (category) {
+            FileCategory.DOWNLOADS -> "Download\\"
+            FileCategory.IMAGES -> "type:image"
+            FileCategory.VIDEOS -> "type:video"
+            FileCategory.AUDIO -> "type:audio"
+            FileCategory.DOCUMENTS -> "type:doc"
+            FileCategory.ARCHIVES -> "type:archive"
+            FileCategory.APK -> "type:apk"
+            FileCategory.FOLDERS -> "folder:"
+            FileCategory.OTHER -> ""
+        }
+        updateSearchScope(SearchScope.ALL_DEVICE)
+        updateSearchQuery(token)
+    }
+
+    private fun executeSearch(query: String, scope: SearchScope) {
+        if (query.isBlank()) {
+            _searchState.update { it.copy(results = emptyList()) }
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val parsed = SearchQueryParser.parse(query)
+            val cacheKey = "${parsed.toCanonicalQuery()}|${scope.name}|${_browseState.value.currentPath}"
+            val cached = cacheEngine.getSearch(cacheKey)
+            if (cached != null) {
+                _searchState.update { it.copy(results = cached) }
+                return@launch
+            }
+            val found = database.searchEntries(
+                parsed = parsed,
+                scope = scope,
+                currentFolderPath = _browseState.value.currentPath,
+                boostFrequent = appPrefs.value.boostFrequentSearch,
+                limit = 250,
+            )
+            cacheEngine.putSearch(cacheKey, found)
+            if (appPrefs.value.saveSearchHistory && query.length >= 2) {
+                database.addSearchHistory(query)
+                _searchState.update { it.copy(history = database.getSearchHistory()) }
+            }
+            _searchState.update {
+                it.copy(
+                    results = found,
+                    isIndexScanning = indexingEngine.progress.value.isScanning,
+                )
+            }
+        }
+    }
+
+    fun clearSearchHistory() {
+        viewModelScope.launch(Dispatchers.IO) {
+            database.clearSearchHistory()
+            _searchState.update { it.copy(history = emptyList()) }
+        }
+    }
+
+    // Trash & Settings & Updates
+    fun restoreTrashItem(item: TrashEntry) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (fileOps.restoreFromTrash(item.trashPath, item.originalPath)) {
+                database.deleteTrashRow(item.id)
+                refreshHomeLists()
+                _events.tryEmit(MainUiEvent.Snackbar("Restored ${item.name}"))
+            }
+        }
+    }
+
+    fun deleteTrashForever(item: TrashEntry) {
+        viewModelScope.launch(Dispatchers.IO) {
+            fileOps.permanentlyDelete(item.trashPath)
+            database.deleteTrashRow(item.id)
+            refreshHomeLists()
+        }
+    }
+
+    fun checkUpdates() {
+        viewModelScope.launch {
+            autoUpdater.checkForUpdate(appPrefs.value.updateChannel)
+        }
+    }
+
+    fun downloadUpdate(available: UpdateStatus.UpdateAvailable) {
+        orchestrator.submit(
+            title = "Downloading ${available.release.versionName}",
+            subtitle = available.release.apkName,
+            group = TaskGroup.UPDATE_DOWNLOAD,
+            priority = TaskPriority.USER_MUTATION,
+        ) { ctx ->
+            val result = autoUpdater.downloadAndVerify(available) { downloaded, total ->
+                val frac = if (total > 0) downloaded.toFloat() / total.toFloat() else 0f
+                ctx.updateProgress(frac, downloaded, total)
+            }
+            if (result is UpdateStatus.ReadyToInstall) {
+                _events.tryEmit(MainUiEvent.Snackbar("Update verified & ready to install"))
+            }
+        }
+    }
+
+    fun installUpdateApk(apkFile: File) {
+        if (!fileOps.canRequestPackageInstalls()) {
+            fileOps.openInstallUnknownAppsSettings()
+            _events.tryEmit(MainUiEvent.Snackbar("Allow app installs from this source, then tap Install again"))
+        } else {
+            fileOps.launchApkInstall(apkFile)
+        }
+    }
+
+    fun completeOnboarding() {
+        viewModelScope.launch { prefsRepo.completeOnboarding() }
+    }
+
+    fun markFeatureDiscovered(feature: String) {
+        viewModelScope.launch { prefsRepo.markFeatureDiscovered(feature) }
+    }
+
+    fun replayOnboarding() {
+        viewModelScope.launch { prefsRepo.resetOnboardingAndDiscovery() }
+    }
+
+    fun wipeAllAppData() {
+        viewModelScope.launch(Dispatchers.IO) {
+            database.clearAllIndexData()
+            cacheEngine.clearAll()
+            fileOps.trashRootDir.deleteRecursively()
+            prefsRepo.clearAll()
+            refreshHomeLists()
+            _events.tryEmit(MainUiEvent.Snackbar("All local app data cleared"))
+        }
+    }
+
+    fun onTrimMemoryLevel(level: Int) {
+        val critical = level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+        cacheEngine.trimForLowMemory(aggressive = critical)
+        orchestrator.setResourcePressure(
+            if (critical) ResourcePressure.LOW_MEMORY else ResourcePressure.NORMAL
+        )
+    }
+
+    private fun sortEntries(entries: List<FileEntry>, spec: SortSpec): List<FileEntry> {
+        val comparator = Comparator<FileEntry> { a, b ->
+            if (spec.foldersFirst && a.isDirectory != b.isDirectory) {
+                return@Comparator if (a.isDirectory) -1 else 1
+            }
+            val cmp = when (spec.primary) {
+                com.nexo.filemanager.core.model.SortField.NAME -> a.name.compareTo(b.name, ignoreCase = true)
+                com.nexo.filemanager.core.model.SortField.SIZE -> a.sizeBytes.compareTo(b.sizeBytes)
+                com.nexo.filemanager.core.model.SortField.MODIFIED -> a.modifiedAtMillis.compareTo(b.modifiedAtMillis)
+                com.nexo.filemanager.core.model.SortField.TYPE -> a.extension.compareTo(b.extension, ignoreCase = true)
+                com.nexo.filemanager.core.model.SortField.FREQUENCY -> a.openCount.compareTo(b.openCount)
+            }
+            if (spec.direction == com.nexo.filemanager.core.model.SortDirection.ASC) cmp else -cmp
+        }
+        return entries.sortedWith(comparator)
+    }
+
+    fun buildAllFilesAccessIntent(): Intent? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Intent(
+                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:${context.packageName}"),
+            )
+        } else null
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        indexingEngine.stopWatching()
+        database.close()
+    }
+}

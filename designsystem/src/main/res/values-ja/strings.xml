@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">ホーム</string>
+    <string name="nav_browse">参照</string>
+    <string name="nav_search">検索</string>
+    <string name="nav_tasks">タスク</string>
+    <string name="home_storage_sources">ストレージ</string>
+    <string name="home_categories">カテゴリ</string>
+    <string name="home_index_status">ファイルインデックス</string>
+    <string name="settings_title">設定</string>
+    <string name="settings_language">言語</string>
+    <string name="onboarding_title">Nexo File へようこそ</string>
+    <string name="onboarding_start">探索を始める</string>
+    <string name="onboarding_skip">スキップ</string>
+</resources>

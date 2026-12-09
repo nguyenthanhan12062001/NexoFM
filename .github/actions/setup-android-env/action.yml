@@ -1,0 +1,33 @@
+name: "Setup Android & JDK Environment"
+description: "Configures JDK 17, Android SDK, and Gradle caching without altering project toolchain."
+inputs:
+  java-version:
+    description: "JDK version for AGP 9.1.1"
+    required: false
+    default: "17"
+  install-ndk:
+    description: "Whether to install NDK & CMake for native C++ compilation"
+    required: false
+    default: "true"
+runs:
+  using: "composite"
+  steps:
+    - name: Set up JDK
+      uses: actions/setup-java@v4
+      with:
+        distribution: "temurin"
+        java-version: ${{ inputs.java-version }}
+
+    - name: Setup Android SDK
+      uses: android-actions/setup-android@v3
+
+    - name: Install NDK and CMake (optional)
+      if: inputs.install-ndk == 'true'
+      shell: bash
+      run: |
+        sdkmanager --install "ndk;27.2.12479018" "cmake;3.22.1" || echo "WARN: NDK/CMake install skipped"
+
+    - name: Setup Gradle
+      uses: gradle/actions/setup-gradle@v4
+      with:
+        gradle-home-cache-cleanup: true

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">Beranda</string>
+    <string name="nav_browse">Jelajah</string>
+    <string name="nav_search">Cari</string>
+    <string name="nav_tasks">Tugas</string>
+    <string name="home_storage_sources">Sumber Penyimpanan</string>
+    <string name="home_categories">Kategori Cepat</string>
+    <string name="home_index_status">Indeks Berkas</string>
+    <string name="home_pinned">Folder Disematkan</string>
+    <string name="home_frequent">Sering Digunakan</string>
+    <string name="home_recent">Berkas Terbaru</string>
+    <string name="settings_title">Pengaturan</string>
+    <string name="settings_language">Bahasa</string>
+    <string name="onboarding_title">Selamat datang di Nexo File</string>
+    <string name="onboarding_start">Mulai Jelajahi</string>
+    <string name="onboarding_skip">Lewati</string>
+</resources>

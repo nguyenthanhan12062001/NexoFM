@@ -1,0 +1,73 @@
+name: Release Beta
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_beta:
+        description: "Type BETA to confirm creating Beta pre-release tag & GitHub Release"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nexo-release-beta
+  cancel-in-progress: false
+
+jobs:
+  validate-and-build:
+    if: inputs.confirm_beta == 'BETA'
+    uses: ./.github/workflows/build-reusable.yml
+    with:
+      channel: beta
+      sign_release: true
+    secrets:
+      RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+      RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+      RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+      RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+
+  publish-beta-release:
+    name: Publish Beta GitHub Pre-Release
+    needs: validate-and-build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download built artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: nexo-beta-${{ needs.validate-and-build.outputs.version_name }}
+          path: dist
+
+      - name: Verify tag does not already exist
+        run: |
+          TAG="${{ needs.validate-and-build.outputs.tag }}"
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "::error::Tag $TAG already exists! Aborting duplicate Beta release."
+            exit 1
+          fi
+
+      - name: Create Beta tag & pre-release (never replaces Stable Latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ needs.validate-and-build.outputs.tag }}"
+          APK_NAME="${{ needs.validate-and-build.outputs.apk_name }}"
+          SHA="${{ needs.validate-and-build.outputs.apk_sha256 }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Release Beta $TAG (versionCode ${{ needs.validate-and-build.outputs.version_code }})"
+          git push origin "$TAG"
+
+          gh release create "$TAG" \
+            "dist/${APK_NAME}" \
+            "dist/${APK_NAME}.sha256" \
+            "dist/build-provenance.json" \
+            --title "Nexo File ${TAG} (Beta)" \
+            --notes "Beta Pre-Release ${TAG} (versionCode: ${{ needs.validate-and-build.outputs.version_code }})\n\nSHA-256: \`${SHA}\`" \
+            --prerelease

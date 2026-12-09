@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">Accueil</string>
+    <string name="nav_browse">Parcourir</string>
+    <string name="nav_search">Rechercher</string>
+    <string name="nav_tasks">Tâches</string>
+    <string name="home_storage_sources">Sources de stockage</string>
+    <string name="home_categories">Catégories rapides</string>
+    <string name="home_index_status">Index des fichiers</string>
+    <string name="settings_title">Paramètres</string>
+    <string name="settings_language">Langue</string>
+    <string name="onboarding_title">Bienvenue dans Nexo File</string>
+    <string name="onboarding_start">Commencer</string>
+    <string name="onboarding_skip">Passer</string>
+</resources>

@@ -1,0 +1,140 @@
+package com.nexo.filemanager.fileaccess
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import com.nexo.filemanager.core.format.FileClassifier
+import com.nexo.filemanager.core.model.FileEntry
+import com.nexo.filemanager.nativecore.NativeCore
+import java.io.File
+
+/**
+ * Unified read gateway abstracting native direct filesystem access and Android SAF DocumentProvider URIs.
+ * Cloud-only virtual files are flagged and never downloaded automatically for preview.
+ */
+class FileAccessGateway(private val context: Context) {
+
+    fun listDirectory(
+        pathOrUri: String,
+        volumeId: String = "internal",
+        showHidden: Boolean = false,
+    ): List<FileEntry> {
+        if (pathOrUri.startsWith("content://")) {
+            return listSafDirectory(pathOrUri, volumeId, showHidden)
+        }
+        val base = if (pathOrUri.endsWith("/")) pathOrUri.dropLast(1) else pathOrUri
+        val scanned = NativeCore.scanDirectory(
+            dirPath = pathOrUri,
+            includeHidden = showHidden,
+            eagerStat = true,
+        )
+        return scanned.map { item ->
+            val fullPath = if (base.isEmpty()) "/${item.name}" else "$base/${item.name}"
+            val ext = FileClassifier.extractExtension(item.name, item.isDirectory)
+            FileEntry(
+                volumeId = volumeId,
+                parentPath = base.ifEmpty { "/" },
+                name = item.name,
+                path = fullPath,
+                extension = ext,
+                sizeBytes = item.sizeBytes,
+                modifiedAtMillis = item.modifiedAtMillis,
+                isDirectory = item.isDirectory,
+                isHidden = item.isHidden,
+                category = FileClassifier.classify(ext, item.isDirectory),
+                mimeType = FileClassifier.guessMimeType(ext, item.isDirectory),
+                isSafUri = false,
+            )
+        }
+    }
+
+    private fun listSafDirectory(
+        treeOrDocUri: String,
+        volumeId: String,
+        showHidden: Boolean,
+    ): List<FileEntry> {
+        val uri = Uri.parse(treeOrDocUri)
+        val docId = runCatching { DocumentsContract.getDocumentId(uri) }
+            .getOrElse { DocumentsContract.getTreeDocumentId(uri) }
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(uri, docId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            DocumentsContract.Document.COLUMN_FLAGS,
+        )
+
+        val entries = mutableListOf<FileEntry>()
+        context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            val sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+            val modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+            val flagsIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_FLAGS)
+
+            while (cursor.moveToNext()) {
+                val childDocId = cursor.getString(idIdx) ?: continue
+                val name = cursor.getString(nameIdx) ?: continue
+                val hidden = name.startsWith(".")
+                if (!showHidden && hidden) continue
+                val mime = cursor.getString(mimeIdx) ?: "application/octet-stream"
+                val isDir = mime == DocumentsContract.Document.MIME_TYPE_DIR
+                val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
+                val mtime = if (modIdx >= 0) cursor.getLong(modIdx) else 0L
+                val flags = if (flagsIdx >= 0) cursor.getInt(flagsIdx) else 0
+                val isVirtual = (flags and DocumentsContract.Document.FLAG_VIRTUAL_DOCUMENT) != 0
+                val ext = FileClassifier.extractExtension(name, isDir)
+                val childUri = DocumentsContract.buildDocumentUriUsingTree(uri, childDocId).toString()
+
+                entries.add(
+                    FileEntry(
+                        volumeId = volumeId,
+                        parentPath = treeOrDocUri,
+                        name = name,
+                        path = childUri,
+                        extension = ext,
+                        sizeBytes = size,
+                        modifiedAtMillis = mtime,
+                        isDirectory = isDir,
+                        isHidden = hidden,
+                        category = FileClassifier.classify(ext, isDir),
+                        mimeType = mime,
+                        isSafUri = true,
+                        isCloudOnly = isVirtual,
+                    )
+                )
+            }
+        }
+        return entries
+    }
+
+    /**
+     * Reads up to [maxBytes] for instant text/code preview without blocking UI or fetching virtual cloud files.
+     */
+    fun readTextPreview(entry: FileEntry, maxBytes: Int = 64 * 1024): String {
+        if (entry.isCloudOnly) {
+            return "[Cloud-only file — preview disabled to prevent automatic download]"
+        }
+        return runCatching {
+            val bytes = if (entry.isSafUri) {
+                context.contentResolver.openInputStream(Uri.parse(entry.path))?.use { input ->
+                    val buf = ByteArray(maxBytes)
+                    val read = input.read(buf)
+                    if (read > 0) buf.copyOf(read) else ByteArray(0)
+                } ?: ByteArray(0)
+            } else {
+                val file = File(entry.path)
+                if (!file.isFile || !file.canRead()) return ""
+                file.inputStream().use { input ->
+                    val buf = ByteArray(maxBytes)
+                    val read = input.read(buf)
+                    if (read > 0) buf.copyOf(read) else ByteArray(0)
+                }
+            }
+            String(bytes, Charsets.UTF_8)
+        }.getOrDefault("")
+    }
+}

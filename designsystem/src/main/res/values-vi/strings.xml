@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nexo File</string>
+    <string name="nav_home">Trang chủ</string>
+    <string name="nav_browse">Duyệt</string>
+    <string name="nav_search">Tìm kiếm</string>
+    <string name="nav_tasks">Tác vụ</string>
+
+    <string name="home_title">Nexo File</string>
+    <string name="home_storage_sources">Nguồn lưu trữ</string>
+    <string name="home_categories">Lối tắt theo loại</string>
+    <string name="home_index_status">Chỉ mục tệp</string>
+    <string name="home_pinned">Thư mục ghim</string>
+    <string name="home_frequent">Hay dùng</string>
+    <string name="home_recent">Gần đây</string>
+    <string name="home_permission_title">Cần quyền truy cập toàn bộ tệp</string>
+    <string name="home_permission_desc">Cấp quyền truy cập tất cả tệp để Nexo File lập chỉ mục và quản lý mọi thư mục tức thì.</string>
+    <string name="home_grant_permission">Cấp quyền</string>
+    <string name="home_add_saf">Thêm thư mục SAF</string>
+
+    <string name="cat_downloads">Tải xuống</string>
+    <string name="cat_images">Ảnh</string>
+    <string name="cat_videos">Video</string>
+    <string name="cat_audio">Âm thanh</string>
+    <string name="cat_documents">Tài liệu</string>
+    <string name="cat_archives">Tệp nén</string>
+    <string name="cat_apk">APK</string>
+
+    <string name="index_scanning">Đang lập chỉ mục: %1$d tệp</string>
+    <string name="index_paused">Tạm dừng chỉ mục (%1$d tệp)</string>
+    <string name="index_ready">Đã lập chỉ mục %1$d tệp</string>
+    <string name="index_not_started">Chưa dựng chỉ mục</string>
+    <string name="action_pause">Tạm dừng</string>
+    <string name="action_resume">Tiếp tục</string>
+    <string name="action_rescan">Quét lại</string>
+    <string name="action_cancel">Hủy</string>
+    <string name="action_settings">Cài đặt</string>
+    <string name="action_got_it">Đã hiểu</string>
+
+    <string name="browse_empty_title">Thư mục trống</string>
+    <string name="browse_empty_desc">Tạo thư mục mới hoặc quay lại bằng thanh đường dẫn phía trên.</string>
+    <string name="browse_cached_badge">Bản đã lưu</string>
+    <string name="browse_selected_count">Đã chọn %1$d</string>
+    <string name="action_copy">Sao chép</string>
+    <string name="action_move">Di chuyển</string>
+    <string name="action_delete">Xóa</string>
+    <string name="action_share">Chia sẻ</string>
+    <string name="action_rename">Đổi tên</string>
+    <string name="action_properties">Thuộc tính</string>
+    <string name="action_new_folder">Thư mục mới</string>
+    <string name="action_select_all">Chọn tất cả</string>
+    <string name="action_invert_selection">Đảo chọn</string>
+    <string name="action_undo">Hoàn tác</string>
+    <string name="action_open_folder">Mở thư mục</string>
+    <string name="action_close">Đóng</string>
+    <string name="action_confirm">Xác nhận</string>
+    <string name="action_save">Lưu</string>
+    <string name="action_retry">Thử lại</string>
+
+    <string name="search_hint">Tìm tệp, ext:pdf, size:&gt;10mb, dm:7d…</string>
+    <string name="search_partial_warning">Đang quét chỉ mục — hiển thị kết quả từng phần</string>
+    <string name="search_history_title">Tìm kiếm gần đây</string>
+    <string name="search_clear_history">Xóa</string>
+    <string name="search_empty_title">Không có tệp phù hợp</string>
+    <string name="search_empty_desc">Thử từ khóa khác, bỏ bớt bộ lọc hoặc đổi phạm vi sang Toàn thiết bị.</string>
+    <string name="scope_folder">Thư mục này</string>
+    <string name="scope_subfolders">Kèm thư mục con</string>
+    <string name="scope_device">Toàn thiết bị</string>
+
+    <string name="tasks_title">Tác vụ &amp; Hàng đợi</string>
+    <string name="tasks_empty_title">Không có tác vụ nào</string>
+    <string name="tasks_empty_desc">Quá trình lập chỉ mục, sao chép và tải bản cập nhật sẽ hiển thị tại đây.</string>
+    <string name="tasks_clear_completed">Dọn đã xong</string>
+    <string name="tasks_trash_card">Thùng rác nội bộ (%1$d mục)</string>
+
+    <string name="settings_title">Cài đặt</string>
+    <string name="settings_appearance">Giao diện</string>
+    <string name="settings_theme_mode">Chế độ nền</string>
+    <string name="settings_dynamic_color">Màu động (Material You)</string>
+    <string name="settings_language">Ngôn ngữ</string>
+    <string name="settings_indexing">Chỉ mục &amp; Hiệu năng</string>
+    <string name="settings_verify_copy">Kiểm tra mã băm sau khi sao chép</string>
+    <string name="settings_boost_frequent">Ưu tiên tệp hay mở khi tìm kiếm</string>
+    <string name="settings_search_history">Lưu lịch sử tìm kiếm</string>
+    <string name="settings_clear_cache">Xóa bộ nhớ đệm</string>
+    <string name="settings_rebuild_index">Lập lại chỉ mục</string>
+    <string name="settings_updates">Cập nhật ứng dụng (GitHub)</string>
+    <string name="settings_update_channel">Kênh phát hành</string>
+    <string name="settings_check_updates">Kiểm tra cập nhật</string>
+    <string name="settings_download_update">Tải bản cập nhật</string>
+    <string name="settings_install_update">Cài đặt APK</string>
+    <string name="settings_trash">Thùng rác nội bộ</string>
+    <string name="settings_open_trash">Quản lý thùng rác</string>
+    <string name="settings_replay_onboarding">Xem lại hướng dẫn mở đầu</string>
+    <string name="settings_wipe_data">Gỡ sạch dữ liệu ứng dụng</string>
+    <string name="settings_about">Giới thiệu &amp; Giấy phép</string>
+
+    <string name="onboarding_title">Chào mừng đến với Nexo File</string>
+    <string name="onboarding_subtitle">Trình quản lý tệp không chờ đợi với lõi C++ và chỉ mục SQLite FTS5 tức thời.</string>
+    <string name="onboarding_feature_1">Chỉ mục &amp; Tìm kiếm tức thời — truy vấn hàng trăm nghìn tệp trong tích tắc.</string>
+    <string name="onboarding_feature_2">Bộ điều phối tác vụ ưu tiên — sao chép nặng không làm đơ thao tác duyệt.</string>
+    <string name="onboarding_feature_3">Tự động cập nhật từ GitHub — tách biệt Stable &amp; Beta kèm xác thực SHA-256.</string>
+    <string name="onboarding_start">Bắt đầu khám phá</string>
+    <string name="onboarding_skip">Bỏ qua</string>
+
+    <string name="coach_home_title">Động cơ chỉ mục trực tiếp</string>
+    <string name="coach_home_desc">Theo dõi tiến độ quét tại đây. Bạn có thể tạm dừng, tiếp tục hoặc tìm kiếm ngay khi đang quét.</string>
+    <string name="coach_browse_title">Thanh đường dẫn &amp; Chế độ xem</string>
+    <string name="coach_browse_desc">Chạm từng đoạn để nhảy nhanh, bấm giữ để sao chép đường dẫn hoặc chạm nút bút để nhập trực tiếp.</string>
+    <string name="coach_search_title">Bộ lọc cú pháp hai chiều</string>
+    <string name="coach_search_desc">Chạm chip hoặc gõ trực tiếp type:pdf size:&gt;10mb dm:7d — cả hai tự động đồng bộ.</string>
+    <string name="coach_tasks_title">Hàng đợi song song &amp; Thùng rác</string>
+    <string name="coach_tasks_desc">Tạm dừng hoặc hủy tác vụ bất kỳ lúc nào và khôi phục tệp đã xóa từ Thùng rác nội bộ.</string>
+</resources>

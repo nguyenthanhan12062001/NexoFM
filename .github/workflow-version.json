@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "workflowVersion": "1.0.0",
+  "workflowTagPrefix": "ci-v",
+  "minSupportedAppVersionCode": 10000,
+  "changeClassificationRules": {
+    "patch": "Bug fixes, caching tweaks, log formatting, or dependency pin updates without input/output changes.",
+    "minor": "Backward-compatible new validation steps, additional reports, or optional inputs.",
+    "major": "Breaking changes to workflow_call inputs/outputs, required secrets, signing contract, or release artifact paths."
+  },
+  "managedPaths": [
+    ".github/workflows/",
+    ".github/actions/",
+    ".github/workflow-version.json",
+    "scripts/ci/",
+    "gradle/versioning.gradle.kts"
+  ],
+  "workflows": {
+    "ci-validate.yml": {
+      "role": "validation-and-ci",
+      "requiresFullGitHistory": true,
+      "requiredPermissions": ["contents:read"]
+    },
+    "build-reusable.yml": {
+      "role": "reusable-build",
+      "inputs": ["channel", "sign_release"],
+      "requiredSecrets": [
+        "RELEASE_KEYSTORE_BASE64",
+        "RELEASE_STORE_PASSWORD",
+        "RELEASE_KEY_PASSWORD",
+        "RELEASE_KEY_ALIAS"
+      ]
+    },
+    "release-stable.yml": {
+      "role": "stable-release",
+      "concurrencyGroup": "nexo-release-stable",
+      "prerelease": false
+    },
+    "release-beta.yml": {
+      "role": "beta-release",
+      "concurrencyGroup": "nexo-release-beta",
+      "prerelease": true
+    }
+  }
+}

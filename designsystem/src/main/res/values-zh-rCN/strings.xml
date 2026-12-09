@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">主页</string>
+    <string name="nav_browse">浏览</string>
+    <string name="nav_search">搜索</string>
+    <string name="nav_tasks">任务</string>
+    <string name="home_storage_sources">存储源</string>
+    <string name="home_categories">快捷分类</string>
+    <string name="home_index_status">文件索引</string>
+    <string name="settings_title">设置</string>
+    <string name="settings_language">语言</string>
+    <string name="onboarding_title">欢迎使用 Nexo File</string>
+    <string name="onboarding_start">开始探索</string>
+    <string name="onboarding_skip">跳过</string>
+</resources>

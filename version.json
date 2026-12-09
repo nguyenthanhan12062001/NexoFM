@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "repository": "nguyenthanhan12062001/NexoFM",
+  "defaultChannel": "stable",
+  "stable": {
+    "versionName": "1.0.0",
+    "versionCode": 10000,
+    "minimumSupportedVersionCode": 10000,
+    "releaseDate": "2026-12-09",
+    "tag": "v1.0.0",
+    "status": "released",
+    "apkName": "nexo-file-stable-1.0.0.apk",
+    "sha256": "",
+    "releaseNotes": {
+      "vi": "Phiên bản đầu tiên của Nexo File: khung kiến trúc đa module, lập chỉ mục SQLite FTS5, tìm kiếm tức thời và quản lý tệp tốc độ cao.",
+      "en": "Initial Nexo File release: multi-module architecture, SQLite FTS5 indexing, instant search, and high-speed file management."
+    }
+  },
+  "beta": {
+    "versionName": "1.1.0-beta.1",
+    "versionCode": 10101,
+    "minimumSupportedVersionCode": 10000,
+    "releaseDate": "2026-12-09",
+    "tag": "v1.1.0-beta.1",
+    "status": "prerelease",
+    "apkName": "nexo-file-beta-1.1.0-beta.1.apk",
+    "sha256": "",
+    "releaseNotes": {
+      "vi": "Bản thử nghiệm Beta 1: bổ sung tính năng tự động cập nhật qua GitHub và tối ưu bộ điều phối tác vụ.",
+      "en": "Beta 1 preview: adds GitHub auto-update support and task orchestrator optimizations."
+    }
+  },
+  "history": [
+    {
+      "channel": "stable",
+      "versionName": "1.0.0",
+      "versionCode": 10000,
+      "releaseDate": "2026-12-09",
+      "tag": "v1.0.0",
+      "notes": "Initial Stable release of Nexo File."
+    },
+    {
+      "channel": "beta",
+      "versionName": "1.1.0-beta.1",
+      "versionCode": 10101,
+      "releaseDate": "2026-12-09",
+      "tag": "v1.1.0-beta.1",
+      "notes": "Beta 1 with GitHub auto-update & task orchestrator enhancements."
+    }
+  ]
+}

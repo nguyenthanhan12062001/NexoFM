@@ -1,0 +1,152 @@
+name: Reusable Android APK Build
+
+on:
+  workflow_call:
+    inputs:
+      channel:
+        description: "Release channel: stable or beta"
+        required: true
+        type: string
+      sign_release:
+        description: "Build signed release APK using GitHub secrets"
+        required: false
+        type: boolean
+        default: true
+    outputs:
+      apk_path:
+        description: "Path to built APK"
+        value: ${{ jobs.build.outputs.apk_path }}
+      apk_name:
+        description: "Output APK filename"
+        value: ${{ jobs.build.outputs.apk_name }}
+      apk_sha256:
+        description: "SHA-256 checksum of APK"
+        value: ${{ jobs.build.outputs.apk_sha256 }}
+      version_name:
+        description: "Resolved app versionName"
+        value: ${{ jobs.build.outputs.version_name }}
+      version_code:
+        description: "Resolved app versionCode"
+        value: ${{ jobs.build.outputs.version_code }}
+      tag:
+        description: "Resolved release tag"
+        value: ${{ jobs.build.outputs.tag }}
+    secrets:
+      RELEASE_KEYSTORE_BASE64:
+        required: false
+      RELEASE_STORE_PASSWORD:
+        required: false
+      RELEASE_KEY_PASSWORD:
+        required: false
+      RELEASE_KEY_ALIAS:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ inputs.channel }} APK
+    runs-on: ubuntu-latest
+    outputs:
+      apk_path: ${{ steps.package.outputs.apk_path }}
+      apk_name: ${{ steps.package.outputs.apk_name }}
+      apk_sha256: ${{ steps.package.outputs.apk_sha256 }}
+      version_name: ${{ steps.meta.outputs.version_name }}
+      version_code: ${{ steps.meta.outputs.version_code }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - name: Checkout full Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate version.json & read channel metadata
+        id: meta
+        run: |
+          python3 - << 'EOF'
+          import json, os
+          channel = "${{ inputs.channel }}"
+          if channel not in ("stable", "beta"):
+              raise SystemExit(f"Unsupported channel: {channel}")
+          with open("version.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+          ch = data[channel]
+          out = os.environ["GITHUB_OUTPUT"]
+          with open(out, "a", encoding="utf-8") as g:
+              g.write(f"version_name={ch['versionName']}\n")
+              g.write(f"version_code={ch['versionCode']}\n")
+              g.write(f"tag={ch['tag']}\n")
+              g.write(f"apk_name={ch['apkName']}\n")
+          EOF
+
+      - name: Setup Android environment with NDK/CMake
+        uses: ./.github/actions/setup-android-env
+        with:
+          install-ndk: "true"
+
+      - name: Validate version history before building
+        run: ./gradlew validateVersionHistory -PstrictGitHistory=true --no-daemon
+
+      - name: Decode release keystore
+        if: inputs.sign_release
+        uses: ./.github/actions/decode-release-keystore
+        with:
+          keystore-base64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          store-password: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          key-password: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          key-alias: ${{ secrets.RELEASE_KEY_ALIAS || 'upload' }}
+
+      - name: Build APK
+        run: |
+          if [ "${{ inputs.sign_release }}" = "true" ]; then
+            ./gradlew :app:assembleRelease -Pchannel=${{ inputs.channel }} --no-daemon
+          else
+            ./gradlew :app:assembleDebug -Pchannel=${{ inputs.channel }} --no-daemon
+          fi
+
+      - name: Package APK, SHA-256 & Provenance Metadata
+        id: package
+        run: |
+          mkdir -p dist
+          if [ "${{ inputs.sign_release }}" = "true" ]; then
+            RAW_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          else
+            RAW_APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          fi
+          TARGET_APK="dist/${{ steps.meta.outputs.apk_name }}"
+          cp "$RAW_APK" "$TARGET_APK"
+          SHA256=$(sha256sum "$TARGET_APK" | awk '{print $1}')
+          echo "$SHA256  ${{ steps.meta.outputs.apk_name }}" > "${TARGET_APK}.sha256"
+
+          WF_VERSION=$(python3 -c "import json; print(json.load(open('.github/workflow-version.json'))['workflowVersion'])")
+          cat > dist/build-provenance.json << EOF
+          {
+            "workflowFile": "${{ github.workflow }}",
+            "workflowVersion": "${WF_VERSION}",
+            "workflowRunId": "${{ github.run_id }}",
+            "sourceCommitSha": "${{ github.sha }}",
+            "gitRef": "${{ github.ref }}",
+            "channel": "${{ inputs.channel }}",
+            "versionName": "${{ steps.meta.outputs.version_name }}",
+            "versionCode": ${{ steps.meta.outputs.version_code }},
+            "tag": "${{ steps.meta.outputs.tag }}",
+            "artifactName": "${{ steps.meta.outputs.apk_name }}",
+            "artifactSha256": "${SHA256}"
+          }
+          EOF
+
+          echo "apk_path=${TARGET_APK}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${{ steps.meta.outputs.apk_name }}" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+
+      - name: Cleanup decoded keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/nexo-release.jks"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexo-${{ inputs.channel }}-${{ steps.meta.outputs.version_name }}
+          path: dist/
+          retention-days: 14

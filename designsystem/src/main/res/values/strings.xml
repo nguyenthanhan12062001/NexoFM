@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nexo File</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_browse">Browse</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_tasks">Tasks</string>
+
+    <string name="home_title">Nexo File</string>
+    <string name="home_storage_sources">Storage Sources</string>
+    <string name="home_categories">Quick Categories</string>
+    <string name="home_index_status">File Index</string>
+    <string name="home_pinned">Pinned Folders</string>
+    <string name="home_frequent">Frequently Used</string>
+    <string name="home_recent">Recent Files</string>
+    <string name="home_permission_title">Full File Access Needed</string>
+    <string name="home_permission_desc">Grant All Files Access so Nexo File can index and manage every folder instantly.</string>
+    <string name="home_grant_permission">Grant Access</string>
+    <string name="home_add_saf">Add SAF Folder</string>
+
+    <string name="cat_downloads">Downloads</string>
+    <string name="cat_images">Images</string>
+    <string name="cat_videos">Videos</string>
+    <string name="cat_audio">Audio</string>
+    <string name="cat_documents">Documents</string>
+    <string name="cat_archives">Archives</string>
+    <string name="cat_apk">APK</string>
+
+    <string name="index_scanning">Indexing: %1$d files</string>
+    <string name="index_paused">Index paused (%1$d files)</string>
+    <string name="index_ready">%1$d files indexed</string>
+    <string name="index_not_started">Index not built yet</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_rescan">Rescan</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_got_it">Got it</string>
+
+    <string name="browse_empty_title">This folder is empty</string>
+    <string name="browse_empty_desc">Create a new folder or navigate back using the breadcrumb bar.</string>
+    <string name="browse_cached_badge">Cached index</string>
+    <string name="browse_selected_count">%1$d selected</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_move">Move</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_share">Share</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_properties">Properties</string>
+    <string name="action_new_folder">New Folder</string>
+    <string name="action_select_all">Select All</string>
+    <string name="action_invert_selection">Invert</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_open_folder">Open Folder</string>
+    <string name="action_close">Close</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_save">Save</string>
+    <string name="action_retry">Retry</string>
+
+    <string name="search_hint">Search files, ext:pdf, size:&gt;10mb, dm:7d…</string>
+    <string name="search_partial_warning">Index scan in progress — partial results shown</string>
+    <string name="search_history_title">Recent Searches</string>
+    <string name="search_clear_history">Clear</string>
+    <string name="search_empty_title">No matching files</string>
+    <string name="search_empty_desc">Try another keyword, remove filters, or switch scope to All Device.</string>
+    <string name="scope_folder">This Folder</string>
+    <string name="scope_subfolders">With Subfolders</string>
+    <string name="scope_device">All Device</string>
+
+    <string name="tasks_title">Tasks &amp; Queue</string>
+    <string name="tasks_empty_title">No active tasks</string>
+    <string name="tasks_empty_desc">Background indexing, file transfers, and update downloads appear here.</string>
+    <string name="tasks_clear_completed">Clear Done</string>
+    <string name="tasks_trash_card">Internal Trash (%1$d items)</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme_mode">Theme Mode</string>
+    <string name="settings_dynamic_color">Dynamic Color (Material You)</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_indexing">Indexing &amp; Performance</string>
+    <string name="settings_verify_copy">Verify checksum after copy</string>
+    <string name="settings_boost_frequent">Boost frequently opened files</string>
+    <string name="settings_search_history">Save search history</string>
+    <string name="settings_clear_cache">Clear Memory Cache</string>
+    <string name="settings_rebuild_index">Rebuild Search Index</string>
+    <string name="settings_updates">App Updates (GitHub)</string>
+    <string name="settings_update_channel">Release Channel</string>
+    <string name="settings_check_updates">Check for Updates</string>
+    <string name="settings_download_update">Download Update</string>
+    <string name="settings_install_update">Install APK</string>
+    <string name="settings_trash">Internal Trash</string>
+    <string name="settings_open_trash">Manage Trash</string>
+    <string name="settings_replay_onboarding">Replay Onboarding Tour</string>
+    <string name="settings_wipe_data">Wipe All App Data</string>
+    <string name="settings_about">About &amp; Licenses</string>
+
+    <string name="onboarding_title">Welcome to Nexo File</string>
+    <string name="onboarding_subtitle">Zero-wait file management built with native C++ traversal and instant SQLite FTS5 indexing.</string>
+    <string name="onboarding_feature_1">Instant Index &amp; Search — query hundreds of thousands of files in milliseconds.</string>
+    <string name="onboarding_feature_2">Priority Task Orchestrator — heavy copies never freeze browsing.</string>
+    <string name="onboarding_feature_3">Multi-channel GitHub Auto-Update — Stable &amp; Beta with SHA-256 verification.</string>
+    <string name="onboarding_start">Start Exploring</string>
+    <string name="onboarding_skip">Skip</string>
+
+    <string name="coach_home_title">Live Index Engine</string>
+    <string name="coach_home_desc">Track background indexing here. You can pause, resume, or search immediately while scanning runs.</string>
+    <string name="coach_browse_title">Smart Breadcrumbs &amp; Views</string>
+    <string name="coach_browse_desc">Tap any path segment to jump, long-press to copy, or tap the pencil icon to enter a path directly.</string>
+    <string name="coach_search_title">Two-Way Syntax Filters</string>
+    <string name="coach_search_desc">Tap chips or type filters like type:pdf size:&gt;10mb dm:7d — both stay synchronized automatically.</string>
+    <string name="coach_tasks_title">Parallel Queue &amp; Trash</string>
+    <string name="coach_tasks_desc">Pause or cancel running jobs anytime, and recover deleted files safely from Internal Trash.</string>
+</resources>

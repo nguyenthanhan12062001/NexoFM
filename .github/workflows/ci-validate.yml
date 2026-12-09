@@ -1,0 +1,69 @@
+name: CI & Version Validation
+
+on:
+  push:
+    branches: ["main", "develop"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexo-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-versions-and-workflows:
+    name: Validate Versions, Git History & Workflows
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Validate workflow lifecycle & YAML integrity
+        run: python3 scripts/ci/workflow_lifecycle.py --validate
+
+      - name: Setup Android environment
+        uses: ./.github/actions/setup-android-env
+        with:
+          install-ndk: "false"
+
+      - name: Validate version.json & Git history
+        run: ./gradlew validateVersionHistory --no-daemon
+
+  unit-and-robolectric-tests:
+    name: Run Core & Robolectric Tests
+    needs: validate-versions-and-workflows
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Android environment
+        uses: ./.github/actions/setup-android-env
+        with:
+          install-ndk: "false"
+
+      - name: Run unit and Robolectric tests
+        run: ./gradlew :core:test :app:testDebugUnitTest --no-daemon
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-${{ github.sha }}
+          path: |
+            app/build/reports/tests/
+            core/build/reports/tests/
+          retention-days: 7

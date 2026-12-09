@@ -1,0 +1,34 @@
+name: "Decode Release Keystore"
+description: "Safely decodes RELEASE_KEYSTORE_BASE64 and exports signing environment variables for Gradle signingConfigs."
+inputs:
+  keystore-base64:
+    description: "Base64-encoded release JKS keystore"
+    required: true
+  store-password:
+    description: "Keystore password"
+    required: true
+  key-password:
+    description: "Key password"
+    required: true
+  key-alias:
+    description: "Key alias (defaults to upload)"
+    required: false
+    default: "upload"
+runs:
+  using: "composite"
+  steps:
+    - name: Decode keystore into runner temp directory
+      shell: bash
+      run: |
+        if [ -z "${{ inputs.keystore-base64 }}" ]; then
+          echo "::error::RELEASE_KEYSTORE_BASE64 is empty!"
+          exit 1
+        fi
+        KEYSTORE_FILE="${RUNNER_TEMP}/nexo-release.jks"
+        echo "${{ inputs.keystore-base64 }}" | base64 --decode > "$KEYSTORE_FILE"
+        echo "KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
+        echo "STORE_PASSWORD=${{ inputs.store-password }}" >> "$GITHUB_ENV"
+        echo "KEY_PASSWORD=${{ inputs.key-password }}" >> "$GITHUB_ENV"
+        echo "KEY_ALIAS=${{ inputs.key-alias }}" >> "$GITHUB_ENV"
+        echo "::add-mask::${{ inputs.store-password }}"
+        echo "::add-mask::${{ inputs.key-password }}"
