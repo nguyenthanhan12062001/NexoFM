@@ -178,4 +178,96 @@
     <string name="browse_shizuku_banner_needed">Restricted Android folder — enable Shizuku to view &amp; manage files</string>
     <string name="home_shizuku_active">Shizuku Active</string>
     <string name="home_shizuku_setup">Grant Shizuku</string>
+
+    <!-- Settings Extended Groups -->
+    <string name="settings_group_general">General</string>
+    <string name="settings_group_interface">Interface</string>
+    <string name="settings_group_file_mgmt">File Management</string>
+    <string name="settings_group_compression">Compression</string>
+
+    <string name="settings_general_desc">Source folder, confirmations &amp; archive path</string>
+    <string name="settings_interface_desc">FAB, item sizes, animations &amp; fast scroll</string>
+    <string name="settings_file_mgmt_desc">Sort rules, hidden files &amp; thumbnails</string>
+    <string name="settings_compression_desc">7z/ZIP levels, parallelism &amp; methods</string>
+
+    <!-- General SubPage -->
+    <string name="settings_sec_storage_config">Storage Configuration</string>
+    <string name="settings_source_dir">Source Directory</string>
+    <string name="settings_ext_storage_action">External Storage Action</string>
+    <string name="settings_file_open_action">File Open Action</string>
+    <string name="settings_sec_operation_behavior">Operation Behavior</string>
+    <string name="settings_confirm_cancel">Confirm Before Cancel</string>
+    <string name="settings_confirm_overwrite">Confirm Before Overwrite</string>
+    <string name="settings_back_behavior">Back Button Behavior</string>
+    <string name="settings_delete_after_comp">Delete After Compression</string>
+    <string name="settings_interactive_paste">Interactive Paste</string>
+    <string name="settings_sec_archive_storage">Archive Storage</string>
+    <string name="settings_custom_archive_dir">Use Custom Archive Directory</string>
+    <string name="settings_archive_dir">Archive Directory</string>
+
+    <!-- Interface SubPage -->
+    <string name="settings_sec_appearance">Appearance</string>
+    <string name="settings_show_fab">Floating Action Button</string>
+    <string name="settings_transparent_add">Transparent Add / Compress Buttons</string>
+    <string name="settings_list_item_size">List Item Size</string>
+    <string name="settings_font_size">Font Size</string>
+    <string name="settings_sec_bg_effects">Background &amp; Visual Effects</string>
+    <string name="settings_animations">Animations</string>
+    <string name="settings_fast_scroll">Fast Scroll</string>
+    <string name="settings_sec_additional_ui">Additional UI</string>
+    <string name="settings_favorites_panel">Favorites Panel</string>
+
+    <!-- File Management SubPage -->
+    <string name="settings_sec_sorting">Sorting</string>
+    <string name="settings_default_sort_field">Default Sort Field</string>
+    <string name="settings_sort_direction">Sort Direction</string>
+    <string name="settings_sec_directory_display">Directory &amp; List Display</string>
+    <string name="settings_show_parent_dir">Show Parent Directory (..)</string>
+    <string name="settings_show_hidden_files">Show Hidden Files</string>
+    <string name="settings_default_view_mode">Default View Mode</string>
+    <string name="settings_show_file_size">Show File Size</string>
+    <string name="settings_show_file_date">Show Date</string>
+    <string name="settings_sec_thumbnails">Thumbnails &amp; File Icons</string>
+    <string name="settings_show_thumbnails">Show Thumbnails</string>
+    <string name="settings_pdf_thumbnails">PDF Thumbnails</string>
+    <string name="settings_video_thumbnails">Video Thumbnails</string>
+    <string name="settings_music_artwork">Music Artwork</string>
+    <string name="settings_apk_icons">APK Icons</string>
+
+    <!-- Compression SubPage -->
+    <string name="settings_sec_general_archive">General Archive Settings</string>
+    <string name="settings_open_files_directly">Open Files Directly From Archive</string>
+    <string name="settings_sec_comp_levels">Compression Levels</string>
+    <string name="settings_7z_level">7z Compression Level (%1$d)</string>
+    <string name="settings_zip_level">ZIP Compression Level (%1$d)</string>
+    <string name="settings_force_all_levels">Force All Compression Levels</string>
+    <string name="settings_sec_perf_encoding">Performance &amp; Encoding</string>
+    <string name="settings_default_encoding">Default Character Encoding</string>
+    <string name="settings_parallelism">Parallelism (CPU Threads: %1$d)</string>
+    <string name="settings_sec_7z_advanced">7z Advanced &amp; Pipeline</string>
+    <string name="settings_comp_method">Compression Method</string>
+    <string name="settings_solid_comp">Solid Compression</string>
+    <string name="settings_combine_pipeline">Combine Pipeline Operations</string>
+
+    <!-- Additional updates & dialogs -->
+    <string name="settings_current_version_label">Current App Version</string>
+    <string name="settings_update_status_label">Update Status</string>
+    <string name="settings_update_idle_tip">Click \'Check Updates\' to check for newer releases.</string>
+    <string name="settings_update_checking">Checking…</string>
+    <string name="settings_update_up_to_date">App is up to date (%1$s)</string>
+    <string name="settings_update_new_version">New Version: %1$s</string>
+    <string name="settings_update_download_action">Download &amp; Install Update</string>
+    <string name="settings_update_downloading">Downloading release… %1$d%%</string>
+    <string name="settings_update_install_action">Install Update (%1$s)</string>
+    <string name="settings_update_error">Update error: %1$s</string>
+    <string name="settings_update_github_btn">GitHub Releases</string>
+    <string name="trash_empty_title">Trash is Empty</string>
+    <string name="trash_empty_desc">Deleted files appear here before permanent removal.</string>
+    <string name="settings_wipe_dialog_text">This permanently deletes the local index, search history, preferences, and trash items.</string>
+    <string name="settings_wipe_btn">Wipe Data</string>
+    <string name="action_grant">Grant</string>
+    <string name="action_add_folder">Add Folder</string>
+    <string name="action_start">Start</string>
+    <string name="settings_saf_folder">SAF Folders</string>
+    <string name="settings_saf_desc">Access external SD Card and restricted directories via Storage Access Framework.</string>
 </resources>

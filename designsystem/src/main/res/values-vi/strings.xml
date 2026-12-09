@@ -178,4 +178,96 @@
     <string name="browse_shizuku_banner_needed">Thư mục Android bị hạn chế — cấp quyền Shizuku để xem và quản lý</string>
     <string name="home_shizuku_active">Shizuku đang bật</string>
     <string name="home_shizuku_setup">Cấp quyền Shizuku</string>
+
+    <!-- Settings Extended Groups -->
+    <string name="settings_group_general">Chung</string>
+    <string name="settings_group_interface">Giao diện</string>
+    <string name="settings_group_file_mgmt">Quản lý tệp tin</string>
+    <string name="settings_group_compression">Nén và giải nén</string>
+
+    <string name="settings_general_desc">Thư mục nguồn, xác nhận &amp; đường dẫn nén</string>
+    <string name="settings_interface_desc">Nút nổi, kích thước mục, chuyển động &amp; cuộn nhanh</string>
+    <string name="settings_file_mgmt_desc">Quy tắc sắp xếp, tệp ẩn &amp; ảnh thu nhỏ</string>
+    <string name="settings_compression_desc">Mức nén 7z/ZIP, đa luồng &amp; phương pháp</string>
+
+    <!-- General SubPage -->
+    <string name="settings_sec_storage_config">Cấu hình lưu trữ</string>
+    <string name="settings_source_dir">Thư mục nguồn</string>
+    <string name="settings_ext_storage_action">Hành động bộ nhớ ngoài</string>
+    <string name="settings_file_open_action">Hành động mở tệp</string>
+    <string name="settings_sec_operation_behavior">Hành vi thao tác</string>
+    <string name="settings_confirm_cancel">Xác nhận trước khi hủy</string>
+    <string name="settings_confirm_overwrite">Xác nhận trước khi ghi đè</string>
+    <string name="settings_back_behavior">Hành vi nút Quay lại</string>
+    <string name="settings_delete_after_comp">Xóa tệp nguồn sau khi nén</string>
+    <string name="settings_interactive_paste">Chế độ dán tương tác</string>
+    <string name="settings_sec_archive_storage">Kho lưu trữ tệp nén</string>
+    <string name="settings_custom_archive_dir">Dùng thư mục nén tùy chỉnh</string>
+    <string name="settings_archive_dir">Thư mục lưu tệp nén</string>
+
+    <!-- Interface SubPage -->
+    <string name="settings_sec_appearance">Diện mạo</string>
+    <string name="settings_show_fab">Nút hành động nổi (FAB)</string>
+    <string name="settings_transparent_add">Nút Thêm / Nén trong suốt</string>
+    <string name="settings_list_item_size">Kích thước mục danh sách</string>
+    <string name="settings_font_size">Cỡ chữ</string>
+    <string name="settings_sec_bg_effects">Hình nền &amp; Hiệu ứng thị giác</string>
+    <string name="settings_animations">Hiệu ứng chuyển động</string>
+    <string name="settings_fast_scroll">Cuộn nhanh một ngón</string>
+    <string name="settings_sec_additional_ui">Giao diện bổ sung</string>
+    <string name="settings_favorites_panel">Bảng mục yêu thích</string>
+
+    <!-- File Management SubPage -->
+    <string name="settings_sec_sorting">Sắp xếp</string>
+    <string name="settings_default_sort_field">Tiêu chí sắp xếp mặc định</string>
+    <string name="settings_sort_direction">Thứ tự sắp xếp</string>
+    <string name="settings_sec_directory_display">Hiển thị thư mục &amp; danh sách</string>
+    <string name="settings_show_parent_dir">Hiện thư mục cha (..)</string>
+    <string name="settings_show_hidden_files">Hiện tệp và thư mục ẩn</string>
+    <string name="settings_default_view_mode">Chế độ xem mặc định</string>
+    <string name="settings_show_file_size">Hiện dung lượng tệp</string>
+    <string name="settings_show_file_date">Hiện ngày sửa đổi</string>
+    <string name="settings_sec_thumbnails">Ảnh thu nhỏ &amp; Biểu tượng</string>
+    <string name="settings_show_thumbnails">Hiện ảnh thu nhỏ</string>
+    <string name="settings_pdf_thumbnails">Ảnh thu nhỏ tài liệu PDF</string>
+    <string name="settings_video_thumbnails">Ảnh thu nhỏ video</string>
+    <string name="settings_music_artwork">Ảnh bìa bài hát / nhạc</string>
+    <string name="settings_apk_icons">Biểu tượng ứng dụng APK</string>
+
+    <!-- Compression SubPage -->
+    <string name="settings_sec_general_archive">Thiết lập nén chung</string>
+    <string name="settings_open_files_directly">Mở tệp trực tiếp từ kho nén</string>
+    <string name="settings_sec_comp_levels">Mức độ nén</string>
+    <string name="settings_7z_level">Mức nén 7z (%1$d)</string>
+    <string name="settings_zip_level">Mức nén ZIP (%1$d)</string>
+    <string name="settings_force_all_levels">Bắt buộc dùng mọi mức nén</string>
+    <string name="settings_sec_perf_encoding">Hiệu năng &amp; Bảng mã</string>
+    <string name="settings_default_encoding">Bảng mã ký tự mặc định</string>
+    <string name="settings_parallelism">Đa luồng CPU (%1$d luồng)</string>
+    <string name="settings_sec_7z_advanced">Nâng cao 7z &amp; Chuỗi xử lý</string>
+    <string name="settings_comp_method">Phương pháp nén</string>
+    <string name="settings_solid_comp">Nén đặc (Solid)</string>
+    <string name="settings_combine_pipeline">Kết hợp chuỗi thao tác nén</string>
+
+    <!-- Additional updates & dialogs -->
+    <string name="settings_current_version_label">Phiên bản hiện tại</string>
+    <string name="settings_update_status_label">Trạng thái cập nhật</string>
+    <string name="settings_update_idle_tip">Nhấn \'Kiểm tra cập nhật\' để tìm bản phát hành mới.</string>
+    <string name="settings_update_checking">Đang kiểm tra…</string>
+    <string name="settings_update_up_to_date">Ứng dụng đã ở bản mới nhất (%1$s)</string>
+    <string name="settings_update_new_version">Bản mới: %1$s</string>
+    <string name="settings_update_download_action">Tải &amp; Cài đặt bản cập nhật</string>
+    <string name="settings_update_downloading">Đang tải bản cập nhật… %1$d%%</string>
+    <string name="settings_update_install_action">Cài đặt bản cập nhật (%1$s)</string>
+    <string name="settings_update_error">Lỗi cập nhật: %1$s</string>
+    <string name="settings_update_github_btn">Bản phát hành GitHub</string>
+    <string name="trash_empty_title">Thùng rác trống</string>
+    <string name="trash_empty_desc">Các tệp đã xóa sẽ hiển thị ở đây trước khi bị dọn vĩnh viễn.</string>
+    <string name="settings_wipe_dialog_text">Thao tác này sẽ xóa vĩnh viễn chỉ mục tìm kiếm, lịch sử, cài đặt và thùng rác.</string>
+    <string name="settings_wipe_btn">Xóa dữ liệu</string>
+    <string name="action_grant">Cấp quyền</string>
+    <string name="action_add_folder">Thêm thư mục</string>
+    <string name="action_start">Bắt đầu</string>
+    <string name="settings_saf_folder">Thư mục SAF</string>
+    <string name="settings_saf_desc">Truy cập thẻ nhớ ngoài và thư mục hạn chế qua Storage Access Framework.</string>
 </resources>

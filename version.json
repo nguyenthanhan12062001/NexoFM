@@ -3,31 +3,31 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "2.2.0",
-    "versionCode": 20200,
+    "versionName": "2.3.0",
+    "versionCode": 20302,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-09",
-    "tag": "v2.2.0",
+    "tag": "v2.3.0",
     "status": "released",
-    "apkName": "nexo-file-stable-2.2.0.apk",
+    "apkName": "nexo-file-stable-2.3.0.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 2.2.0: Mở rộng toàn diện hệ thống Cài đặt với 4 nhóm chuyên sâu (General, Interface, File Management, Compression), đồng bộ tùy chọn hiển thị tệp và nén nâng cao.",
-      "en": "Release 2.2.0: Expanded comprehensive Settings suite with 4 advanced configuration groups (General, Interface, File Management, Compression)."
+      "vi": "Phiên bản 2.3.0: Đồng bộ hóa toàn diện ngôn ngữ tiếng Việt và tiếng Anh cho tất cả thiết lập mới (Chung, Giao diện, Quản lý tệp, Nén), tối ưu giao diện cài đặt và cập nhật ứng dụng.",
+      "en": "Release 2.3.0: Complete bilingual localization synchronization (Vietnamese and English) across all extended settings (General, Interface, File Management, Compression) and refined settings UI."
     }
   },
   "beta": {
-    "versionName": "2.3.0-beta.1",
-    "versionCode": 20301,
+    "versionName": "2.4.0-beta.1",
+    "versionCode": 20401,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-09",
-    "tag": "v2.3.0-beta.1",
+    "tag": "v2.4.0-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-2.3.0-beta.1.apk",
+    "apkName": "nexo-file-beta-2.4.0-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 2.3.0-beta.1: Cấu hình cài đặt chi tiết và tối ưu hóa hiệu suất engine nén/giải nén.",
-      "en": "Beta 2.3.0-beta.1: Detailed settings configuration and archive engine performance optimization."
+      "vi": "Bản thử nghiệm 2.4.0-beta.1: Tiếp tục thử nghiệm các tối ưu hóa giao diện và hệ thống localization đa ngôn ngữ.",
+      "en": "Beta 2.4.0-beta.1: Ongoing testing of UI refinements and multi-language localization framework."
     }
   },
   "history": [
@@ -126,6 +126,22 @@
       "releaseDate": "2026-12-09",
       "tag": "v2.3.0-beta.1",
       "notes": "Detailed settings configuration and archive engine performance optimization."
+    },
+    {
+      "channel": "stable",
+      "versionName": "2.3.0",
+      "versionCode": 20302,
+      "releaseDate": "2026-12-09",
+      "tag": "v2.3.0",
+      "notes": "Complete bilingual localization synchronization (Vietnamese & English) across all extended settings and refined settings UI."
+    },
+    {
+      "channel": "beta",
+      "versionName": "2.4.0-beta.1",
+      "versionCode": 20401,
+      "releaseDate": "2026-12-09",
+      "tag": "v2.4.0-beta.1",
+      "notes": "Beta 2.4.0 series for multi-language localization and UI polish."
     }
   ]
 }

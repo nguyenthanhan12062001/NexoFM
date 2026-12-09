@@ -156,14 +156,14 @@ internal fun GeneralDetailPage(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            SettingsGroupCard(title = "Storage Configuration") {
+            SettingsGroupCard(title = stringResource(R.string.settings_sec_storage_config)) {
                 ListItem(
-                    headlineContent = { Text("Source Directory") },
+                    headlineContent = { Text(stringResource(R.string.settings_source_dir)) },
                     supportingContent = { Text(state.sourceDirectory) },
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("External Storage Action") },
+                    headlineContent = { Text(stringResource(R.string.settings_ext_storage_action)) },
                     supportingContent = { Text(state.externalStorageAction) },
                     trailingContent = {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -179,7 +179,7 @@ internal fun GeneralDetailPage(
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("File Open Action") },
+                    headlineContent = { Text(stringResource(R.string.settings_file_open_action)) },
                     supportingContent = { Text(state.fileOpenAction) },
                     trailingContent = {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -196,19 +196,19 @@ internal fun GeneralDetailPage(
             }
         }
         item {
-            SettingsGroupCard(title = "Operation Behavior") {
+            SettingsGroupCard(title = stringResource(R.string.settings_sec_operation_behavior)) {
                 ListItem(
-                    headlineContent = { Text("Confirm Before Cancel") },
+                    headlineContent = { Text(stringResource(R.string.settings_confirm_cancel)) },
                     trailingContent = { Switch(checked = state.confirmBeforeCancel, onCheckedChange = onSetConfirmBeforeCancel) },
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("Confirm Before Overwrite") },
+                    headlineContent = { Text(stringResource(R.string.settings_confirm_overwrite)) },
                     trailingContent = { Switch(checked = state.confirmBeforeOverwrite, onCheckedChange = onSetConfirmBeforeOverwrite) },
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("Back Button Behavior") },
+                    headlineContent = { Text(stringResource(R.string.settings_back_behavior)) },
                     supportingContent = { Text(state.backButtonBehavior) },
                     trailingContent = {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -224,25 +224,25 @@ internal fun GeneralDetailPage(
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("Delete After Compression") },
+                    headlineContent = { Text(stringResource(R.string.settings_delete_after_comp)) },
                     trailingContent = { Switch(checked = state.deleteAfterCompression, onCheckedChange = onSetDeleteAfterCompression) },
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("Interactive Paste") },
+                    headlineContent = { Text(stringResource(R.string.settings_interactive_paste)) },
                     trailingContent = { Switch(checked = state.interactivePaste, onCheckedChange = onSetInteractivePaste) },
                 )
             }
         }
         item {
-            SettingsGroupCard(title = "Archive Storage") {
+            SettingsGroupCard(title = stringResource(R.string.settings_sec_archive_storage)) {
                 ListItem(
-                    headlineContent = { Text("Use Custom Archive Directory") },
+                    headlineContent = { Text(stringResource(R.string.settings_custom_archive_dir)) },
                     trailingContent = { Switch(checked = state.useCustomArchiveDir, onCheckedChange = onSetUseCustomArchiveDir) },
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("Archive Directory") },
+                    headlineContent = { Text(stringResource(R.string.settings_archive_dir)) },
                     supportingContent = { Text(state.archiveDirectory) },
                 )
             }
@@ -271,19 +271,19 @@ internal fun InterfaceDetailPage(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            SettingsGroupCard(title = "Appearance") {
+            SettingsGroupCard(title = stringResource(R.string.settings_sec_appearance)) {
                 ListItem(
-                    headlineContent = { Text("Floating Action Button") },
+                    headlineContent = { Text(stringResource(R.string.settings_show_fab)) },
                     trailingContent = { Switch(checked = state.showFab, onCheckedChange = onSetShowFab) },
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("Transparent Add / Compress Buttons") },
+                    headlineContent = { Text(stringResource(R.string.settings_transparent_add)) },
                     trailingContent = { Switch(checked = state.transparentAddButtons, onCheckedChange = onSetTransparentAddButtons) },
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("List Item Size") },
+                    headlineContent = { Text(stringResource(R.string.settings_list_item_size)) },
                     supportingContent = { Text(state.listItemSize) },
                     trailingContent = {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -299,7 +299,7 @@ internal fun InterfaceDetailPage(
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("Font Size") },
+                    headlineContent = { Text(stringResource(R.string.settings_font_size)) },
                     supportingContent = { Text(state.fontSize) },
                     trailingContent = {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -316,22 +316,22 @@ internal fun InterfaceDetailPage(
             }
         }
         item {
-            SettingsGroupCard(title = "Background & Visual Effects") {
+            SettingsGroupCard(title = stringResource(R.string.settings_sec_bg_effects)) {
                 ListItem(
-                    headlineContent = { Text("Animations") },
+                    headlineContent = { Text(stringResource(R.string.settings_animations)) },
                     trailingContent = { Switch(checked = state.enableAnimations, onCheckedChange = onSetEnableAnimations) },
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("Fast Scroll") },
+                    headlineContent = { Text(stringResource(R.string.settings_fast_scroll)) },
                     trailingContent = { Switch(checked = state.enableFastScroll, onCheckedChange = onSetEnableFastScroll) },
                 )
             }
         }
         item {
-            SettingsGroupCard(title = "Additional UI") {
+            SettingsGroupCard(title = stringResource(R.string.settings_sec_additional_ui)) {
                 ListItem(
-                    headlineContent = { Text("Favorites Panel") },
+                    headlineContent = { Text(stringResource(R.string.settings_favorites_panel)) },
                     trailingContent = { Switch(checked = state.showFavoritesPanel, onCheckedChange = onSetShowFavoritesPanel) },
                 )
             }
@@ -361,9 +361,9 @@ internal fun FileManagementDetailPage(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            SettingsGroupCard(title = "Sorting") {
+            SettingsGroupCard(title = stringResource(R.string.settings_sec_sorting)) {
                 ListItem(
-                    headlineContent = { Text("Default Sort Field") },
+                    headlineContent = { Text(stringResource(R.string.settings_default_sort_field)) },
                     supportingContent = { Text(state.defaultSortField) },
                     trailingContent = {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -379,7 +379,7 @@ internal fun FileManagementDetailPage(
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("Sort Direction") },
+                    headlineContent = { Text(stringResource(R.string.settings_sort_direction)) },
                     supportingContent = { Text(state.defaultSortDirection) },
                     trailingContent = {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -396,19 +396,19 @@ internal fun FileManagementDetailPage(
             }
         }
         item {
-            SettingsGroupCard(title = "Directory & List Display") {
+            SettingsGroupCard(title = stringResource(R.string.settings_sec_directory_display)) {
                 ListItem(
-                    headlineContent = { Text("Show Parent Directory (..)") },
+                    headlineContent = { Text(stringResource(R.string.settings_show_parent_dir)) },
                     trailingContent = { Switch(checked = state.showParentDirectory, onCheckedChange = onSetShowParentDirectory) },
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("Show Hidden Files") },
+                    headlineContent = { Text(stringResource(R.string.settings_show_hidden_files)) },
                     trailingContent = { Switch(checked = state.showHiddenFiles, onCheckedChange = onSetShowHiddenFiles) },
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("Default View Mode") },
+                    headlineContent = { Text(stringResource(R.string.settings_default_view_mode)) },
                     supportingContent = { Text(state.defaultViewMode) },
                     trailingContent = {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -424,40 +424,40 @@ internal fun FileManagementDetailPage(
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("Show File Size") },
+                    headlineContent = { Text(stringResource(R.string.settings_show_file_size)) },
                     trailingContent = { Switch(checked = state.showFileSize, onCheckedChange = onSetShowFileSize) },
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("Show Date") },
+                    headlineContent = { Text(stringResource(R.string.settings_show_file_date)) },
                     trailingContent = { Switch(checked = state.showFileDate, onCheckedChange = onSetShowFileDate) },
                 )
             }
         }
         item {
-            SettingsGroupCard(title = "Thumbnails & File Icons") {
+            SettingsGroupCard(title = stringResource(R.string.settings_sec_thumbnails)) {
                 ListItem(
-                    headlineContent = { Text("Show Thumbnails") },
+                    headlineContent = { Text(stringResource(R.string.settings_show_thumbnails)) },
                     trailingContent = { Switch(checked = state.showThumbnails, onCheckedChange = onSetShowThumbnails) },
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("PDF Thumbnails") },
+                    headlineContent = { Text(stringResource(R.string.settings_pdf_thumbnails)) },
                     trailingContent = { Switch(checked = state.pdfThumbnails, onCheckedChange = onSetPdfThumbnails) },
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("Video Thumbnails") },
+                    headlineContent = { Text(stringResource(R.string.settings_video_thumbnails)) },
                     trailingContent = { Switch(checked = state.videoThumbnails, onCheckedChange = onSetVideoThumbnails) },
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("Music Artwork") },
+                    headlineContent = { Text(stringResource(R.string.settings_music_artwork)) },
                     trailingContent = { Switch(checked = state.musicArtwork, onCheckedChange = onSetMusicArtwork) },
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("APK Icons") },
+                    headlineContent = { Text(stringResource(R.string.settings_apk_icons)) },
                     trailingContent = { Switch(checked = state.apkIcons, onCheckedChange = onSetApkIcons) },
                 )
             }
@@ -484,17 +484,17 @@ internal fun CompressionDetailPage(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            SettingsGroupCard(title = "General Archive Settings") {
+            SettingsGroupCard(title = stringResource(R.string.settings_sec_general_archive)) {
                 ListItem(
-                    headlineContent = { Text("Open Files Directly From Archive") },
+                    headlineContent = { Text(stringResource(R.string.settings_open_files_directly)) },
                     trailingContent = { Switch(checked = state.openFilesDirectlyFromArchive, onCheckedChange = onSetOpenFilesDirectlyFromArchive) },
                 )
             }
         }
         item {
-            SettingsGroupCard(title = "Compression Levels") {
+            SettingsGroupCard(title = stringResource(R.string.settings_sec_comp_levels)) {
                 ListItem(
-                    headlineContent = { Text("7z Compression Level (${state.sevenZipCompressionLevel})") },
+                    headlineContent = { Text(stringResource(R.string.settings_7z_level, state.sevenZipCompressionLevel)) },
                     supportingContent = {
                         Slider(
                             value = state.sevenZipCompressionLevel.toFloat(),
@@ -506,7 +506,7 @@ internal fun CompressionDetailPage(
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("ZIP Compression Level (${state.zipCompressionLevel})") },
+                    headlineContent = { Text(stringResource(R.string.settings_zip_level, state.zipCompressionLevel)) },
                     supportingContent = {
                         Slider(
                             value = state.zipCompressionLevel.toFloat(),
@@ -518,15 +518,15 @@ internal fun CompressionDetailPage(
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("Force All Compression Levels") },
+                    headlineContent = { Text(stringResource(R.string.settings_force_all_levels)) },
                     trailingContent = { Switch(checked = state.forceAllCompressionLevels, onCheckedChange = onSetForceAllCompressionLevels) },
                 )
             }
         }
         item {
-            SettingsGroupCard(title = "Performance & Encoding") {
+            SettingsGroupCard(title = stringResource(R.string.settings_sec_perf_encoding)) {
                 ListItem(
-                    headlineContent = { Text("Default Character Encoding") },
+                    headlineContent = { Text(stringResource(R.string.settings_default_encoding)) },
                     supportingContent = { Text(state.defaultCharacterEncoding) },
                     trailingContent = {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -542,7 +542,7 @@ internal fun CompressionDetailPage(
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("Parallelism (CPU Threads: ${state.compressionParallelism})") },
+                    headlineContent = { Text(stringResource(R.string.settings_parallelism, state.compressionParallelism)) },
                     supportingContent = {
                         Slider(
                             value = state.compressionParallelism.toFloat(),
@@ -555,9 +555,9 @@ internal fun CompressionDetailPage(
             }
         }
         item {
-            SettingsGroupCard(title = "7z Advanced & Pipeline") {
+            SettingsGroupCard(title = stringResource(R.string.settings_sec_7z_advanced)) {
                 ListItem(
-                    headlineContent = { Text("Compression Method") },
+                    headlineContent = { Text(stringResource(R.string.settings_comp_method)) },
                     supportingContent = { Text(state.sevenZipMethod) },
                     trailingContent = {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -573,12 +573,12 @@ internal fun CompressionDetailPage(
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("Solid Compression") },
+                    headlineContent = { Text(stringResource(R.string.settings_solid_comp)) },
                     trailingContent = { Switch(checked = state.solidCompression, onCheckedChange = onSetSolidCompression) },
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("Combine Pipeline Operations") },
+                    headlineContent = { Text(stringResource(R.string.settings_combine_pipeline)) },
                     trailingContent = { Switch(checked = state.combinePipelineOperations, onCheckedChange = onSetCombinePipelineOperations) },
                 )
             }
@@ -734,7 +734,7 @@ internal fun AccessDetailPage(
                     trailingContent = {
                         if (!state.hasStoragePermission) {
                             Button(onClick = onGrantStoragePermission) {
-                                Text("Grant")
+                                Text(stringResource(R.string.action_grant))
                             }
                         } else {
                             Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -743,11 +743,11 @@ internal fun AccessDetailPage(
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
-                    headlineContent = { Text("SAF Folders") },
-                    supportingContent = { Text("Access external SD Card and restricted directories via Storage Access Framework.") },
+                    headlineContent = { Text(stringResource(R.string.settings_saf_folder)) },
+                    supportingContent = { Text(stringResource(R.string.settings_saf_desc)) },
                     trailingContent = {
                         OutlinedButton(onClick = onAddSafFolder) {
-                            Text("Add Folder")
+                            Text(stringResource(R.string.action_add_folder))
                         }
                     },
                 )
@@ -756,7 +756,7 @@ internal fun AccessDetailPage(
                     headlineContent = { Text(stringResource(R.string.settings_replay_onboarding)) },
                     trailingContent = {
                         OutlinedButton(onClick = onReplayOnboarding) {
-                            Text("Start")
+                            Text(stringResource(R.string.action_start))
                         }
                     },
                 )
@@ -803,13 +803,13 @@ internal fun UpdatesDetailPage(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column {
-                            Text("Current App Version", style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(R.string.settings_current_version_label), style = MaterialTheme.typography.bodyMedium)
                             Text("v${state.appVersionName} (${state.appVersionCode})", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Button(onClick = onCheckUpdates, modifier = Modifier.minimumInteractiveComponentSize()) {
                             Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Check Updates")
+                            Text(stringResource(R.string.settings_check_updates))
                         }
                     }
                 }
@@ -818,42 +818,48 @@ internal fun UpdatesDetailPage(
         item {
             NexoWorkspacePanel {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Update Status", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.settings_update_status_label), style = MaterialTheme.typography.titleSmall)
                     when (val status = state.updateStatus) {
                         is UpdateStatus.Idle -> {
-                            Text("Click 'Check Updates' to check for newer releases.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.settings_update_idle_tip), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         is UpdateStatus.Checking -> {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 LinearProgressIndicator(modifier = Modifier.weight(1f))
                                 Spacer(Modifier.width(10.dp))
-                                Text("Checking...")
+                                Text(stringResource(R.string.settings_update_checking))
                             }
                         }
                         is UpdateStatus.UpToDate -> {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Spacer(Modifier.width(8.dp))
-                                Text("App is up to date (${status.currentVersionName})")
+                                Text(stringResource(R.string.settings_update_up_to_date, status.currentVersionName))
                             }
                         }
                         is UpdateStatus.UpdateAvailable -> {
+                            val currentLang = java.util.Locale.getDefault().language
+                            val releaseNote = status.release.releaseNotes[if (currentLang == "vi") "vi" else "en"]
+                                ?: status.release.releaseNotes.values.firstOrNull()
+                                ?: ""
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("New Version: ${status.release.versionName}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                                Text(status.release.releaseNotes["en"] ?: status.release.releaseNotes.values.firstOrNull() ?: "", style = MaterialTheme.typography.bodySmall)
+                                Text(stringResource(R.string.settings_update_new_version, status.release.versionName), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                                if (releaseNote.isNotBlank()) {
+                                    Text(releaseNote, style = MaterialTheme.typography.bodySmall)
+                                }
                                 Button(
                                     onClick = { onDownloadUpdate(status) },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Icon(Icons.Rounded.Download, contentDescription = null)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Download & Install Update")
+                                    Text(stringResource(R.string.settings_update_download_action))
                                 }
                             }
                         }
                         is UpdateStatus.Downloading -> {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Downloading release... ${(status.progress * 100).toInt()}%")
+                                Text(stringResource(R.string.settings_update_downloading, (status.progress * 100).toInt()))
                                 LinearProgressIndicator(progress = { status.progress }, modifier = Modifier.fillMaxWidth())
                             }
                         }
@@ -865,7 +871,7 @@ internal fun UpdatesDetailPage(
                             ) {
                                 Icon(Icons.Rounded.InstallMobile, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Install Update (${status.release.versionName})")
+                                Text(stringResource(R.string.settings_update_install_action, status.release.versionName))
                             }
                         }
                         is UpdateStatus.Error -> {
@@ -873,7 +879,7 @@ internal fun UpdatesDetailPage(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Update error: ${status.message}", color = MaterialTheme.colorScheme.error)
+                                    Text(stringResource(R.string.settings_update_error, status.message), color = MaterialTheme.colorScheme.error)
                                 }
                                 if (status.fallbackUrl.isNotBlank()) {
                                     OutlinedButton(
@@ -882,7 +888,7 @@ internal fun UpdatesDetailPage(
                                     ) {
                                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null)
                                         Spacer(Modifier.width(6.dp))
-                                        Text("GitHub Releases")
+                                        Text(stringResource(R.string.settings_update_github_btn))
                                     }
                                 }
                             }
@@ -993,13 +999,13 @@ internal fun AboutDetailPage(
             NexoWorkspacePanel {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_wipe_data)) },
-                    supportingContent = { Text("Permanently delete local index, search history, preferences, and trash items.") },
+                    supportingContent = { Text(stringResource(R.string.settings_wipe_dialog_text)) },
                     trailingContent = {
                         Button(
                             onClick = onWipeConfirmRequest,
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                         ) {
-                            Text("Wipe Data")
+                            Text(stringResource(R.string.settings_wipe_btn))
                         }
                     },
                 )

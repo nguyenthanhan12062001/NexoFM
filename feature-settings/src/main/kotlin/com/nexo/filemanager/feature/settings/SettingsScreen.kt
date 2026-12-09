@@ -280,10 +280,10 @@ fun SettingsScreen(
 
     val topBarTitle = when (activePage) {
         SettingsSubPage.HUB -> stringResource(R.string.settings_title)
-        SettingsSubPage.GENERAL -> "General (Chung)"
-        SettingsSubPage.INTERFACE -> "Interface (Giao diện)"
-        SettingsSubPage.FILE_MANAGEMENT -> "File Management (Quản lý tệp tin)"
-        SettingsSubPage.COMPRESSION -> "Compression (Nén và giải nén)"
+        SettingsSubPage.GENERAL -> stringResource(R.string.settings_group_general)
+        SettingsSubPage.INTERFACE -> stringResource(R.string.settings_group_interface)
+        SettingsSubPage.FILE_MANAGEMENT -> stringResource(R.string.settings_group_file_mgmt)
+        SettingsSubPage.COMPRESSION -> stringResource(R.string.settings_group_compression)
         SettingsSubPage.APPEARANCE -> stringResource(R.string.settings_appearance)
         SettingsSubPage.INDEXING -> stringResource(R.string.settings_indexing)
         SettingsSubPage.ACCESS -> stringResource(R.string.settings_access_permissions)
@@ -358,15 +358,15 @@ fun SettingsScreen(
             when (activePage) {
                 SettingsSubPage.HUB -> {
                     val q = searchQuery.trim().lowercase()
-                    val showGeneral = q.isEmpty() || "general storage operation archive".contains(q)
-                    val showInterface = q.isEmpty() || "interface appearance theme font background".contains(q)
-                    val showFileMgmt = q.isEmpty() || "file management sort directory thumbnail".contains(q)
-                    val showComp = q.isEmpty() || "compression 7z zip encoding threads".contains(q)
-                    val showAppearance = q.isEmpty() || "appearance theme dynamic language".contains(q)
-                    val showIndexing = q.isEmpty() || "storage indexing cache verify copy search".contains(q)
-                    val showAccess = q.isEmpty() || "access permissions shizuku storage saf".contains(q)
-                    val showUpdates = q.isEmpty() || "updates channel github beta stable".contains(q)
-                    val showApp = q.isEmpty() || "application trash about author nguyen thanh an wipe".contains(q)
+                    val showGeneral = q.isEmpty() || "general storage operation archive chung lưu trữ".contains(q)
+                    val showInterface = q.isEmpty() || "interface appearance theme font background giao diện".contains(q)
+                    val showFileMgmt = q.isEmpty() || "file management sort directory thumbnail quản lý tệp".contains(q)
+                    val showComp = q.isEmpty() || "compression 7z zip encoding threads nén giải nén".contains(q)
+                    val showAppearance = q.isEmpty() || "appearance theme dynamic language chủ đề màu động ngôn ngữ".contains(q)
+                    val showIndexing = q.isEmpty() || "storage indexing cache verify copy search chỉ mục đệm".contains(q)
+                    val showAccess = q.isEmpty() || "access permissions shizuku storage saf quyền truy cập".contains(q)
+                    val showUpdates = q.isEmpty() || "updates channel github beta stable cập nhật".contains(q)
+                    val showApp = q.isEmpty() || "application trash about author nguyen thanh an wipe thùng rác ứng dụng tác giả".contains(q)
 
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -375,12 +375,12 @@ fun SettingsScreen(
                     ) {
                         if (showGeneral) {
                             item(key = "group_general") {
-                                SettingsGroupCard(title = "General (Chung)") {
+                                SettingsGroupCard(title = stringResource(R.string.settings_group_general)) {
                                     SettingsRow(
                                         icon = Icons.Rounded.Settings,
                                         iconTint = MaterialTheme.colorScheme.primary,
-                                        title = "Storage & Operation Settings",
-                                        subtitle = "Source folder, confirmations & archive path",
+                                        title = stringResource(R.string.settings_sec_storage_config),
+                                        subtitle = stringResource(R.string.settings_general_desc),
                                         onClick = { activePage = SettingsSubPage.GENERAL },
                                         trailing = { Chevron() },
                                     )
@@ -389,12 +389,12 @@ fun SettingsScreen(
                         }
                         if (showInterface) {
                             item(key = "group_interface") {
-                                SettingsGroupCard(title = "Interface (Giao diện)") {
+                                SettingsGroupCard(title = stringResource(R.string.settings_group_interface)) {
                                     SettingsRow(
                                         icon = Icons.Rounded.Palette,
                                         iconTint = palette.archiveTint,
-                                        title = "Appearance & Visual Effects",
-                                        subtitle = "FAB, item sizes, animations & fast scroll",
+                                        title = stringResource(R.string.settings_sec_appearance),
+                                        subtitle = stringResource(R.string.settings_interface_desc),
                                         onClick = { activePage = SettingsSubPage.INTERFACE },
                                         trailing = { Chevron() },
                                     )
@@ -403,12 +403,12 @@ fun SettingsScreen(
                         }
                         if (showFileMgmt) {
                             item(key = "group_file_mgmt") {
-                                SettingsGroupCard(title = "File Management (Quản lý tệp tin)") {
+                                SettingsGroupCard(title = stringResource(R.string.settings_group_file_mgmt)) {
                                     SettingsRow(
                                         icon = Icons.Rounded.Storage,
                                         iconTint = palette.docTint,
-                                        title = "Sorting, Display & Thumbnails",
-                                        subtitle = "Sort rules, hidden files & thumbnails",
+                                        title = stringResource(R.string.settings_sec_sorting),
+                                        subtitle = stringResource(R.string.settings_file_mgmt_desc),
                                         onClick = { activePage = SettingsSubPage.FILE_MANAGEMENT },
                                         trailing = { Chevron() },
                                     )
@@ -417,12 +417,12 @@ fun SettingsScreen(
                         }
                         if (showComp) {
                             item(key = "group_compression") {
-                                SettingsGroupCard(title = "Compression (Nén và giải nén)") {
+                                SettingsGroupCard(title = stringResource(R.string.settings_group_compression)) {
                                     SettingsRow(
                                         icon = Icons.Rounded.Download,
                                         iconTint = palette.codeTint,
-                                        title = "Archive & Compression Engine",
-                                        subtitle = "7z/ZIP levels, parallelism & methods",
+                                        title = stringResource(R.string.settings_sec_general_archive),
+                                        subtitle = stringResource(R.string.settings_compression_desc),
                                         onClick = { activePage = SettingsSubPage.COMPRESSION },
                                         trailing = { Chevron() },
                                     )
@@ -740,7 +740,7 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showWipeConfirm = false },
             title = { Text(stringResource(R.string.settings_wipe_data)) },
-            text = { Text("This permanently deletes the local index, search history, preferences, and trash items.") },
+            text = { Text(stringResource(R.string.settings_wipe_dialog_text)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -749,7 +749,7 @@ fun SettingsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                 ) {
-                    Text("Wipe Data")
+                    Text(stringResource(R.string.settings_wipe_btn))
                 }
             },
             dismissButton = {
