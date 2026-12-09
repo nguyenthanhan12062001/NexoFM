@@ -280,6 +280,11 @@ class ShizukuManager(private val context: Context) {
         service.readHead(path, maxBytes)
     }
 
+    suspend fun exists(path: String): Boolean = runCatching {
+        val service = getOrBindService() ?: return false
+        service.exists(path)
+    }.getOrDefault(false)
+
     suspend fun mkdirs(path: String): Boolean = runCatching {
         val service = getOrBindService() ?: return false
         service.mkdirs(path)

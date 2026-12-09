@@ -402,4 +402,8 @@
     <string name="msg_installer_launch_failed">Failed to launch installer: %1$s</string>
     <string name="msg_unable_open_link">Unable to open link</string>
     <string name="msg_all_data_cleared">All local app data cleared</string>
+    <string name="task_indexing_storage">Indexing Storage</string>
+    <string name="task_rebuilding_index">Rebuilding File Index</string>
+    <string name="msg_deleted_items">Deleted %1$d item(s)</string>
+    <string name="msg_delete_failed">Delete failed: %1$s</string>
 </resources>

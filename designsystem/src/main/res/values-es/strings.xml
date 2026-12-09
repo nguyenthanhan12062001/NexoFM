@@ -392,4 +392,8 @@
     <string name="msg_installer_launch_failed">No se pudo iniciar el instalador: %1$s</string>
     <string name="msg_unable_open_link">No se pudo abrir el enlace</string>
     <string name="msg_all_data_cleared">Todos los datos locales eliminados</string>
+    <string name="task_indexing_storage">Indexando almacenamiento</string>
+    <string name="task_rebuilding_index">Reconstruyendo índice de archivos</string>
+    <string name="msg_deleted_items">%1$d elemento(s) eliminados</string>
+    <string name="msg_delete_failed">Error al eliminar: %1$s</string>
 </resources>

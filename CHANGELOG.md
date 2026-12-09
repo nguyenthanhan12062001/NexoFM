@@ -2,6 +2,10 @@
 
 _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `stable` hoàn toàn tách biệt._
 
+## 2.5.0 (Code: 20502) — 2026-12-09
+- **Kênh:** `stable` · **Tag:** `v2.5.0`
+- Automatic SQLite index corruption self-healing, real-time FileObserver auto-refresh, verified file deletion & Trash across native/SAF/Shizuku, and complete 10-locale localization synchronization.
+
 ## 2.4.0 (Code: 20402) — 2026-12-09
 - **Kênh:** `stable` · **Tag:** `v2.4.0`
 - Streaming ZIP archive compression/extraction & direct viewer, overwrite conflict & interactive paste dialogs, task cancel confirmation, one-finger fast scroll, PDF/Video/Audio/APK thumbnail loaders, and streamlined synchronized Settings UI.

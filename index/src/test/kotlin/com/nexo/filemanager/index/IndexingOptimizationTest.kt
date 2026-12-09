@@ -263,4 +263,74 @@ class IndexingOptimizationTest {
             db.close()
         }
     }
+
+    @Test
+    fun `database self-heals when file is corrupt or FTS5 shadow state is malformed`() = runBlocking {
+        val dbFile = File(tempFolder.root, "corrupted.db")
+        // Write garbage bytes simulating a malformed SQLite disk image on device
+        dbFile.writeBytes("SQLite format 3\u0000corrupted_payload_bytes".toByteArray())
+
+        val recovered = NexoIndexDatabase(dbFile.absolutePath, AndroidSQLiteDriver())
+        try {
+            val parent = "/storage/emulated/0/Download"
+            val sample = FileEntry(
+                volumeId = "internal",
+                parentPath = parent,
+                name = "thunghiem.zip",
+                path = "$parent/thunghiem.zip",
+                extension = "zip",
+                sizeBytes = 4096L,
+                modifiedAtMillis = 1765000001000L,
+                isDirectory = false,
+                isHidden = false,
+                category = FileCategory.ARCHIVES,
+                mimeType = "application/zip",
+            )
+            recovered.replaceDirectoryEntries(parent, listOf(sample))
+            recovered.insertTrashEntry(
+                originalPath = "$parent/old.txt",
+                trashPath = "${tempFolder.root}/trash_old.txt",
+                name = "old.txt",
+                size = 12L,
+                isDir = false,
+            )
+
+            assertEquals(listOf("thunghiem.zip"), recovered.queryDirectoryPaginated(parent, SortSpec(), showHidden = false).map { it.name })
+            assertEquals(1, recovered.getTrashEntries().size)
+
+            recovered.deleteEntriesByPaths(listOf(sample.path))
+            assertTrue(recovered.queryDirectoryPaginated(parent, SortSpec(), showHidden = false).isEmpty())
+
+            recovered.clearAllIndexData()
+            assertEquals(0L, recovered.countTotalIndexedEntries())
+            // Trash entry survives clearAllIndexData()
+            assertEquals(1, recovered.getTrashEntries().size)
+        } finally {
+            recovered.close()
+        }
+    }
+
+    @Test
+    fun `FileOperationsExecutor moveToTrash removes files and reports missing targets cleanly`() = runBlocking {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val executor = com.nexo.filemanager.fileaccess.FileOperationsExecutor(context)
+        val workDir = tempFolder.newFolder("trash_work")
+        val targetFile = File(workDir, "sample.txt").apply { writeText("hello trash") }
+        val targetDir = File(workDir, "nested_dir").apply {
+            mkdirs()
+            File(this, "inner.txt").writeText("nested")
+        }
+        val missingPath = File(workDir, "does_not_exist.txt").absolutePath
+
+        val outcome = executor.moveToTrash(listOf(targetFile.absolutePath, targetDir.absolutePath, missingPath))
+
+        assertEquals(2, outcome.trashedPairs.size)
+        assertFalse(targetFile.exists())
+        assertFalse(targetDir.exists())
+        assertEquals(1, outcome.failedErrors.size)
+        assertTrue(outcome.failedErrors.containsKey(missingPath))
+        outcome.trashedPairs.forEach { (_, trashPath) ->
+            assertTrue(File(trashPath).exists())
+        }
+    }
 }

@@ -392,4 +392,8 @@
     <string name="msg_installer_launch_failed">Installationsprogramm konnte nicht gestartet werden: %1$s</string>
     <string name="msg_unable_open_link">Link konnte nicht geöffnet werden</string>
     <string name="msg_all_data_cleared">Alle lokalen App-Daten gelöscht</string>
+    <string name="task_indexing_storage">Speicher wird indiziert</string>
+    <string name="task_rebuilding_index">Dateiindex wird neu aufgebaut</string>
+    <string name="msg_deleted_items">%1$d Element(e) gelöscht</string>
+    <string name="msg_delete_failed">Löschen fehlgeschlagen: %1$s</string>
 </resources>

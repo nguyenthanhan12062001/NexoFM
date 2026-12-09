@@ -392,4 +392,8 @@
     <string name="msg_installer_launch_failed">Gagal membuka pemasang: %1$s</string>
     <string name="msg_unable_open_link">Tidak dapat membuka tautan</string>
     <string name="msg_all_data_cleared">Semua data lokal aplikasi dihapus</string>
+    <string name="task_indexing_storage">Mengindeks Penyimpanan</string>
+    <string name="task_rebuilding_index">Membangun Ulang Indeks Berkas</string>
+    <string name="msg_deleted_items">%1$d item dihapus</string>
+    <string name="msg_delete_failed">Gagal menghapus: %1$s</string>
 </resources>

@@ -318,7 +318,14 @@ private fun MainAppShell(
     }
 
     val isOnHome = currentDest?.hasRoute<NexoRoute.Home>() == true
+    val isBrowseActive = currentDest?.hasRoute<NexoRoute.Browse>() == true
     val showBottomOrRail = currentDest?.hasRoute<NexoRoute.Settings>() != true
+
+    LaunchedEffect(isBrowseActive) {
+        if (isBrowseActive) {
+            viewModel.refreshActiveDirectory()
+        }
+    }
 
     // Top-level Home double-back protection so users never abruptly lose workspace state
     BackHandler(enabled = isOnHome) {
@@ -555,7 +562,7 @@ private fun MainAppShell(
                             onPauseIndex = { viewModel.indexingEngine.pauseIndex() },
                             onResumeIndex = { viewModel.indexingEngine.resumeIndex() },
                             onRescanIndex = {
-                                viewModel.indexingEngine.startBackgroundIndex(homeState.volumes, rebuild = false)
+                                viewModel.startBackgroundIndex(rebuild = false, volumes = homeState.volumes)
                             },
                             onGrantStoragePermission = onGrantStoragePermission,
                             onAddSafFolder = onAddSafFolder,
@@ -697,7 +704,7 @@ private fun MainAppShell(
                             },
                             onClearCache = { viewModel.cacheEngine.clearAll() },
                             onRebuildIndex = {
-                                viewModel.indexingEngine.startBackgroundIndex(homeState.volumes, rebuild = true)
+                                viewModel.startBackgroundIndex(rebuild = true, volumes = homeState.volumes)
                             },
                             onChangeUpdateChannel = { channel -> viewModel.setUpdateChannel(channel) },
                             onCheckUpdates = { viewModel.checkUpdates() },

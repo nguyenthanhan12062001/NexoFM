@@ -3,31 +3,31 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "2.4.0",
-    "versionCode": 20402,
+    "versionName": "2.5.0",
+    "versionCode": 20502,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-09",
-    "tag": "v2.4.0",
+    "tag": "v2.5.0",
     "status": "released",
-    "apkName": "nexo-file-stable-2.4.0.apk",
+    "apkName": "nexo-file-stable-2.5.0.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 2.4.0: Hoàn thiện công cụ nén/giải nén ZIP và xem trực tiếp nội dung archive, hộp thoại xử lý xung đột ghi đè & dán tương tác, xác nhận hủy tác vụ, cuộn nhanh một ngón, bộ nạp ảnh thu nhỏ PDF/Video/Nhạc/APK, cùng màn hình Cài đặt được tinh gọn và đồng bộ.",
-      "en": "Release 2.4.0: Added streaming ZIP compression/extraction and direct archive preview, overwrite conflict & interactive paste dialogs, task cancel confirmation, one-finger fast scroll, PDF/Video/Audio/APK thumbnail loaders, and streamlined synchronized Settings UI."
+      "vi": "Phiên bản 2.5.0: Tự động phát hiện và phục hồi lỗi hỏng cơ sở dữ liệu chỉ mục SQLite, theo dõi thay đổi thư mục theo thời gian thực để tự động làm mới danh sách tệp mới, sửa triệt để thao tác xóa/chuyển vào thùng rác (hỗ trợ Shizuku và SAF), đồng thời đồng bộ đầy đủ bản dịch cho toàn bộ 10 ngôn ngữ.",
+      "en": "Release 2.5.0: Automatic SQLite index corruption detection and self-healing recovery, real-time directory FileObserver auto-refresh for newly created files, verified file deletion & Trash support across native/SAF/Shizuku, and full 10-locale localization synchronization."
     }
   },
   "beta": {
-    "versionName": "2.5.0-beta.1",
-    "versionCode": 20501,
+    "versionName": "2.6.0-beta.1",
+    "versionCode": 20601,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-09",
-    "tag": "v2.5.0-beta.1",
+    "tag": "v2.6.0-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-2.5.0-beta.1.apk",
+    "apkName": "nexo-file-beta-2.6.0-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 2.5.0-beta.1: Tiếp tục cải thiện hiệu năng duyệt tệp, nén/giải nén và trải nghiệm cài đặt.",
-      "en": "Beta 2.5.0-beta.1: Ongoing performance refinements for file browsing, archive engine, and settings experience."
+      "vi": "Bản thử nghiệm 2.6.0-beta.1: Tiếp tục tối ưu chỉ mục SQLite, theo dõi tệp thời gian thực và độ ổn định thao tác tệp.",
+      "en": "Beta 2.6.0-beta.1: Continued enhancements for SQLite index resilience, live file monitoring, and file operation reliability."
     }
   },
   "history": [
@@ -158,6 +158,22 @@
       "releaseDate": "2026-12-09",
       "tag": "v2.5.0-beta.1",
       "notes": "Beta 2.5.0 series building on archive engine, thumbnail loaders, and streamlined settings."
+    },
+    {
+      "channel": "stable",
+      "versionName": "2.5.0",
+      "versionCode": 20502,
+      "releaseDate": "2026-12-09",
+      "tag": "v2.5.0",
+      "notes": "Automatic SQLite index corruption self-healing, real-time FileObserver auto-refresh, verified file deletion & Trash across native/SAF/Shizuku, and complete 10-locale localization synchronization."
+    },
+    {
+      "channel": "beta",
+      "versionName": "2.6.0-beta.1",
+      "versionCode": 20601,
+      "releaseDate": "2026-12-09",
+      "tag": "v2.6.0-beta.1",
+      "notes": "Beta 2.6.0 series building on SQLite index resilience, live file monitoring, and verified file operations."
     }
   ]
 }

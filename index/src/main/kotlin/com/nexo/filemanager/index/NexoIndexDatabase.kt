@@ -18,48 +18,282 @@ import com.nexo.filemanager.core.search.SearchScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.Closeable
+import java.io.File
 
 /**
  * High-throughput Bundled SQLite FTS5 + B-tree index database with:
  * - Concurrent read connection (WAL + query_only) so UI browse/search never blocks on background indexing
  * - Name-only FTS5 trigram index (5-8x smaller write amplification vs indexing full paths)
  * - Bulk-index mode (suspends triggers & non-browse secondary indexes during rebuild, then single-pass FTS rebuild)
- * - Conditional ON CONFLICT updates + folder mtime cache + stale entry pruning for fast incremental rescans
+ * - Automatic corruption detection & self-healing database recovery preserving user trash, pins, and folder prefs
  */
 class NexoIndexDatabase(
     private val dbPath: String,
     private val driver: SQLiteDriver = BundledSQLiteDriver(),
 ) : Closeable {
     private val dbMutex = Mutex()
-    private val connection: SQLiteConnection = driver.open(dbPath)
     private val isMemoryDb: Boolean = dbPath == ":memory:" || dbPath.startsWith("file::memory:")
-    private val readConnection: SQLiteConnection = if (isMemoryDb) connection else driver.open(dbPath)
     private val readMutex: Mutex = if (isMemoryDb) dbMutex else Mutex()
+
+    private var connection: SQLiteConnection = driver.open(dbPath)
+    private var readConnection: SQLiteConnection = if (isMemoryDb) connection else driver.open(dbPath)
 
     private var fts5Available: Boolean = true
 
     @Volatile
     private var isBulkIndexingActive: Boolean = false
 
+    private data class RescuedUserData(
+        val pinnedFolders: List<Triple<String, String, Long>> = emptyList(),
+        val trashEntries: List<TrashEntry> = emptyList(),
+        val folderPrefs: List<FolderPreference> = emptyList(),
+        val excludedPaths: List<String> = emptyList(),
+    )
+
     init {
-        initializeSchema()
+        openAndInitializeSafely()
+    }
+
+    private fun openAndInitializeSafely() {
+        try {
+            initializeSchemaInternal(runIntegrityCheck = true)
+        } catch (t: Throwable) {
+            if (!isCorruptionError(t) && t !is IllegalStateException) {
+                throw t
+            }
+            rebuildFreshDatabaseFileSync(preserveUserTables = true)
+        }
     }
 
     private fun configureConnectionPragmas(conn: SQLiteConnection, readOnly: Boolean) {
         conn.execSQL("PRAGMA temp_store=MEMORY;")
-        conn.execSQL("PRAGMA cache_size=-32768;")
-        conn.execSQL("PRAGMA mmap_size=268435456;")
+        conn.execSQL("PRAGMA cache_size=-16384;")
+        // Keep mmap disabled on Android multi-connection WAL databases to prevent SIGBUS/SQLITE_CORRUPT
+        conn.execSQL("PRAGMA mmap_size=0;")
         conn.execSQL("PRAGMA busy_timeout=5000;")
         if (readOnly) {
             conn.execSQL("PRAGMA query_only=ON;")
         } else {
             conn.execSQL("PRAGMA journal_mode=WAL;")
             conn.execSQL("PRAGMA synchronous=NORMAL;")
-            conn.execSQL("PRAGMA wal_autocheckpoint=2000;")
+            conn.execSQL("PRAGMA wal_autocheckpoint=1000;")
         }
     }
 
-    private fun initializeSchema() {
+    private fun isCorruptionError(t: Throwable?): Boolean {
+        var cur: Throwable? = t
+        var hops = 0
+        while (cur != null && hops < 8) {
+            val msg = cur.message?.lowercase().orEmpty()
+            val cls = cur.javaClass.simpleName.lowercase()
+            if (msg.contains("malformed") ||
+                msg.contains("corrupt") ||
+                msg.contains("code: 11") ||
+                msg.contains("sqlite_corrupt") ||
+                msg.contains("not a database") ||
+                cls.contains("databasecorrupt")
+            ) {
+                return true
+            }
+            cur = cur.cause
+            hops++
+        }
+        return false
+    }
+
+    private suspend inline fun <T> withBothLocks(crossinline block: () -> T): T {
+        return if (isMemoryDb) {
+            dbMutex.withLock { block() }
+        } else {
+            dbMutex.withLock {
+                readMutex.withLock { block() }
+            }
+        }
+    }
+
+    private suspend inline fun <T> withWriteRecovery(crossinline block: (SQLiteConnection) -> T): T {
+        return dbMutex.withLock {
+            try {
+                block(connection)
+            } catch (t: Throwable) {
+                if (!isCorruptionError(t)) throw t
+                if (isMemoryDb) {
+                    rebuildFreshDatabaseFileSync(preserveUserTables = true)
+                } else {
+                    readMutex.withLock {
+                        rebuildFreshDatabaseFileSync(preserveUserTables = true)
+                    }
+                }
+                block(connection)
+            }
+        }
+    }
+
+    private suspend inline fun <T> withReadRecovery(crossinline block: (SQLiteConnection) -> T): T {
+        try {
+            return readMutex.withLock { block(readConnection) }
+        } catch (t: Throwable) {
+            if (!isCorruptionError(t)) throw t
+            withBothLocks {
+                rebuildFreshDatabaseFileSync(preserveUserTables = true)
+            }
+            return readMutex.withLock { block(readConnection) }
+        }
+    }
+
+    private fun rescueUserDataBeforeRebuild(): RescuedUserData {
+        val pins = runCatching {
+            val list = mutableListOf<Triple<String, String, Long>>()
+            connection.prepare("SELECT path, label, pinned_at FROM pinned_folders;").use { stmt ->
+                while (stmt.step()) {
+                    list.add(Triple(stmt.getText(0), stmt.getText(1), stmt.getLong(2)))
+                }
+            }
+            list
+        }.getOrDefault(emptyList())
+
+        val trash = runCatching {
+            val list = mutableListOf<TrashEntry>()
+            connection.prepare("SELECT id, original_path, trash_path, name, size, deleted_at, is_dir FROM trash;").use { stmt ->
+                while (stmt.step()) {
+                    list.add(
+                        TrashEntry(
+                            id = stmt.getLong(0),
+                            originalPath = stmt.getText(1),
+                            trashPath = stmt.getText(2),
+                            name = stmt.getText(3),
+                            sizeBytes = stmt.getLong(4),
+                            deletedAtMillis = stmt.getLong(5),
+                            isDirectory = stmt.getLong(6) != 0L,
+                        )
+                    )
+                }
+            }
+            list
+        }.getOrDefault(emptyList())
+
+        val prefs = runCatching {
+            val list = mutableListOf<FolderPreference>()
+            connection.prepare("SELECT path, view_mode, sort_field, sort_dir, show_hidden FROM folder_prefs;").use { stmt ->
+                while (stmt.step()) {
+                    list.add(
+                        FolderPreference(
+                            path = stmt.getText(0),
+                            viewMode = runCatching { ViewMode.valueOf(stmt.getText(1)) }.getOrDefault(ViewMode.DETAILS),
+                            sortSpec = SortSpec(
+                                primary = runCatching { SortField.valueOf(stmt.getText(2)) }.getOrDefault(SortField.NAME),
+                                direction = runCatching { SortDirection.valueOf(stmt.getText(3)) }.getOrDefault(SortDirection.ASC),
+                            ),
+                            showHidden = stmt.getLong(4) != 0L,
+                        )
+                    )
+                }
+            }
+            list
+        }.getOrDefault(emptyList())
+
+        val excluded = runCatching {
+            val list = mutableListOf<String>()
+            connection.prepare("SELECT path FROM excluded_paths;").use { stmt ->
+                while (stmt.step()) {
+                    list.add(stmt.getText(0))
+                }
+            }
+            list
+        }.getOrDefault(emptyList())
+
+        return RescuedUserData(
+            pinnedFolders = pins,
+            trashEntries = trash,
+            folderPrefs = prefs,
+            excludedPaths = excluded,
+        )
+    }
+
+    private fun restoreRescuedUserData(data: RescuedUserData) {
+        if (data.pinnedFolders.isEmpty() &&
+            data.trashEntries.isEmpty() &&
+            data.folderPrefs.isEmpty() &&
+            data.excludedPaths.isEmpty()
+        ) return
+
+        runCatching {
+            connection.execSQL("BEGIN IMMEDIATE;")
+            try {
+                connection.prepare("INSERT OR IGNORE INTO pinned_folders(path, label, pinned_at) VALUES (?, ?, ?);").use { stmt ->
+                    for ((path, label, pinnedAt) in data.pinnedFolders) {
+                        stmt.bindText(1, path)
+                        stmt.bindText(2, label)
+                        stmt.bindLong(3, pinnedAt)
+                        stmt.step()
+                        stmt.reset()
+                    }
+                }
+                connection.prepare(
+                    "INSERT INTO trash(original_path, trash_path, name, size, deleted_at, is_dir) VALUES (?, ?, ?, ?, ?, ?);"
+                ).use { stmt ->
+                    for (item in data.trashEntries) {
+                        stmt.bindText(1, item.originalPath)
+                        stmt.bindText(2, item.trashPath)
+                        stmt.bindText(3, item.name)
+                        stmt.bindLong(4, item.sizeBytes)
+                        stmt.bindLong(5, item.deletedAtMillis)
+                        stmt.bindLong(6, if (item.isDirectory) 1L else 0L)
+                        stmt.step()
+                        stmt.reset()
+                    }
+                }
+                connection.prepare(
+                    "INSERT OR REPLACE INTO folder_prefs(path, view_mode, sort_field, sort_dir, show_hidden) VALUES (?, ?, ?, ?, ?);"
+                ).use { stmt ->
+                    for (pref in data.folderPrefs) {
+                        stmt.bindText(1, pref.path)
+                        stmt.bindText(2, pref.viewMode.name)
+                        stmt.bindText(3, pref.sortSpec.primary.name)
+                        stmt.bindText(4, pref.sortSpec.direction.name)
+                        stmt.bindLong(5, if (pref.showHidden) 1L else 0L)
+                        stmt.step()
+                        stmt.reset()
+                    }
+                }
+                connection.prepare("INSERT OR IGNORE INTO excluded_paths(path) VALUES (?);").use { stmt ->
+                    for (p in data.excludedPaths) {
+                        stmt.bindText(1, p)
+                        stmt.step()
+                        stmt.reset()
+                    }
+                }
+                connection.execSQL("COMMIT;")
+            } catch (t: Throwable) {
+                runCatching { connection.execSQL("ROLLBACK;") }
+                throw t
+            }
+        }
+    }
+
+    private fun rebuildFreshDatabaseFileSync(preserveUserTables: Boolean) {
+        val rescued = if (preserveUserTables) rescueUserDataBeforeRebuild() else RescuedUserData()
+
+        if (!isMemoryDb) {
+            runCatching { readConnection.close() }
+        }
+        runCatching { connection.close() }
+
+        if (!isMemoryDb) {
+            runCatching { File(dbPath).delete() }
+            runCatching { File("$dbPath-wal").delete() }
+            runCatching { File("$dbPath-shm").delete() }
+            runCatching { File("$dbPath-journal").delete() }
+        }
+
+        isBulkIndexingActive = false
+        connection = driver.open(dbPath)
+        readConnection = if (isMemoryDb) connection else driver.open(dbPath)
+        initializeSchemaInternal(runIntegrityCheck = false)
+        restoreRescuedUserData(rescued)
+    }
+
+    private fun initializeSchemaInternal(runIntegrityCheck: Boolean) {
         configureConnectionPragmas(connection, readOnly = false)
 
         connection.execSQL(
@@ -118,7 +352,7 @@ class NexoIndexDatabase(
         if (fts5Available) {
             createFtsTriggers()
             if (hasLegacyPathFts) {
-                runCatching { connection.execSQL("INSERT INTO entries_fts(entries_fts) VALUES('rebuild');") }
+                connection.execSQL("INSERT INTO entries_fts(entries_fts) VALUES('rebuild');")
             }
         }
 
@@ -217,8 +451,55 @@ class NexoIndexDatabase(
             """.trimIndent()
         )
 
+        if (runIntegrityCheck) {
+            val checkResult = connection.prepare("PRAGMA quick_check(1);").use { stmt ->
+                if (stmt.step()) stmt.getText(0) else "error"
+            }
+            if (!checkResult.equals("ok", ignoreCase = true)) {
+                error("SQLite database integrity check failed: $checkResult (database disk image is malformed)")
+            }
+
+            if (fts5Available) {
+                val bulkInterrupted = runCatching {
+                    connection.prepare("SELECT value FROM index_state WHERE key = 'bulk_in_progress';").use { stmt ->
+                        stmt.step() && stmt.getText(0) == "1"
+                    }
+                }.getOrDefault(false)
+
+                val ftsValid = if (bulkInterrupted) {
+                    false
+                } else {
+                    runCatching {
+                        connection.execSQL("INSERT INTO entries_fts(entries_fts) VALUES('integrity-check');")
+                        true
+                    }.getOrDefault(false)
+                }
+
+                if (!ftsValid) {
+                    repairFtsIndexInternal(rebuild = true)
+                    runCatching {
+                        connection.execSQL(
+                            "INSERT INTO index_state(key, value) VALUES ('bulk_in_progress', '0') ON CONFLICT(key) DO UPDATE SET value = '0';"
+                        )
+                    }
+                }
+            }
+        }
+
         if (!isMemoryDb) {
             configureConnectionPragmas(readConnection, readOnly = true)
+        }
+    }
+
+    private fun repairFtsIndexInternal(rebuild: Boolean) {
+        dropFtsTriggers()
+        runCatching { connection.execSQL("DROP TABLE IF EXISTS entries_fts;") }
+        fts5Available = createFtsTableIfNeeded()
+        if (fts5Available) {
+            createFtsTriggers()
+            if (rebuild) {
+                connection.execSQL("INSERT INTO entries_fts(entries_fts) VALUES('rebuild');")
+            }
         }
     }
 
@@ -294,34 +575,58 @@ class NexoIndexDatabase(
     }
 
     private fun dropFtsTriggers() {
-        connection.execSQL("DROP TRIGGER IF EXISTS entries_ai;")
-        connection.execSQL("DROP TRIGGER IF EXISTS entries_ad;")
-        connection.execSQL("DROP TRIGGER IF EXISTS entries_au;")
+        runCatching { connection.execSQL("DROP TRIGGER IF EXISTS entries_ai;") }
+        runCatching { connection.execSQL("DROP TRIGGER IF EXISTS entries_ad;") }
+        runCatching { connection.execSQL("DROP TRIGGER IF EXISTS entries_au;") }
     }
 
     /**
      * Enters bulk-write mode for full rebuilds/initial scans by suspending per-row FTS5 triggers
      * and non-browse secondary B-tree indexes. Keeps idx_entries_parent active for instant UI browsing.
      */
-    suspend fun beginBulkIndex() = dbMutex.withLock {
-        if (isBulkIndexingActive) return@withLock
+    suspend fun beginBulkIndex() = withWriteRecovery { conn ->
+        if (isBulkIndexingActive) return@withWriteRecovery
         isBulkIndexingActive = true
+        runCatching {
+            conn.execSQL(
+                "INSERT INTO index_state(key, value) VALUES ('bulk_in_progress', '1') ON CONFLICT(key) DO UPDATE SET value = '1';"
+            )
+        }
         dropFtsTriggers()
         dropSecondaryIndexes()
     }
 
     /**
      * Restores secondary indexes & triggers and runs a single sequential FTS5 rebuild pass.
-     * Safe to call in a `finally` block even if indexing was cancelled midway.
+     * Safe to call in a NonCancellable `finally` block even if indexing was cancelled midway.
      */
-    suspend fun endBulkIndex(rebuildFts: Boolean = true) = dbMutex.withLock {
-        if (!isBulkIndexingActive) return@withLock
+    suspend fun endBulkIndex(rebuildFts: Boolean = true) = withBothLocks {
+        if (!isBulkIndexingActive) return@withBothLocks
         try {
-            createSecondaryIndexes()
-            if (fts5Available) {
-                createFtsTriggers()
-                if (rebuildFts) {
-                    runCatching { connection.execSQL("INSERT INTO entries_fts(entries_fts) VALUES('rebuild');") }
+            try {
+                createSecondaryIndexes()
+                if (fts5Available) {
+                    if (rebuildFts) {
+                        val rebuildOk = runCatching {
+                            createFtsTriggers()
+                            connection.execSQL("INSERT INTO entries_fts(entries_fts) VALUES('rebuild');")
+                            true
+                        }.getOrDefault(false)
+                        if (!rebuildOk) {
+                            repairFtsIndexInternal(rebuild = true)
+                        }
+                    } else {
+                        createFtsTriggers()
+                    }
+                }
+                connection.execSQL(
+                    "INSERT INTO index_state(key, value) VALUES ('bulk_in_progress', '0') ON CONFLICT(key) DO UPDATE SET value = '0';"
+                )
+            } catch (t: Throwable) {
+                if (isCorruptionError(t)) {
+                    rebuildFreshDatabaseFileSync(preserveUserTables = true)
+                } else {
+                    throw t
                 }
             }
         } finally {
@@ -329,14 +634,14 @@ class NexoIndexDatabase(
         }
     }
 
-    suspend fun getAllDirMtimes(volumeId: String? = null): Map<String, Long> = readMutex.withLock {
+    suspend fun getAllDirMtimes(volumeId: String? = null): Map<String, Long> = withReadRecovery { conn ->
         val result = HashMap<String, Long>(1024)
         val sql = if (volumeId != null) {
             "SELECT path, mtime FROM dir_mtimes WHERE volume_id = ?;"
         } else {
             "SELECT path, mtime FROM dir_mtimes;"
         }
-        readConnection.prepare(sql).use { stmt ->
+        conn.prepare(sql).use { stmt ->
             if (volumeId != null) stmt.bindText(1, volumeId)
             while (stmt.step()) {
                 result[stmt.getText(0)] = stmt.getLong(1)
@@ -345,29 +650,61 @@ class NexoIndexDatabase(
         result
     }
 
-    suspend fun replaceDirectoryEntries(parentPath: String, entries: List<FileEntry>) = dbMutex.withLock {
-        connection.execSQL("BEGIN IMMEDIATE;")
+    suspend fun replaceDirectoryEntries(parentPath: String, entries: List<FileEntry>) = withWriteRecovery { conn ->
+        conn.execSQL("BEGIN IMMEDIATE;")
         try {
-            connection.prepare("DELETE FROM entries WHERE parent_path = ? AND is_trashed = 0;").use { del ->
-                del.bindText(1, parentPath)
-                del.step()
+            val currentPaths = entries.mapTo(HashSet(entries.size * 2 + 1)) { it.path }
+            pruneMissingDirectoryEntriesInternal(listOf(parentPath to currentPaths))
+            if (entries.isNotEmpty()) {
+                upsertEntriesInternal(entries)
             }
-            upsertEntriesInternal(entries)
-            connection.execSQL("COMMIT;")
+            conn.execSQL("COMMIT;")
         } catch (t: Throwable) {
-            runCatching { connection.execSQL("ROLLBACK;") }
+            runCatching { conn.execSQL("ROLLBACK;") }
             throw t
         }
     }
 
-    suspend fun upsertEntriesBatch(entries: List<FileEntry>) = dbMutex.withLock {
-        if (entries.isEmpty()) return@withLock
-        connection.execSQL("BEGIN IMMEDIATE;")
+    suspend fun deleteEntriesByPaths(paths: List<String>) = withWriteRecovery { conn ->
+        if (paths.isEmpty()) return@withWriteRecovery
+        conn.execSQL("BEGIN IMMEDIATE;")
+        try {
+            for (rawPath in paths) {
+                val clean = rawPath.trimEnd('/').ifEmpty { rawPath }
+                val childPattern = "$clean/%"
+                conn.prepare("DELETE FROM entries WHERE path = ? OR path LIKE ? OR parent_path = ? OR parent_path LIKE ?;").use { stmt ->
+                    stmt.bindText(1, clean)
+                    stmt.bindText(2, childPattern)
+                    stmt.bindText(3, clean)
+                    stmt.bindText(4, childPattern)
+                    stmt.step()
+                }
+                conn.prepare("DELETE FROM dir_mtimes WHERE path = ? OR path LIKE ?;").use { stmt ->
+                    stmt.bindText(1, clean)
+                    stmt.bindText(2, childPattern)
+                    stmt.step()
+                }
+                conn.prepare("DELETE FROM open_stats WHERE path = ? OR path LIKE ?;").use { stmt ->
+                    stmt.bindText(1, clean)
+                    stmt.bindText(2, childPattern)
+                    stmt.step()
+                }
+            }
+            conn.execSQL("COMMIT;")
+        } catch (t: Throwable) {
+            runCatching { conn.execSQL("ROLLBACK;") }
+            throw t
+        }
+    }
+
+    suspend fun upsertEntriesBatch(entries: List<FileEntry>) = withWriteRecovery { conn ->
+        if (entries.isEmpty()) return@withWriteRecovery
+        conn.execSQL("BEGIN IMMEDIATE;")
         try {
             upsertEntriesInternal(entries)
-            connection.execSQL("COMMIT;")
+            conn.execSQL("COMMIT;")
         } catch (t: Throwable) {
-            runCatching { connection.execSQL("ROLLBACK;") }
+            runCatching { conn.execSQL("ROLLBACK;") }
             throw t
         }
     }
@@ -382,11 +719,11 @@ class NexoIndexDatabase(
         volumeId: String,
         pruneDirs: List<Pair<String, Set<String>>> = emptyList(),
         checkpointDir: String? = null,
-    ) = dbMutex.withLock {
+    ) = withWriteRecovery { conn ->
         if (entries.isEmpty() && dirMtimes.isEmpty() && pruneDirs.isEmpty() && checkpointDir == null) {
-            return@withLock
+            return@withWriteRecovery
         }
-        connection.execSQL("BEGIN IMMEDIATE;")
+        conn.execSQL("BEGIN IMMEDIATE;")
         try {
             if (pruneDirs.isNotEmpty()) {
                 pruneMissingDirectoryEntriesInternal(pruneDirs)
@@ -398,16 +735,16 @@ class NexoIndexDatabase(
                 upsertDirMtimesInternal(dirMtimes, volumeId)
             }
             if (checkpointDir != null) {
-                connection.prepare(
+                conn.prepare(
                     "INSERT INTO index_state(key, value) VALUES ('last_dir', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value;"
                 ).use { stmt ->
                     stmt.bindText(1, checkpointDir)
                     stmt.step()
                 }
             }
-            connection.execSQL("COMMIT;")
+            conn.execSQL("COMMIT;")
         } catch (t: Throwable) {
-            runCatching { connection.execSQL("ROLLBACK;") }
+            runCatching { conn.execSQL("ROLLBACK;") }
             throw t
         }
     }
@@ -513,7 +850,7 @@ class NexoIndexDatabase(
         showHidden: Boolean,
         limit: Int = 500,
         offset: Int = 0,
-    ): List<FileEntry> = readMutex.withLock {
+    ): List<FileEntry> = withReadRecovery { conn ->
         val hiddenClause = if (showHidden) "" else "AND e.is_hidden = 0"
         val foldersOrder = if (sortSpec.foldersFirst) "e.is_dir DESC," else ""
         val dir = if (sortSpec.direction == SortDirection.ASC) "ASC" else "DESC"
@@ -537,7 +874,7 @@ class NexoIndexDatabase(
         """.trimIndent()
 
         val result = mutableListOf<FileEntry>()
-        readConnection.prepare(sql).use { stmt ->
+        conn.prepare(sql).use { stmt ->
             stmt.bindText(1, parentPath)
             stmt.bindLong(2, limit.toLong())
             stmt.bindLong(3, offset.toLong())
@@ -551,7 +888,7 @@ class NexoIndexDatabase(
     suspend fun queryByCategory(
         category: FileCategory,
         limit: Int = 300,
-    ): List<FileEntry> = readMutex.withLock {
+    ): List<FileEntry> = withReadRecovery { conn ->
         val sql = """
             SELECT e.id, e.volume_id, e.parent_path, e.name, e.path, e.ext, e.size, e.mtime,
                    e.is_dir, e.is_hidden, e.category, e.mime_type, e.is_saf, e.is_cloud,
@@ -563,7 +900,7 @@ class NexoIndexDatabase(
             LIMIT ?;
         """.trimIndent()
         val result = mutableListOf<FileEntry>()
-        readConnection.prepare(sql).use { stmt ->
+        conn.prepare(sql).use { stmt ->
             stmt.bindText(1, category.name)
             stmt.bindLong(2, limit.toLong())
             while (stmt.step()) {
@@ -573,7 +910,7 @@ class NexoIndexDatabase(
         result
     }
 
-    suspend fun queryRecentFiles(limit: Int = 20): List<FileEntry> = readMutex.withLock {
+    suspend fun queryRecentFiles(limit: Int = 20): List<FileEntry> = withReadRecovery { conn ->
         val sql = """
             SELECT e.id, e.volume_id, e.parent_path, e.name, e.path, e.ext, e.size, e.mtime,
                    e.is_dir, e.is_hidden, e.category, e.mime_type, e.is_saf, e.is_cloud,
@@ -585,14 +922,14 @@ class NexoIndexDatabase(
             LIMIT ?;
         """.trimIndent()
         val result = mutableListOf<FileEntry>()
-        readConnection.prepare(sql).use { stmt ->
+        conn.prepare(sql).use { stmt ->
             stmt.bindLong(1, limit.toLong())
             while (stmt.step()) result.add(readEntryRow(stmt))
         }
         result
     }
 
-    suspend fun queryFrequentFiles(limit: Int = 20): List<FileEntry> = readMutex.withLock {
+    suspend fun queryFrequentFiles(limit: Int = 20): List<FileEntry> = withReadRecovery { conn ->
         val sql = """
             SELECT e.id, e.volume_id, e.parent_path, e.name, e.path, e.ext, e.size, e.mtime,
                    e.is_dir, e.is_hidden, e.category, e.mime_type, e.is_saf, e.is_cloud,
@@ -604,7 +941,7 @@ class NexoIndexDatabase(
             LIMIT ?;
         """.trimIndent()
         val result = mutableListOf<FileEntry>()
-        readConnection.prepare(sql).use { stmt ->
+        conn.prepare(sql).use { stmt ->
             stmt.bindLong(1, limit.toLong())
             while (stmt.step()) result.add(readEntryRow(stmt))
         }
@@ -617,7 +954,7 @@ class NexoIndexDatabase(
         currentFolderPath: String,
         boostFrequent: Boolean = true,
         limit: Int = 250,
-    ): List<FileEntry> = readMutex.withLock {
+    ): List<FileEntry> = withReadRecovery { conn ->
         val conditions = mutableListOf("e.is_trashed = 0")
         val args = mutableListOf<Any>()
 
@@ -708,7 +1045,7 @@ class NexoIndexDatabase(
         args.add(limit.toLong())
 
         val result = mutableListOf<FileEntry>()
-        readConnection.prepare(sql).use { stmt ->
+        conn.prepare(sql).use { stmt ->
             args.forEachIndexed { idx, arg ->
                 val bindIdx = idx + 1
                 when (arg) {
@@ -724,8 +1061,8 @@ class NexoIndexDatabase(
         result
     }
 
-    suspend fun recordOpenStat(path: String, timestampMillis: Long = System.currentTimeMillis()) = dbMutex.withLock {
-        connection.prepare(
+    suspend fun recordOpenStat(path: String, timestampMillis: Long = System.currentTimeMillis()) = withWriteRecovery { conn ->
+        conn.prepare(
             """
             INSERT INTO open_stats(path, open_count, last_opened_at)
             VALUES (?, 1, ?)
@@ -740,8 +1077,8 @@ class NexoIndexDatabase(
         }
     }
 
-    suspend fun saveFolderPreference(pref: FolderPreference) = dbMutex.withLock {
-        connection.prepare(
+    suspend fun saveFolderPreference(pref: FolderPreference) = withWriteRecovery { conn ->
+        conn.prepare(
             """
             INSERT INTO folder_prefs(path, view_mode, sort_field, sort_dir, show_hidden)
             VALUES (?, ?, ?, ?, ?)
@@ -761,12 +1098,12 @@ class NexoIndexDatabase(
         }
     }
 
-    suspend fun getFolderPreference(path: String): FolderPreference? = readMutex.withLock {
-        readConnection.prepare(
+    suspend fun getFolderPreference(path: String): FolderPreference? = withReadRecovery { conn ->
+        conn.prepare(
             "SELECT view_mode, sort_field, sort_dir, show_hidden FROM folder_prefs WHERE path = ?;"
         ).use { stmt ->
             stmt.bindText(1, path)
-            if (!stmt.step()) return@withLock null
+            if (!stmt.step()) return@withReadRecovery null
             FolderPreference(
                 path = path,
                 viewMode = runCatching { ViewMode.valueOf(stmt.getText(0)) }.getOrDefault(ViewMode.DETAILS),
@@ -779,14 +1116,14 @@ class NexoIndexDatabase(
         }
     }
 
-    suspend fun countTotalIndexedEntries(): Long = readMutex.withLock {
-        readConnection.prepare("SELECT COUNT(*) FROM entries WHERE is_trashed = 0;").use { stmt ->
+    suspend fun countTotalIndexedEntries(): Long = withReadRecovery { conn ->
+        conn.prepare("SELECT COUNT(*) FROM entries WHERE is_trashed = 0;").use { stmt ->
             if (stmt.step()) stmt.getLong(0) else 0L
         }
     }
 
-    suspend fun saveIndexCheckpoint(key: String, value: String) = dbMutex.withLock {
-        connection.prepare(
+    suspend fun saveIndexCheckpoint(key: String, value: String) = withWriteRecovery { conn ->
+        conn.prepare(
             "INSERT INTO index_state(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value;"
         ).use { stmt ->
             stmt.bindText(1, key)
@@ -795,16 +1132,16 @@ class NexoIndexDatabase(
         }
     }
 
-    suspend fun getIndexCheckpoint(key: String): String? = readMutex.withLock {
-        readConnection.prepare("SELECT value FROM index_state WHERE key = ?;").use { stmt ->
+    suspend fun getIndexCheckpoint(key: String): String? = withReadRecovery { conn ->
+        conn.prepare("SELECT value FROM index_state WHERE key = ?;").use { stmt ->
             stmt.bindText(1, key)
             if (stmt.step()) stmt.getText(0) else null
         }
     }
 
-    suspend fun addSearchHistory(query: String) = dbMutex.withLock {
-        if (query.isBlank()) return@withLock
-        connection.prepare(
+    suspend fun addSearchHistory(query: String) = withWriteRecovery { conn ->
+        if (query.isBlank()) return@withWriteRecovery
+        conn.prepare(
             "INSERT INTO search_history(query, searched_at) VALUES (?, ?) ON CONFLICT(query) DO UPDATE SET searched_at = excluded.searched_at;"
         ).use { stmt ->
             stmt.bindText(1, query.trim())
@@ -813,17 +1150,17 @@ class NexoIndexDatabase(
         }
     }
 
-    suspend fun getSearchHistory(limit: Int = 12): List<String> = readMutex.withLock {
+    suspend fun getSearchHistory(limit: Int = 12): List<String> = withReadRecovery { conn ->
         val list = mutableListOf<String>()
-        readConnection.prepare("SELECT query FROM search_history ORDER BY searched_at DESC LIMIT ?;").use { stmt ->
+        conn.prepare("SELECT query FROM search_history ORDER BY searched_at DESC LIMIT ?;").use { stmt ->
             stmt.bindLong(1, limit.toLong())
             while (stmt.step()) list.add(stmt.getText(0))
         }
         list
     }
 
-    suspend fun clearSearchHistory() = dbMutex.withLock {
-        connection.execSQL("DELETE FROM search_history;")
+    suspend fun clearSearchHistory() = withWriteRecovery { conn ->
+        conn.execSQL("DELETE FROM search_history;")
     }
 
     suspend fun insertTrashEntry(
@@ -832,8 +1169,8 @@ class NexoIndexDatabase(
         name: String,
         size: Long,
         isDir: Boolean,
-    ) = dbMutex.withLock {
-        connection.prepare(
+    ) = withWriteRecovery { conn ->
+        conn.prepare(
             "INSERT INTO trash(original_path, trash_path, name, size, deleted_at, is_dir) VALUES (?, ?, ?, ?, ?, ?);"
         ).use { stmt ->
             stmt.bindText(1, originalPath)
@@ -846,9 +1183,9 @@ class NexoIndexDatabase(
         }
     }
 
-    suspend fun getTrashEntries(): List<TrashEntry> = readMutex.withLock {
+    suspend fun getTrashEntries(): List<TrashEntry> = withReadRecovery { conn ->
         val list = mutableListOf<TrashEntry>()
-        readConnection.prepare(
+        conn.prepare(
             "SELECT id, original_path, trash_path, name, size, deleted_at, is_dir FROM trash ORDER BY deleted_at DESC;"
         ).use { stmt ->
             while (stmt.step()) {
@@ -868,34 +1205,34 @@ class NexoIndexDatabase(
         list
     }
 
-    suspend fun deleteTrashRow(id: Long) = dbMutex.withLock {
-        connection.prepare("DELETE FROM trash WHERE id = ?;").use { stmt ->
+    suspend fun deleteTrashRow(id: Long) = withWriteRecovery { conn ->
+        conn.prepare("DELETE FROM trash WHERE id = ?;").use { stmt ->
             stmt.bindLong(1, id)
             stmt.step()
         }
     }
 
-    suspend fun getPinnedFolders(): List<Pair<String, String>> = readMutex.withLock {
+    suspend fun getPinnedFolders(): List<Pair<String, String>> = withReadRecovery { conn ->
         val list = mutableListOf<Pair<String, String>>()
-        readConnection.prepare("SELECT path, label FROM pinned_folders ORDER BY pinned_at DESC;").use { stmt ->
+        conn.prepare("SELECT path, label FROM pinned_folders ORDER BY pinned_at DESC;").use { stmt ->
             while (stmt.step()) list.add(stmt.getText(0) to stmt.getText(1))
         }
         list
     }
 
-    suspend fun togglePinFolder(path: String, label: String): Boolean = dbMutex.withLock {
-        val exists = connection.prepare("SELECT 1 FROM pinned_folders WHERE path = ?;").use { stmt ->
+    suspend fun togglePinFolder(path: String, label: String): Boolean = withWriteRecovery { conn ->
+        val exists = conn.prepare("SELECT 1 FROM pinned_folders WHERE path = ?;").use { stmt ->
             stmt.bindText(1, path)
             stmt.step()
         }
         if (exists) {
-            connection.prepare("DELETE FROM pinned_folders WHERE path = ?;").use { stmt ->
+            conn.prepare("DELETE FROM pinned_folders WHERE path = ?;").use { stmt ->
                 stmt.bindText(1, path)
                 stmt.step()
             }
             false
         } else {
-            connection.prepare("INSERT INTO pinned_folders(path, label, pinned_at) VALUES (?, ?, ?);").use { stmt ->
+            conn.prepare("INSERT INTO pinned_folders(path, label, pinned_at) VALUES (?, ?, ?);").use { stmt ->
                 stmt.bindText(1, path)
                 stmt.bindText(2, label)
                 stmt.bindLong(3, System.currentTimeMillis())
@@ -905,37 +1242,50 @@ class NexoIndexDatabase(
         }
     }
 
-    suspend fun getExcludedPaths(): List<String> = readMutex.withLock {
+    suspend fun getExcludedPaths(): List<String> = withReadRecovery { conn ->
         val list = mutableListOf<String>()
-        readConnection.prepare("SELECT path FROM excluded_paths ORDER BY path ASC;").use { stmt ->
+        conn.prepare("SELECT path FROM excluded_paths ORDER BY path ASC;").use { stmt ->
             while (stmt.step()) list.add(stmt.getText(0))
         }
         list
     }
 
-    suspend fun addExcludedPath(path: String) = dbMutex.withLock {
-        connection.prepare("INSERT OR IGNORE INTO excluded_paths(path) VALUES (?);").use { stmt ->
+    suspend fun addExcludedPath(path: String) = withWriteRecovery { conn ->
+        conn.prepare("INSERT OR IGNORE INTO excluded_paths(path) VALUES (?);").use { stmt ->
             stmt.bindText(1, path)
             stmt.step()
         }
     }
 
-    suspend fun removeExcludedPath(path: String) = dbMutex.withLock {
-        connection.prepare("DELETE FROM excluded_paths WHERE path = ?;").use { stmt ->
+    suspend fun removeExcludedPath(path: String) = withWriteRecovery { conn ->
+        conn.prepare("DELETE FROM excluded_paths WHERE path = ?;").use { stmt ->
             stmt.bindText(1, path)
             stmt.step()
         }
     }
 
-    suspend fun clearAllIndexData() = dbMutex.withLock {
-        connection.execSQL("DELETE FROM entries;")
-        if (fts5Available) {
-            runCatching { connection.execSQL("INSERT INTO entries_fts(entries_fts) VALUES('rebuild');") }
+    suspend fun clearAllIndexData() = withBothLocks {
+        try {
+            // Drop FTS5 triggers and virtual table BEFORE DELETE FROM entries to prevent
+            // SQLITE_CORRUPT when entries_fts shadow tables are out of sync with entries.
+            dropFtsTriggers()
+            runCatching { connection.execSQL("DROP TABLE IF EXISTS entries_fts;") }
+            connection.execSQL("DELETE FROM entries;")
+            fts5Available = createFtsTableIfNeeded()
+            if (fts5Available) {
+                createFtsTriggers()
+            }
+            connection.execSQL("DELETE FROM dir_mtimes;")
+            connection.execSQL("DELETE FROM index_state;")
+            connection.execSQL("DELETE FROM open_stats;")
+            connection.execSQL("DELETE FROM search_history;")
+        } catch (t: Throwable) {
+            if (isCorruptionError(t)) {
+                rebuildFreshDatabaseFileSync(preserveUserTables = true)
+            } else {
+                throw t
+            }
         }
-        connection.execSQL("DELETE FROM dir_mtimes;")
-        connection.execSQL("DELETE FROM index_state;")
-        connection.execSQL("DELETE FROM open_stats;")
-        connection.execSQL("DELETE FROM search_history;")
     }
 
     private fun readEntryRow(stmt: androidx.sqlite.SQLiteStatement): FileEntry {

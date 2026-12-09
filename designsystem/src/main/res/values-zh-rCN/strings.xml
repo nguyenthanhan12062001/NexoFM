@@ -392,4 +392,8 @@
     <string name="msg_installer_launch_failed">启动安装程序失败：%1$s</string>
     <string name="msg_unable_open_link">无法打开链接</string>
     <string name="msg_all_data_cleared">已清除所有本地应用数据</string>
+    <string name="task_indexing_storage">正在建立存储索引</string>
+    <string name="task_rebuilding_index">正在重建文件索引</string>
+    <string name="msg_deleted_items">已删除 %1$d 项</string>
+    <string name="msg_delete_failed">删除失败：%1$s</string>
 </resources>

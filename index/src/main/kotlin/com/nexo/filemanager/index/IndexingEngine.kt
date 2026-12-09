@@ -1,6 +1,7 @@
 package com.nexo.filemanager.index
 
 import android.content.Context
+import android.os.Build
 import android.os.FileObserver
 import android.provider.MediaStore
 import com.nexo.filemanager.core.format.FileClassifier
@@ -14,14 +15,20 @@ import com.nexo.filemanager.nativecore.ScannedTreeDirBlock
 import com.nexo.filemanager.orchestrator.CentralTaskOrchestrator
 import com.nexo.filemanager.orchestrator.TaskGroup
 import com.nexo.filemanager.orchestrator.TaskPriority
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import java.io.File
 
@@ -52,6 +59,12 @@ class IndexingEngine(
     @Volatile
     private var activeTaskId: String? = null
     private var activeObserver: FileObserver? = null
+    @Volatile
+    private var watchedDirPath: String? = null
+    @Volatile
+    private var watchCallback: (() -> Unit)? = null
+    private val watcherScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var watcherDebounceJob: Job? = null
 
     suspend fun refreshProgressFromDb() {
         val count = database.countTotalIndexedEntries()
@@ -65,33 +78,39 @@ class IndexingEngine(
         }
     }
 
-    fun startBackgroundIndex(volumes: List<StorageVolumeInfo>, rebuild: Boolean = false) {
+    fun startBackgroundIndex(
+        volumes: List<StorageVolumeInfo>,
+        rebuild: Boolean = false,
+        taskTitle: String? = null,
+    ) {
         activeTaskId?.let { orchestrator.cancel(it) }
         _progress.update {
             it.copy(isScanning = true, isPaused = false, isComplete = false)
         }
         val taskId = orchestrator.submit(
-            title = if (rebuild) "Rebuilding File Index" else "Indexing Storage",
+            title = taskTitle ?: if (rebuild) "Rebuilding File Index" else "Indexing Storage",
             group = TaskGroup.INDEXING,
             priority = TaskPriority.BACKGROUND_INDEX,
             coalesceKey = "global_index_scan",
         ) { execCtx ->
-            if (rebuild) {
-                database.clearAllIndexData()
-                cache.clearAll()
-            }
-            val excluded = database.getExcludedPaths()
-            val initialCount = if (rebuild) 0L else database.countTotalIndexedEntries()
-            val useBulkMode = rebuild || initialCount == 0L
-
-            var totalIndexed = initialCount
-            var lastUiEmitTime = 0L
-
-            if (useBulkMode) {
-                database.beginBulkIndex()
-            }
-
+            var completedCleanly = false
             try {
+                if (rebuild) {
+                    database.clearAllIndexData()
+                    cache.clearAll()
+                }
+                val excluded = database.getExcludedPaths()
+                val initialCount = if (rebuild) 0L else database.countTotalIndexedEntries()
+                val useBulkMode = rebuild || initialCount == 0L
+
+                var totalIndexed = initialCount
+                var lastUiEmitTime = 0L
+
+                if (useBulkMode) {
+                    database.beginBulkIndex()
+                }
+
+                try {
                 // Fast-path: pre-warm primary internal storage from OS MediaStore when index starts empty
                 if (initialCount == 0L && context != null) {
                     val primaryVol = volumes.firstOrNull {
@@ -234,24 +253,34 @@ class IndexingEngine(
                         flushBatch(includeCheckpoint = true)
                     }
                 }
-            } finally {
-                if (useBulkMode) {
-                    database.endBulkIndex(rebuildFts = true)
+                } finally {
+                    if (useBulkMode) {
+                        withContext(NonCancellable) {
+                            runCatching { database.endBulkIndex(rebuildFts = true) }
+                        }
+                    }
                 }
-            }
 
-            val completedAt = System.currentTimeMillis()
-            database.saveIndexCheckpoint("last_completed_at", completedAt.toString())
-            val finalCount = database.countTotalIndexedEntries()
-            _progress.update {
-                it.copy(
-                    isScanning = false,
-                    isPaused = false,
-                    indexedCount = finalCount,
-                    currentPath = "",
-                    lastCompletedAtMillis = completedAt,
-                    isComplete = true,
-                )
+                val completedAt = System.currentTimeMillis()
+                database.saveIndexCheckpoint("last_completed_at", completedAt.toString())
+                val finalCount = database.countTotalIndexedEntries()
+                completedCleanly = true
+                _progress.update {
+                    it.copy(
+                        isScanning = false,
+                        isPaused = false,
+                        indexedCount = finalCount,
+                        currentPath = "",
+                        lastCompletedAtMillis = completedAt,
+                        isComplete = true,
+                    )
+                }
+            } finally {
+                if (!completedCleanly) {
+                    _progress.update {
+                        it.copy(isScanning = false, isPaused = false, currentPath = "")
+                    }
+                }
             }
         }
         activeTaskId = taskId
@@ -376,21 +405,52 @@ class IndexingEngine(
     }
 
     fun watchActiveDirectory(dirPath: String, onChanged: () -> Unit) {
-        activeObserver?.stopWatching()
-        activeObserver = null
-        if (dirPath.startsWith("content://") || !File(dirPath).isDirectory) return
+        watchCallback = onChanged
+        if (dirPath.startsWith("content://") || !File(dirPath).isDirectory) {
+            stopWatching()
+            return
+        }
+        if (watchedDirPath == dirPath && activeObserver != null) {
+            return
+        }
+
+        stopWatching()
+        watchCallback = onChanged
+        watchedDirPath = dirPath
 
         val mask = FileObserver.CREATE or FileObserver.DELETE or
-            FileObserver.MOVED_FROM or FileObserver.MOVED_TO or FileObserver.CLOSE_WRITE
-        @Suppress("DEPRECATION")
-        val observer = object : FileObserver(dirPath, mask) {
-            override fun onEvent(event: Int, path: String?) {
-                if (path != null) {
-                    cache.invalidateDirectory(dirPath)
-                    onChanged()
+            FileObserver.MOVED_FROM or FileObserver.MOVED_TO or
+            FileObserver.CLOSE_WRITE or FileObserver.MODIFY or
+            FileObserver.DELETE_SELF or FileObserver.MOVE_SELF
+
+        val handleEvent: (Int, String?) -> Unit = { event, path ->
+            val relevant = (event and mask) != 0
+            val selfEvent = (event and (FileObserver.DELETE_SELF or FileObserver.MOVE_SELF)) != 0
+            if (relevant && (path != null || selfEvent)) {
+                cache.invalidateDirectory(dirPath)
+                watcherDebounceJob?.cancel()
+                watcherDebounceJob = watcherScope.launch {
+                    delay(180L)
+                    watchCallback?.invoke()
                 }
             }
         }
+
+        val observer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            object : FileObserver(File(dirPath), mask) {
+                override fun onEvent(event: Int, path: String?) {
+                    handleEvent(event, path)
+                }
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            object : FileObserver(dirPath, mask) {
+                override fun onEvent(event: Int, path: String?) {
+                    handleEvent(event, path)
+                }
+            }
+        }
+
         runCatching {
             observer.startWatching()
             activeObserver = observer
@@ -398,7 +458,10 @@ class IndexingEngine(
     }
 
     fun stopWatching() {
+        watcherDebounceJob?.cancel()
+        watcherDebounceJob = null
         activeObserver?.stopWatching()
         activeObserver = null
+        watchedDirPath = null
     }
 }

@@ -402,4 +402,8 @@
     <string name="msg_installer_launch_failed">Không thể mở trình cài đặt: %1$s</string>
     <string name="msg_unable_open_link">Không thể mở liên kết</string>
     <string name="msg_all_data_cleared">Đã xóa toàn bộ dữ liệu ứng dụng cục bộ</string>
+    <string name="task_indexing_storage">Đang lập chỉ mục bộ nhớ</string>
+    <string name="task_rebuilding_index">Đang xây dựng lại chỉ mục tệp</string>
+    <string name="msg_deleted_items">Đã xóa %1$d mục</string>
+    <string name="msg_delete_failed">Xóa thất bại: %1$s</string>
 </resources>

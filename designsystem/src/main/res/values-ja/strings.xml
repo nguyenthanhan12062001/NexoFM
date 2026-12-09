@@ -392,4 +392,8 @@
     <string name="msg_installer_launch_failed">インストーラーの起動に失敗しました: %1$s</string>
     <string name="msg_unable_open_link">リンクを開けませんでした</string>
     <string name="msg_all_data_cleared">ローカルのアプリデータをすべて消去しました</string>
+    <string name="task_indexing_storage">ストレージをインデックス作成中</string>
+    <string name="task_rebuilding_index">ファイルインデックスを再構築中</string>
+    <string name="msg_deleted_items">%1$d 件を削除しました</string>
+    <string name="msg_delete_failed">削除に失敗しました: %1$s</string>
 </resources>

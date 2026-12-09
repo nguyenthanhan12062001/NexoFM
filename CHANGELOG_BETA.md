@@ -2,6 +2,10 @@
 
 _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `beta` hoàn toàn tách biệt._
 
+## 2.6.0-beta.1 (Code: 20601) — 2026-12-09
+- **Kênh:** `beta` · **Tag:** `v2.6.0-beta.1`
+- Beta 2.6.0 series building on SQLite index resilience, live file monitoring, and verified file operations.
+
 ## 2.5.0-beta.1 (Code: 20501) — 2026-12-09
 - **Kênh:** `beta` · **Tag:** `v2.5.0-beta.1`
 - Beta 2.5.0 series building on archive engine, thumbnail loaders, and streamlined settings.

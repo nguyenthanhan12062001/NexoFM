@@ -234,6 +234,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     private var pendingInstallApk: File? = null
     private var hasAutoCheckedUpdates: Boolean = false
     private var checkUpdateJob: Job? = null
+    private var loadDirectoryJob: Job? = null
     private var isDownloadingUpdate: Boolean = false
     private var pendingConflictDeferred: CompletableDeferred<Pair<FileErrorResolution, Boolean>>? = null
 
@@ -394,7 +395,21 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         return folderScrollPositions[path] ?: (0 to 0)
     }
 
-    fun refreshEnvironmentAndIndex() {
+    fun startBackgroundIndex(rebuild: Boolean, volumes: List<StorageVolumeInfo> = _volumes.value) {
+        val targetVolumes = if (volumes.isNotEmpty()) volumes else _volumes.value
+        val title = if (rebuild) {
+            str(DesignR.string.task_rebuilding_index)
+        } else {
+            str(DesignR.string.task_indexing_storage)
+        }
+        indexingEngine.startBackgroundIndex(targetVolumes, rebuild = rebuild, taskTitle = title)
+    }
+
+    fun refreshActiveDirectory() {
+        loadDirectory(_browseState.value.currentPath, forceDiskRefresh = true)
+    }
+
+    fun refreshEnvironmentAndIndex(forceActiveDirRefresh: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
             _hasPermission.value = storageRegistry.hasStoragePermission()
             shizukuManager.refreshState()
@@ -415,12 +430,12 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                 _browseState.update { it.copy(currentPath = effectiveStart) }
             }
 
-            indexingEngine.refreshProgressFromDb()
-            refreshHomeLists()
-            loadDirectory(_browseState.value.currentPath)
+            runCatching { indexingEngine.refreshProgressFromDb() }
+            runCatching { refreshHomeLists() }
+            loadDirectory(_browseState.value.currentPath, forceDiskRefresh = forceActiveDirRefresh)
 
-            if (_hasPermission.value && indexingEngine.progress.value.indexedCount == 0L) {
-                indexingEngine.startBackgroundIndex(vols, rebuild = false)
+            if (_hasPermission.value && indexingEngine.progress.value.indexedCount == 0L && !indexingEngine.progress.value.isScanning) {
+                startBackgroundIndex(rebuild = false, volumes = vols)
             }
 
             if (!hasAutoCheckedUpdates) {
@@ -433,7 +448,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun onAppResumed() {
-        refreshEnvironmentAndIndex()
+        refreshEnvironmentAndIndex(forceActiveDirRefresh = true)
         val pending = pendingInstallApk ?: return
         if (fileOps.canRequestPackageInstalls()) {
             pendingInstallApk = null
@@ -451,24 +466,16 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     }
 
     private suspend fun refreshHomeLists() {
-        _pinned.value = database.getPinnedFolders()
-        _frequent.value = database.queryFrequentFiles(10)
-        _recent.value = database.queryRecentFiles(15)
-        _trash.value = database.getTrashEntries()
-        _searchState.update { it.copy(history = database.getSearchHistory()) }
+        runCatching { _pinned.value = database.getPinnedFolders() }
+        runCatching { _frequent.value = database.queryFrequentFiles(10) }
+        runCatching { _recent.value = database.queryRecentFiles(15) }
+        runCatching { _trash.value = database.getTrashEntries() }
+        runCatching { _searchState.update { it.copy(history = database.getSearchHistory()) } }
     }
 
     fun loadDirectory(path: String, forceDiskRefresh: Boolean = false) {
-        val currentSnapshot = _browseState.value
-        if (!forceDiskRefresh &&
-            currentSnapshot.currentPath == path &&
-            currentSnapshot.entries.isNotEmpty() &&
-            !currentSnapshot.isLoading
-        ) {
-            return
-        }
-
-        viewModelScope.launch {
+        loadDirectoryJob?.cancel()
+        loadDirectoryJob = viewModelScope.launch {
             val prefsSnapshot = appPrefs.value
             val defaultViewMode = runCatching { ViewMode.valueOf(prefsSnapshot.defaultViewMode) }
                 .getOrDefault(ViewMode.DETAILS)
@@ -484,103 +491,123 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             } else {
                 SortDirection.ASC
             }
-            val folderPref = database.getFolderPreference(path) ?: FolderPreference(
+            val folderPref = runCatching { database.getFolderPreference(path) }.getOrNull() ?: FolderPreference(
                 path = path,
                 viewMode = defaultViewMode,
                 sortSpec = SortSpec(primary = defaultSortField, direction = defaultSortDirection),
                 showHidden = prefsSnapshot.showHiddenFiles,
             )
             val cacheKey = "$path|${folderPref.sortSpec.primary}|${folderPref.sortSpec.direction}|${folderPref.showHidden}"
-            val pinnedList = database.getPinnedFolders().any { it.first == path }
+            val pinnedList = runCatching { database.getPinnedFolders().any { it.first == path } }.getOrDefault(false)
 
-            // 1. Instant cache / DB index read (< 100ms)
-            if (!forceDiskRefresh) {
-                val memCached = cacheEngine.getDirectory(cacheKey)
-                if (memCached != null) {
-                    _browseState.update {
-                        it.copy(
-                            currentPath = path,
-                            entries = memCached,
-                            viewMode = folderPref.viewMode,
-                            sortSpec = folderPref.sortSpec,
-                            showHidden = folderPref.showHidden,
-                            isLoading = false,
-                            isCachedData = true,
-                            isPinned = pinnedList,
-                            errorMessage = null,
-                            selectedPaths = emptySet(),
-                        )
-                    }
-                    return@launch
-                }
+            // Always watch active directory regardless of cache hits
+            indexingEngine.watchActiveDirectory(path) {
+                loadDirectory(path, forceDiskRefresh = true)
             }
 
-            _browseState.update {
-                it.copy(
-                    currentPath = path,
-                    viewMode = folderPref.viewMode,
-                    sortSpec = folderPref.sortSpec,
-                    showHidden = folderPref.showHidden,
-                    isLoading = it.currentPath != path || it.entries.isEmpty(),
-                    isRefreshing = forceDiskRefresh,
-                    isPinned = pinnedList,
-                    errorMessage = null,
-                    selectedPaths = emptySet(),
-                )
-            }
-
-            val indexedRows = database.queryDirectoryPaginated(
-                parentPath = path,
-                sortSpec = folderPref.sortSpec,
-                showHidden = folderPref.showHidden,
-                limit = 1_000,
-                offset = 0,
-            )
-
-            if (indexedRows.isNotEmpty() && !forceDiskRefresh) {
-                cacheEngine.putDirectory(cacheKey, indexedRows)
+            // 1. Instant cache / DB index read (< 50ms), never aborting live disk reconciliation
+            val memCached = if (!forceDiskRefresh) cacheEngine.getDirectory(cacheKey) else null
+            if (memCached != null) {
                 _browseState.update {
                     it.copy(
-                        entries = indexedRows,
+                        currentPath = path,
+                        entries = memCached,
+                        viewMode = folderPref.viewMode,
+                        sortSpec = folderPref.sortSpec,
+                        showHidden = folderPref.showHidden,
                         isLoading = false,
                         isRefreshing = false,
                         isCachedData = true,
+                        isPinned = pinnedList,
+                        errorMessage = null,
+                        selectedPaths = if (it.currentPath == path) it.selectedPaths else emptySet(),
                     )
+                }
+            } else {
+                _browseState.update {
+                    it.copy(
+                        currentPath = path,
+                        viewMode = folderPref.viewMode,
+                        sortSpec = folderPref.sortSpec,
+                        showHidden = folderPref.showHidden,
+                        isLoading = it.currentPath != path || it.entries.isEmpty(),
+                        isRefreshing = forceDiskRefresh,
+                        isPinned = pinnedList,
+                        errorMessage = null,
+                        selectedPaths = if (it.currentPath == path) it.selectedPaths else emptySet(),
+                    )
+                }
+
+                if (!forceDiskRefresh) {
+                    val indexedRows = runCatching {
+                        database.queryDirectoryPaginated(
+                            parentPath = path,
+                            sortSpec = folderPref.sortSpec,
+                            showHidden = folderPref.showHidden,
+                            limit = 1_000,
+                            offset = 0,
+                        )
+                    }.getOrDefault(emptyList())
+
+                    if (indexedRows.isNotEmpty()) {
+                        cacheEngine.putDirectory(cacheKey, indexedRows)
+                        _browseState.update {
+                            if (it.currentPath != path) it else it.copy(
+                                entries = indexedRows,
+                                isLoading = false,
+                                isRefreshing = false,
+                                isCachedData = true,
+                            )
+                        }
+                    }
                 }
             }
 
-            // 2. Refresh live filesystem via UI-critical orchestrator gate with 3s fail-fast timeout
+            // 2. Always reconcile with live filesystem via UI-critical orchestrator gate
             val liveResult = orchestrator.runUiCritical(coalesceKey = "dir_$path") {
                 val volumeId = _volumes.value.firstOrNull { path.startsWith(it.rootPath) }?.id ?: "internal"
                 val raw = gateway.listDirectory(path, volumeId, folderPref.showHidden)
                 val sorted = sortEntries(raw, folderPref.sortSpec)
-                database.replaceDirectoryEntries(path, sorted)
                 cacheEngine.putDirectory(cacheKey, sorted)
                 sorted
             }
 
             liveResult.onSuccess { sorted ->
+                val changed = _browseState.value.entries != sorted
                 _browseState.update {
-                    it.copy(
-                        entries = sorted,
-                        isLoading = false,
-                        isRefreshing = false,
-                        isCachedData = false,
-                        errorMessage = null,
-                    )
+                    if (it.currentPath != path) {
+                        it
+                    } else {
+                        val validPaths = sorted.mapTo(HashSet(sorted.size * 2 + 1)) { entry -> entry.path }
+                        it.copy(
+                            entries = sorted,
+                            isLoading = false,
+                            isRefreshing = false,
+                            isCachedData = false,
+                            errorMessage = null,
+                            selectedPaths = if (it.selectedPaths.isEmpty()) emptySet()
+                            else it.selectedPaths.filterTo(HashSet()) { p -> p in validPaths },
+                        )
+                    }
+                }
+                if (changed) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        runCatching { database.replaceDirectoryEntries(path, sorted) }
+                        refreshHomeLists()
+                    }
                 }
             }.onFailure { err ->
                 _browseState.update {
-                    it.copy(
-                        isLoading = false,
-                        isRefreshing = false,
-                        errorMessage = if (it.entries.isEmpty()) (err.message ?: str(DesignR.string.msg_access_error)) else null,
-                    )
+                    if (it.currentPath != path) {
+                        it
+                    } else {
+                        it.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            errorMessage = if (it.entries.isEmpty()) (err.message ?: str(DesignR.string.msg_access_error)) else null,
+                        )
+                    }
                 }
-            }
-
-            indexingEngine.watchActiveDirectory(path) {
-                loadDirectory(path, forceDiskRefresh = true)
             }
         }
     }
@@ -784,6 +811,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     fun renameEntry(entry: FileEntry, newName: String) {
         viewModelScope.launch(Dispatchers.IO) {
             fileOps.rename(entry.path, newName).onSuccess {
+                runCatching { database.deleteEntriesByPaths(listOf(entry.path)) }
                 cacheEngine.invalidateDirectory(entry.parentPath)
                 clearSelection()
                 loadDirectory(entry.parentPath, forceDiskRefresh = true)
@@ -865,8 +893,12 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                     }
                 },
             )
+            if (move && outcome.succeededPaths.isNotEmpty()) {
+                runCatching { database.deleteEntriesByPaths(outcome.succeededPaths) }
+            }
             cacheEngine.invalidateDirectory(sourceParent)
             cacheEngine.invalidateDirectory(destinationDir)
+            refreshHomeLists()
             loadDirectory(_browseState.value.currentPath, forceDiskRefresh = true)
             if (outcome.failedErrors.isNotEmpty()) {
                 _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_items_failed, outcome.failedErrors.size)))
@@ -900,29 +932,71 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         entriesMap: Map<String, FileEntry>,
     ) {
         viewModelScope.launch(Dispatchers.IO) {
-            val moved = fileOps.moveToTrash(paths)
-            for ((orig, trashPath) in moved) {
+            val outcome = fileOps.moveToTrash(paths)
+            for ((orig, trashPath) in outcome.trashedPairs) {
                 val meta = entriesMap[orig]
-                database.insertTrashEntry(
-                    originalPath = orig,
-                    trashPath = trashPath,
-                    name = meta?.name ?: File(orig).name,
-                    size = meta?.sizeBytes ?: 0L,
-                    isDir = meta?.isDirectory ?: false,
-                )
-            }
-            val latestTrash = database.getTrashEntries()
-            lastTrashedUndoItems = latestTrash.take(moved.size)
-            _trash.value = latestTrash
-            cacheEngine.invalidateDirectory(parentDir)
-            loadDirectory(_browseState.value.currentPath, forceDiskRefresh = true)
-            if (moved.isNotEmpty()) {
-                _events.tryEmit(
-                    MainUiEvent.Snackbar(
-                        str(DesignR.string.msg_moved_to_trash, moved.size),
-                        withUndoTrash = true,
+                runCatching {
+                    database.insertTrashEntry(
+                        originalPath = orig,
+                        trashPath = trashPath,
+                        name = meta?.name ?: orig.substringAfterLast('/'),
+                        size = meta?.sizeBytes ?: 0L,
+                        isDir = meta?.isDirectory ?: false,
                     )
-                )
+                }
+            }
+            if (outcome.allSucceededPaths.isNotEmpty()) {
+                runCatching { database.deleteEntriesByPaths(outcome.allSucceededPaths) }
+            }
+            val latestTrash = runCatching { database.getTrashEntries() }.getOrElse { _trash.value }
+            lastTrashedUndoItems = if (outcome.trashedPairs.isNotEmpty()) {
+                latestTrash.take(outcome.trashedPairs.size)
+            } else {
+                emptyList()
+            }
+            _trash.value = latestTrash
+            refreshHomeLists()
+            cacheEngine.invalidateDirectory(parentDir)
+            val activeDir = _browseState.value.currentPath
+            if (activeDir != parentDir) {
+                cacheEngine.invalidateDirectory(activeDir)
+            }
+            loadDirectory(activeDir, forceDiskRefresh = true)
+
+            when {
+                outcome.trashedPairs.isNotEmpty() && outcome.failedErrors.isEmpty() -> {
+                    _events.tryEmit(
+                        MainUiEvent.Snackbar(
+                            str(DesignR.string.msg_moved_to_trash, outcome.trashedPairs.size),
+                            withUndoTrash = true,
+                        )
+                    )
+                }
+                outcome.totalSucceededCount > 0 && outcome.failedErrors.isEmpty() -> {
+                    _events.tryEmit(
+                        MainUiEvent.Snackbar(
+                            str(DesignR.string.msg_deleted_items, outcome.totalSucceededCount),
+                            withUndoTrash = false,
+                        )
+                    )
+                }
+                outcome.totalSucceededCount > 0 && outcome.failedErrors.isNotEmpty() -> {
+                    _events.tryEmit(
+                        MainUiEvent.Snackbar(
+                            str(DesignR.string.msg_items_failed, outcome.failedErrors.size),
+                            withUndoTrash = outcome.trashedPairs.isNotEmpty(),
+                        )
+                    )
+                }
+                outcome.failedErrors.isNotEmpty() -> {
+                    val firstErr = outcome.failedErrors.values.firstOrNull().orEmpty()
+                    _events.tryEmit(
+                        MainUiEvent.Snackbar(
+                            str(DesignR.string.msg_delete_failed, firstErr),
+                            withUndoTrash = false,
+                        )
+                    )
+                }
             }
         }
     }
@@ -934,7 +1008,8 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             items.forEach { item ->
                 if (fileOps.restoreFromTrash(item.trashPath, item.originalPath)) {
-                    database.deleteTrashRow(item.id)
+                    runCatching { database.deleteTrashRow(item.id) }
+                    File(item.originalPath).parent?.let { cacheEngine.invalidateDirectory(it) }
                 }
             }
             refreshHomeLists()
@@ -992,8 +1067,12 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                     },
                     checkCancel = { ctx.checkPauseOrCancel() },
                 )
+                if (appPrefs.value.deleteAfterCompression) {
+                    runCatching { database.deleteEntriesByPaths(selected) }
+                }
                 cacheEngine.invalidateDirectory(destDir)
                 cacheEngine.invalidateDirectory(_browseState.value.currentPath)
+                refreshHomeLists()
                 loadDirectory(_browseState.value.currentPath, forceDiskRefresh = true)
                 _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_compress_done, cleanName)))
             } catch (ce: CancellationException) {
@@ -1028,6 +1107,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                     checkCancel = { ctx.checkPauseOrCancel() },
                 )
                 cacheEngine.invalidateDirectory(destDir)
+                refreshHomeLists()
                 loadDirectory(_browseState.value.currentPath, forceDiskRefresh = true)
                 _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_extract_done, archiveFile.name)))
             } catch (ce: CancellationException) {
@@ -1198,8 +1278,10 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     fun restoreTrashItem(item: TrashEntry) {
         viewModelScope.launch(Dispatchers.IO) {
             if (fileOps.restoreFromTrash(item.trashPath, item.originalPath)) {
-                database.deleteTrashRow(item.id)
+                runCatching { database.deleteTrashRow(item.id) }
+                File(item.originalPath).parent?.let { cacheEngine.invalidateDirectory(it) }
                 refreshHomeLists()
+                loadDirectory(_browseState.value.currentPath, forceDiskRefresh = true)
                 _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_restored_item, item.name)))
             }
         }
@@ -1208,7 +1290,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     fun deleteTrashForever(item: TrashEntry) {
         viewModelScope.launch(Dispatchers.IO) {
             fileOps.permanentlyDelete(item.trashPath)
-            database.deleteTrashRow(item.id)
+            runCatching { database.deleteTrashRow(item.id) }
             refreshHomeLists()
         }
     }
@@ -1317,11 +1399,13 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
 
     fun wipeAllAppData() {
         viewModelScope.launch(Dispatchers.IO) {
-            database.clearAllIndexData()
+            runCatching { database.clearAllIndexData() }
             cacheEngine.clearAll()
             fileOps.trashRootDir.deleteRecursively()
+            fileOps.externalTrashRootDir?.deleteRecursively()
             prefsRepo.clearAll()
             refreshHomeLists()
+            loadDirectory(_browseState.value.currentPath, forceDiskRefresh = true)
             _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_all_data_cleared)))
         }
     }

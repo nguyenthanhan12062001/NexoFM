@@ -3,6 +3,7 @@ package com.nexo.filemanager.fileaccess
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.nexo.filemanager.core.model.FileEntry
@@ -19,6 +20,15 @@ data class FileOpOutcome(
     val failedErrors: Map<String, String>,
 )
 
+data class TrashMoveOutcome(
+    val trashedPairs: List<Pair<String, String>> = emptyList(),
+    val permanentlyDeletedPaths: List<String> = emptyList(),
+    val failedErrors: Map<String, String> = emptyMap(),
+) {
+    val totalSucceededCount: Int get() = trashedPairs.size + permanentlyDeletedPaths.size
+    val allSucceededPaths: List<String> get() = trashedPairs.map { it.first } + permanentlyDeletedPaths
+}
+
 /**
  * Executes copy, move, rename, mkdir, trash-move, restore, permanent delete,
  * and FileProvider sharing/APK install intents safely with conflict resolution,
@@ -32,6 +42,9 @@ class FileOperationsExecutor(
 
     val trashRootDir: File
         get() = File(context.filesDir, ".nexo_trash").apply { mkdirs() }
+
+    val externalTrashRootDir: File?
+        get() = context.getExternalFilesDir(".nexo_trash")?.apply { mkdirs() }
 
     private fun canUseShizuku(): Boolean =
         isShizukuEnabled() && shizukuManager?.state?.value?.isGranted == true
@@ -139,7 +152,13 @@ class FileOperationsExecutor(
                             }
                         }
                         if (move) {
-                            srcFile.deleteRecursively()
+                            val deleted = srcFile.deleteRecursively() || !srcFile.exists()
+                            if (!deleted && canUseShizuku()) {
+                                shizukuManager?.delete(srcPath)
+                            }
+                            if (srcFile.exists()) {
+                                error("Copied to destination, but could not remove source: ${srcFile.name}")
+                            }
                         }
                     }
                 }
@@ -156,24 +175,98 @@ class FileOperationsExecutor(
         return FileOpOutcome(succeeded, created, skipped, failed)
     }
 
-    suspend fun moveToTrash(sourcePaths: List<String>): List<Pair<String, String>> {
+    suspend fun moveToTrash(sourcePaths: List<String>): TrashMoveOutcome {
         val movedPairs = mutableListOf<Pair<String, String>>()
+        val permanentlyDeleted = mutableListOf<String>()
+        val failedErrors = mutableMapOf<String, String>()
         val stamp = System.currentTimeMillis()
+
         for ((idx, srcPath) in sourcePaths.withIndex()) {
+            if (srcPath.startsWith("content://")) {
+                val safRes = runCatching {
+                    DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(srcPath))
+                }
+                if (safRes.getOrDefault(false)) {
+                    permanentlyDeleted.add(srcPath)
+                } else {
+                    failedErrors[srcPath] = safRes.exceptionOrNull()?.message ?: "SAF delete failed"
+                }
+                continue
+            }
+
             val src = File(srcPath)
             val trashTarget = File(trashRootDir, "${stamp}_${idx}_${src.name}")
-            val directOk = src.exists() && (src.renameTo(trashTarget) || runCatching {
-                copyRecursive(src, trashTarget)
-                src.deleteRecursively()
-            }.isSuccess)
-            val ok = directOk || (canUseShizuku() &&
-                shizukuManager?.copy(srcPath, trashTarget.absolutePath) == true &&
-                shizukuManager.delete(srcPath))
-            if (ok) {
-                movedPairs.add(srcPath to trashTarget.absolutePath)
+
+            // 1. Direct filesystem path move/copy+delete
+            if (src.exists()) {
+                if (src.renameTo(trashTarget)) {
+                    movedPairs.add(srcPath to trashTarget.absolutePath)
+                    continue
+                }
+
+                val copyRes = runCatching { copyRecursive(src, trashTarget) }
+                if (copyRes.isSuccess) {
+                    val directDeleted = src.deleteRecursively() && !src.exists()
+                    val deletedWithShizuku = if (!directDeleted && canUseShizuku()) {
+                        shizukuManager?.delete(srcPath) == true && shizukuManager.exists(srcPath) != true
+                    } else false
+
+                    if (directDeleted || deletedWithShizuku || !src.exists()) {
+                        movedPairs.add(srcPath to trashTarget.absolutePath)
+                        continue
+                    } else {
+                        // Do not keep an orphaned trash copy if the original couldn't be removed
+                        trashTarget.deleteRecursively()
+                        failedErrors[srcPath] = "Permission denied deleting ${src.name}"
+                        continue
+                    }
+                } else {
+                    trashTarget.deleteRecursively()
+                }
+            }
+
+            // 2. Shizuku privileged path (e.g., Android/data, Android/obb, or unreadable direct File)
+            if (canUseShizuku() && shizukuManager != null) {
+                val extTarget = externalTrashRootDir?.let { File(it, "${stamp}_${idx}_${src.name}") }
+                val stagedTarget = when {
+                    shizukuManager.copy(srcPath, trashTarget.absolutePath) -> trashTarget
+                    extTarget != null && shizukuManager.copy(srcPath, extTarget.absolutePath) -> extTarget
+                    else -> {
+                        trashTarget.deleteRecursively()
+                        extTarget?.deleteRecursively()
+                        null
+                    }
+                }
+
+                if (stagedTarget != null) {
+                    val removed = shizukuManager.delete(srcPath) && !shizukuManager.exists(srcPath)
+                    if (removed) {
+                        movedPairs.add(srcPath to stagedTarget.absolutePath)
+                        continue
+                    } else {
+                        stagedTarget.deleteRecursively()
+                    }
+                }
+
+                // Fallback: if Shizuku shell UID cannot write trash staging dir, delete via Shizuku directly
+                if (shizukuManager.delete(srcPath) && !shizukuManager.exists(srcPath)) {
+                    permanentlyDeleted.add(srcPath)
+                    continue
+                }
+            }
+
+            if (!src.exists() && (!canUseShizuku() || shizukuManager?.exists(srcPath) != true)) {
+                failedErrors[srcPath] = "File not found: ${src.name}"
+            } else {
+                failedErrors[srcPath] = "Permission denied deleting ${src.name}"
             }
         }
-        return movedPairs
+
+        return TrashMoveOutcome(
+            trashedPairs = movedPairs,
+            permanentlyDeletedPaths = permanentlyDeleted,
+            failedErrors = failedErrors,
+        )
     }
 
     suspend fun restoreFromTrash(trashPath: String, originalPath: String): Boolean {
@@ -182,21 +275,29 @@ class FileOperationsExecutor(
         val target = File(originalPath)
         target.parentFile?.mkdirs()
         val dest = if (target.exists()) uniqueTargetFile(target.parentFile!!, target.name) else target
-        val directOk = trashFile.renameTo(dest) || runCatching {
+        if (trashFile.renameTo(dest)) return true
+        val directCopyOk = runCatching {
             copyRecursive(trashFile, dest)
             trashFile.deleteRecursively()
         }.isSuccess
-        if (directOk) return true
-        return canUseShizuku() &&
-            shizukuManager?.copy(trashFile.absolutePath, dest.absolutePath) == true &&
+        if (directCopyOk && dest.exists()) return true
+        if (canUseShizuku() && shizukuManager?.copy(trashFile.absolutePath, dest.absolutePath) == true) {
             trashFile.deleteRecursively()
+            return true
+        }
+        return false
     }
 
     suspend fun permanentlyDelete(path: String): Boolean {
+        if (path.startsWith("content://")) {
+            return runCatching {
+                DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(path))
+            }.getOrDefault(false)
+        }
         val file = File(path)
-        if (file.exists() && file.deleteRecursively()) return true
-        if (canUseShizuku()) {
-            return shizukuManager?.delete(path) == true
+        if (file.exists() && file.deleteRecursively() && !file.exists()) return true
+        if (canUseShizuku() && shizukuManager?.delete(path) == true && !shizukuManager.exists(path)) {
+            return true
         }
         return !file.exists()
     }
