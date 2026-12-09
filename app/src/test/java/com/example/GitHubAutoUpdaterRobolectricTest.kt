@@ -1,0 +1,196 @@
+package com.example
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.nexo.filemanager.core.versioning.UpdateChannel
+import com.nexo.filemanager.core.versioning.UpdateStatus
+import com.nexo.filemanager.fileaccess.GitHubAutoUpdater
+import kotlinx.coroutines.runBlocking
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.security.MessageDigest
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class GitHubAutoUpdaterRobolectricTest {
+
+    private fun buildClient(handler: (okhttp3.Request) -> Response): OkHttpClient {
+        return OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain -> handler(chain.request()) })
+            .build()
+    }
+
+    private fun jsonResponse(req: okhttp3.Request, code: Int, body: String): Response {
+        return Response.Builder()
+            .request(req)
+            .protocol(Protocol.HTTP_1_1)
+            .code(code)
+            .message(if (code in 200..299) "OK" else "ERR")
+            .body(body.toResponseBody("application/json".toMediaType()))
+            .build()
+    }
+
+    private fun bytesResponse(req: okhttp3.Request, code: Int, bytes: ByteArray): Response {
+        return Response.Builder()
+            .request(req)
+            .protocol(Protocol.HTTP_1_1)
+            .code(code)
+            .message(if (code in 200..299) "OK" else "ERR")
+            .body(bytes.toResponseBody("application/octet-stream".toMediaType()))
+            .build()
+    }
+
+    private fun sha256Hex(bytes: ByteArray): String {
+        return MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    }
+
+    @Test
+    fun `manifest ahead without published release resolves UpToDate instead of 404`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manifestJson = """
+            {
+              "schemaVersion": 1,
+              "repository": "nguyenthanhan12062001/NexoFM",
+              "defaultChannel": "stable",
+              "stable": {
+                "versionName": "2.0.0",
+                "versionCode": 20000,
+                "minimumSupportedVersionCode": 10000,
+                "releaseDate": "2026-12-09",
+                "tag": "v2.0.0",
+                "status": "released",
+                "apkName": "nexo-file-stable-2.0.0.apk",
+                "sha256": ""
+              },
+              "beta": {
+                "versionName": "2.1.0-beta.1",
+                "versionCode": 20101,
+                "minimumSupportedVersionCode": 10000,
+                "releaseDate": "2026-12-09",
+                "tag": "v2.1.0-beta.1",
+                "status": "prerelease",
+                "apkName": "nexo-file-beta-2.1.0-beta.1.apk",
+                "sha256": ""
+              }
+            }
+        """.trimIndent()
+
+        val client = buildClient { req ->
+            when {
+                req.url.encodedPath.endsWith("/releases") -> jsonResponse(req, 200, "[]")
+                req.url.encodedPath.endsWith("/version.json") -> jsonResponse(req, 200, manifestJson)
+                else -> jsonResponse(req, 404, "{}")
+            }
+        }
+
+        val updater = GitHubAutoUpdater(
+            context = context,
+            currentVersionCode = 10202,
+            currentVersionName = "1.2.0",
+            customClient = client,
+        )
+
+        val status = updater.checkForUpdate(UpdateChannel.STABLE, silent = false)
+        assertTrue(status is UpdateStatus.UpToDate)
+    }
+
+    @Test
+    fun `discovers release asset fetches sha256 downloads verifies and caches apk`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fakeApkBytes = "PK\u0003\u0004fake-nexo-apk-payload-2.0.0".toByteArray()
+        val expectedSha = sha256Hex(fakeApkBytes)
+
+        val releasesJson = """
+            [
+              {
+                "tag_name": "v2.0.0",
+                "name": "Nexo File v2.0.0 (Stable)",
+                "prerelease": false,
+                "draft": false,
+                "html_url": "https://github.com/nguyenthanhan12062001/NexoFM/releases/tag/v2.0.0",
+                "published_at": "2026-12-09T03:00:00Z",
+                "body": "Stable Release v2.0.0 (versionCode: 20000)",
+                "assets": [
+                  {
+                    "name": "nexo-file-stable-2.0.0.apk",
+                    "size": ${fakeApkBytes.size},
+                    "browser_download_url": "https://github.com/nguyenthanhan12062001/NexoFM/releases/download/v2.0.0/nexo-file-stable-2.0.0.apk"
+                  },
+                  {
+                    "name": "nexo-file-stable-2.0.0.apk.sha256",
+                    "size": 96,
+                    "browser_download_url": "https://github.com/nguyenthanhan12062001/NexoFM/releases/download/v2.0.0/nexo-file-stable-2.0.0.apk.sha256"
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        var apkDownloadCount = 0
+        val client = buildClient { req ->
+            when {
+                req.url.encodedPath.endsWith("/releases") -> jsonResponse(req, 200, releasesJson)
+                req.url.encodedPath.endsWith("/version.json") -> jsonResponse(req, 404, "{}")
+                req.url.encodedPath.endsWith(".apk.sha256") -> jsonResponse(req, 200, "$expectedSha  nexo-file-stable-2.0.0.apk\n")
+                req.url.encodedPath.endsWith(".apk") -> {
+                    apkDownloadCount++
+                    bytesResponse(req, 200, fakeApkBytes)
+                }
+                else -> jsonResponse(req, 404, "{}")
+            }
+        }
+
+        val updater = GitHubAutoUpdater(
+            context = context,
+            currentVersionCode = 10202,
+            currentVersionName = "1.2.0",
+            customClient = client,
+        )
+        updater.clearCachedUpdates()
+
+        val checkStatus = updater.checkForUpdate(UpdateChannel.STABLE, silent = false)
+        assertTrue(checkStatus is UpdateStatus.UpdateAvailable)
+        val avail = checkStatus as UpdateStatus.UpdateAvailable
+        assertEquals(expectedSha, avail.expectedSha256)
+        assertEquals(fakeApkBytes.size.toLong(), avail.expectedSizeBytes)
+
+        val downloaded = updater.downloadAndVerify(avail)
+        assertTrue(downloaded is UpdateStatus.ReadyToInstall)
+        val ready = downloaded as UpdateStatus.ReadyToInstall
+        assertEquals(expectedSha, ready.verifiedSha256)
+        assertTrue(File(ready.localApkPath).exists())
+        assertEquals(1, apkDownloadCount)
+
+        // Second check reuses cached verified APK directly without hitting download again
+        val recheck = updater.checkForUpdate(UpdateChannel.STABLE, silent = false)
+        assertTrue(recheck is UpdateStatus.ReadyToInstall)
+        updater.clearCachedUpdates()
+    }
+
+    @Test
+    fun `silent offline check preserves Idle instead of surfacing error`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val client = buildClient { req -> jsonResponse(req, 503, "offline") }
+
+        val updater = GitHubAutoUpdater(
+            context = context,
+            currentVersionCode = 20000,
+            currentVersionName = "2.0.0",
+            customClient = client,
+        )
+
+        val status = updater.checkForUpdate(UpdateChannel.STABLE, silent = true)
+        assertTrue(status is UpdateStatus.Idle)
+    }
+}

@@ -215,7 +215,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        viewModel.refreshEnvironmentAndIndex()
+        viewModel.onAppResumed()
     }
 
     override fun onTrimMemory(level: Int) {
@@ -653,12 +653,12 @@ private fun MainAppShell(
                             onRebuildIndex = {
                                 viewModel.indexingEngine.startBackgroundIndex(homeState.volumes, rebuild = true)
                             },
-                            onChangeUpdateChannel = { channel ->
-                                scope.launch { viewModel.prefsRepo.setUpdateChannel(channel) }
-                            },
+                            onChangeUpdateChannel = { channel -> viewModel.setUpdateChannel(channel) },
                             onCheckUpdates = { viewModel.checkUpdates() },
                             onDownloadUpdate = { viewModel.downloadUpdate(it) },
                             onInstallUpdate = { viewModel.installUpdateApk(it) },
+                            onClearUpdateCache = { viewModel.clearUpdateCache() },
+                            onOpenReleaseUrl = { viewModel.openExternalUrl(it) },
                             onRestoreTrashEntry = { viewModel.restoreTrashItem(it) },
                             onDeleteTrashForever = { viewModel.deleteTrashForever(it) },
                             onReplayOnboarding = {

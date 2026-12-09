@@ -2,6 +2,10 @@
 
 _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `beta` hoàn toàn tách biệt._
 
+## 2.1.0-beta.1 (Code: 20101) — 2026-12-09
+- **Kênh:** `beta` · **Tag:** `v2.1.0-beta.1`
+- Beta 2.1.0 series building on Nexo File 2.0 redesign and auto-update reliability improvements.
+
 ## 1.3.0-beta.1 (Code: 10301) — 2026-12-09
 - **Kênh:** `beta` · **Tag:** `v1.3.0-beta.1`
 - Beta 1.3.0 series incorporating high-speed native C++ multi-threaded indexing and SQLite FTS5 optimization.

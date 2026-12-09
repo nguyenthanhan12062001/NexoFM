@@ -146,6 +146,8 @@ fun SettingsScreen(
     onToggleUseShizuku: (Boolean) -> Unit = {},
     onGrantStoragePermission: () -> Unit = {},
     onAddSafFolder: () -> Unit = {},
+    onClearUpdateCache: () -> Unit = {},
+    onOpenReleaseUrl: (String) -> Unit = {},
     initialSubPage: SettingsSubPage = SettingsSubPage.HUB,
     modifier: Modifier = Modifier,
 ) {
@@ -376,12 +378,19 @@ fun SettingsScreen(
 
                         if (showUpdates) {
                             item(key = "group_updates") {
+                                val updateSubtitle = when (val upd = state.updateStatus) {
+                                    is UpdateStatus.UpdateAvailable -> "${upd.release.versionName} available · ${state.updateChannel.name}"
+                                    is UpdateStatus.ReadyToInstall -> "Ready to install: ${upd.release.versionName}"
+                                    is UpdateStatus.Downloading -> "Downloading ${(upd.progress * 100).toInt()}%"
+                                    is UpdateStatus.UpToDate -> "Up to date · ${state.updateChannel.name}"
+                                    else -> "${state.updateChannel.name} · v${state.appVersionName}"
+                                }
                                 SettingsGroupCard(title = stringResource(R.string.settings_updates)) {
                                     SettingsRow(
                                         icon = Icons.Rounded.SystemUpdate,
                                         iconTint = palette.codeTint,
                                         title = stringResource(R.string.settings_update_channel),
-                                        subtitle = state.updateChannel.name,
+                                        subtitle = updateSubtitle,
                                         onClick = { activePage = SettingsSubPage.UPDATES },
                                         trailing = { Chevron() },
                                     )
@@ -456,6 +465,8 @@ fun SettingsScreen(
                     onCheckUpdates = onCheckUpdates,
                     onDownloadUpdate = onDownloadUpdate,
                     onInstallUpdate = onInstallUpdate,
+                    onClearUpdateCache = onClearUpdateCache,
+                    onOpenReleaseUrl = onOpenReleaseUrl,
                 )
                 SettingsSubPage.TRASH -> TrashDetailPage(
                     entries = state.trashEntries,

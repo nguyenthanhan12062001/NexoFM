@@ -41,6 +41,8 @@ sealed interface UpdateStatus {
         val expectedSha256: String,
         val isMandatory: Boolean,
         val notes: String,
+        val expectedSizeBytes: Long = -1L,
+        val releaseUrl: String = "",
     ) : UpdateStatus
 
     data class Downloading(
@@ -56,7 +58,11 @@ sealed interface UpdateStatus {
         val release: ChannelReleaseInfo,
         val localApkPath: String,
         val verifiedSha256: String,
+        val fileSizeBytes: Long = 0L,
     ) : UpdateStatus
 
-    data class Error(val message: String) : UpdateStatus
+    data class Error(
+        val message: String,
+        val fallbackUrl: String = "",
+    ) : UpdateStatus
 }

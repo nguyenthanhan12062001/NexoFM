@@ -225,7 +225,7 @@ class ExampleRobolectricTest {
         composeRule.setContent {
             NexoTheme(themeMode = ThemeMode.DARK, dynamicColor = false) {
                 SettingsScreen(
-                    state = SettingsUiState(appVersionName = "1.2.0", appVersionCode = 10202),
+                    state = SettingsUiState(appVersionName = "2.0.0", appVersionCode = 20000),
                     initialSubPage = SettingsSubPage.ABOUT,
                     onBack = {},
                     onChangeThemeMode = {},

@@ -27,6 +27,7 @@ import com.nexo.filemanager.core.model.TrashEntry
 import com.nexo.filemanager.core.model.ViewMode
 import com.nexo.filemanager.core.search.SearchQueryParser
 import com.nexo.filemanager.core.search.SearchScope
+import com.nexo.filemanager.core.versioning.UpdateChannel
 import com.nexo.filemanager.core.versioning.UpdateStatus
 import com.nexo.filemanager.feature.browse.BrowseClipboardUi
 import com.nexo.filemanager.feature.browse.BrowseUiState
@@ -48,6 +49,7 @@ import com.nexo.filemanager.orchestrator.TaskGroup
 import com.nexo.filemanager.orchestrator.TaskPriority
 import com.nexo.filemanager.orchestrator.TaskRecord
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -56,6 +58,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -168,6 +171,10 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     val tasksState: StateFlow<List<TaskRecord>> = orchestrator.tasks
 
     private var lastTrashedUndoItems: List<TrashEntry> = emptyList()
+    private var pendingInstallApk: File? = null
+    private var hasAutoCheckedUpdates: Boolean = false
+    private var checkUpdateJob: Job? = null
+    private var isDownloadingUpdate: Boolean = false
 
     val homeState: StateFlow<HomeUiState> = combine(
         _volumes,
@@ -293,6 +300,27 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
 
             if (_hasPermission.value && indexingEngine.progress.value.indexedCount == 0L) {
                 indexingEngine.startBackgroundIndex(vols, rebuild = false)
+            }
+
+            if (!hasAutoCheckedUpdates) {
+                hasAutoCheckedUpdates = true
+                val channel = runCatching { prefsRepo.preferences.first().updateChannel }
+                    .getOrDefault(appPrefs.value.updateChannel)
+                autoUpdater.checkForUpdate(channel, silent = true)
+            }
+        }
+    }
+
+    fun onAppResumed() {
+        refreshEnvironmentAndIndex()
+        val pending = pendingInstallApk ?: return
+        if (fileOps.canRequestPackageInstalls()) {
+            pendingInstallApk = null
+            if (pending.exists() && pending.length() > 0L) {
+                runCatching { fileOps.launchApkInstall(pending) }
+                    .onFailure {
+                        _events.tryEmit(MainUiEvent.Snackbar("Unable to open installer: ${it.message}"))
+                    }
             }
         }
     }
@@ -863,34 +891,88 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun checkUpdates() {
+        if (checkUpdateJob?.isActive == true || isDownloadingUpdate) return
+        checkUpdateJob = viewModelScope.launch {
+            val channel = runCatching { prefsRepo.preferences.first().updateChannel }
+                .getOrDefault(appPrefs.value.updateChannel)
+            autoUpdater.checkForUpdate(channel, silent = false)
+        }
+    }
+
+    fun setUpdateChannel(channel: UpdateChannel) {
+        if (appPrefs.value.updateChannel == channel) return
+        checkUpdateJob?.cancel()
         viewModelScope.launch {
-            autoUpdater.checkForUpdate(appPrefs.value.updateChannel)
+            prefsRepo.setUpdateChannel(channel)
+            autoUpdater.resetStatus()
+            autoUpdater.checkForUpdate(channel, silent = false)
         }
     }
 
     fun downloadUpdate(available: UpdateStatus.UpdateAvailable) {
+        if (isDownloadingUpdate) return
+        isDownloadingUpdate = true
         orchestrator.submit(
             title = "Downloading ${available.release.versionName}",
             subtitle = available.release.apkName,
             group = TaskGroup.UPDATE_DOWNLOAD,
             priority = TaskPriority.USER_MUTATION,
         ) { ctx ->
-            val result = autoUpdater.downloadAndVerify(available) { downloaded, total ->
-                val frac = if (total > 0) downloaded.toFloat() / total.toFloat() else 0f
-                ctx.updateProgress(frac, downloaded, total)
-            }
-            if (result is UpdateStatus.ReadyToInstall) {
-                _events.tryEmit(MainUiEvent.Snackbar("Update verified & ready to install"))
+            try {
+                val result = autoUpdater.downloadAndVerify(available) { downloaded, total ->
+                    val frac = if (total > 0) downloaded.toFloat() / total.toFloat() else 0f
+                    ctx.updateProgress(frac, downloaded, total)
+                }
+                when (result) {
+                    is UpdateStatus.ReadyToInstall -> {
+                        _events.tryEmit(MainUiEvent.Snackbar("Update verified & ready to install"))
+                    }
+                    is UpdateStatus.Error -> {
+                        _events.tryEmit(MainUiEvent.Snackbar(result.message))
+                    }
+                    else -> Unit
+                }
+            } finally {
+                isDownloadingUpdate = false
             }
         }
     }
 
     fun installUpdateApk(apkFile: File) {
+        if (!apkFile.exists() || apkFile.length() == 0L) {
+            autoUpdater.clearCachedUpdates()
+            _events.tryEmit(MainUiEvent.Snackbar("Downloaded APK not found. Please download again."))
+            return
+        }
         if (!fileOps.canRequestPackageInstalls()) {
-            fileOps.openInstallUnknownAppsSettings()
-            _events.tryEmit(MainUiEvent.Snackbar("Allow app installs from this source, then tap Install again"))
+            pendingInstallApk = apkFile
+            runCatching { fileOps.openInstallUnknownAppsSettings() }
+                .onFailure {
+                    _events.tryEmit(MainUiEvent.Snackbar("Enable 'Install unknown apps' in system settings"))
+                }
+            _events.tryEmit(MainUiEvent.Snackbar("Allow app installs from this source — installation will continue automatically"))
         } else {
-            fileOps.launchApkInstall(apkFile)
+            pendingInstallApk = null
+            runCatching { fileOps.launchApkInstall(apkFile) }
+                .onFailure { err ->
+                    _events.tryEmit(MainUiEvent.Snackbar("Failed to launch installer: ${err.message}"))
+                }
+        }
+    }
+
+    fun clearUpdateCache() {
+        pendingInstallApk = null
+        autoUpdater.clearCachedUpdates()
+    }
+
+    fun openExternalUrl(url: String) {
+        if (url.isBlank()) return
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            getApplication<Application>().startActivity(intent)
+        }.onFailure {
+            _events.tryEmit(MainUiEvent.Snackbar("Unable to open link"))
         }
     }
 

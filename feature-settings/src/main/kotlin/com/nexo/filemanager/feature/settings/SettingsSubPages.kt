@@ -19,10 +19,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FolderShared
+import androidx.compose.material.icons.rounded.InstallMobile
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -306,6 +311,8 @@ internal fun UpdatesDetailPage(
     onCheckUpdates: () -> Unit,
     onDownloadUpdate: (UpdateStatus.UpdateAvailable) -> Unit,
     onInstallUpdate: (File) -> Unit,
+    onClearUpdateCache: () -> Unit = {},
+    onOpenReleaseUrl: (String) -> Unit = {},
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -313,14 +320,34 @@ internal fun UpdatesDetailPage(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                UpdateChannel.entries.forEach { ch ->
-                    FilterChip(
-                        selected = state.updateChannel == ch,
-                        onClick = { onChangeUpdateChannel(ch) },
-                        label = { Text(ch.name) },
-                        modifier = Modifier.testTag("channel_chip_${ch.name}"),
-                    )
+            NexoWorkspacePanel(elevated = true) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        NexoBrandMark(size = 24.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${stringResource(R.string.app_name)} v${state.appVersionName}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "Build ${state.appVersionCode} · ${state.updateChannel.name}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        UpdateChannel.entries.forEach { ch ->
+                            FilterChip(
+                                selected = state.updateChannel == ch,
+                                onClick = { onChangeUpdateChannel(ch) },
+                                label = { Text(ch.name) },
+                                modifier = Modifier.testTag("channel_chip_${ch.name}"),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -330,6 +357,8 @@ internal fun UpdatesDetailPage(
                 onCheck = onCheckUpdates,
                 onDownload = onDownloadUpdate,
                 onInstall = onInstallUpdate,
+                onClearCache = onClearUpdateCache,
+                onOpenReleaseUrl = onOpenReleaseUrl,
             )
         }
     }
@@ -454,18 +483,29 @@ internal fun UpdateStatusCard(
     onCheck: () -> Unit,
     onDownload: (UpdateStatus.UpdateAvailable) -> Unit,
     onInstall: (File) -> Unit,
+    onClearCache: () -> Unit = {},
+    onOpenReleaseUrl: (String) -> Unit = {},
 ) {
     NexoWorkspacePanel(
+        accentBorder = status is UpdateStatus.UpdateAvailable || status is UpdateStatus.ReadyToInstall,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("update_status_card"),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (status) {
                 is UpdateStatus.Idle -> {
+                    Text(
+                        text = "GitHub Releases auto-updater checks APK availability & SHA-256 before downloading.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Button(
                         onClick = onCheck,
-                        modifier = Modifier.testTag("check_updates_button"),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("check_updates_button"),
                     ) {
                         Icon(Icons.Rounded.SystemUpdate, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -473,54 +513,200 @@ internal fun UpdateStatusCard(
                     }
                 }
                 is UpdateStatus.Checking -> {
-                    Text("Checking GitHub releases…", style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.height(8.dp))
+                    Text("Checking GitHub releases…", style = MaterialTheme.typography.titleSmall)
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
                 is UpdateStatus.UpToDate -> {
-                    Text("Up to date (${status.currentVersionName} · ${status.channel.name})", style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = onCheck) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Up to date (${status.currentVersionName} · ${status.channel.name})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onCheck,
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
                         Text(stringResource(R.string.settings_check_updates))
                     }
                 }
                 is UpdateStatus.UpdateAvailable -> {
-                    Text(
-                        text = "${status.release.versionName} (${status.channel.name})",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    if (status.notes.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(status.notes, style = MaterialTheme.typography.bodyMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "v${status.release.versionName} (${status.channel.name})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        if (status.expectedSizeBytes > 0L) {
+                            Text(
+                                text = ByteSizeFormatter.format(status.expectedSizeBytes),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Button(onClick = { onDownload(status) }) {
-                        Text(stringResource(R.string.settings_download_update))
+                    if (status.isMandatory) {
+                        Text(
+                            text = "Recommended update for compatibility",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (status.notes.isNotBlank()) {
+                        Text(
+                            text = status.notes,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = { onDownload(status) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize(),
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.settings_download_update))
+                        }
+                        if (status.releaseUrl.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = { onOpenReleaseUrl(status.releaseUrl) },
+                                modifier = Modifier.minimumInteractiveComponentSize(),
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Release page")
+                            }
+                        }
                     }
                 }
                 is UpdateStatus.Downloading -> {
-                    Text(
-                        text = "Downloading ${status.release.apkName}…",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    LinearProgressIndicator(progress = { status.progress }, modifier = Modifier.fillMaxWidth())
+                    val pctText = if (status.totalBytes > 0L) "${(status.progress * 100).toInt()}%" else "…"
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Downloading ${status.release.versionName}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = pctText,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    if (status.totalBytes > 0L) {
+                        LinearProgressIndicator(
+                            progress = { status.progress },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            text = "${ByteSizeFormatter.format(status.downloadedBytes)} / ${ByteSizeFormatter.format(status.totalBytes)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text(
+                            text = ByteSizeFormatter.format(status.downloadedBytes),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 is UpdateStatus.ReadyToInstall -> {
-                    Text(
-                        text = "Verified SHA-256: ${status.verifiedSha256.take(16)}…",
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Button(onClick = { onInstall(File(status.localApkPath)) }) {
-                        Text(stringResource(R.string.settings_install_update))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = "Ready to install v${status.release.versionName}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            val sizeLabel = if (status.fileSizeBytes > 0L) "${ByteSizeFormatter.format(status.fileSizeBytes)} · " else ""
+                            Text(
+                                text = "${sizeLabel}SHA-256: ${status.verifiedSha256.take(16)}…",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = { onInstall(File(status.localApkPath)) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize(),
+                        ) {
+                            Icon(Icons.Rounded.InstallMobile, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.settings_install_update))
+                        }
+                        OutlinedButton(
+                            onClick = onClearCache,
+                            modifier = Modifier.minimumInteractiveComponentSize(),
+                        ) {
+                            Text(stringResource(R.string.action_cancel))
+                        }
                     }
                 }
                 is UpdateStatus.Error -> {
-                    Text(status.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = onCheck) {
-                        Text(stringResource(R.string.action_retry))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = status.message,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = onCheck,
+                            modifier = Modifier.minimumInteractiveComponentSize(),
+                        ) {
+                            Text(stringResource(R.string.action_retry))
+                        }
+                        if (status.fallbackUrl.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = { onOpenReleaseUrl(status.fallbackUrl) },
+                                modifier = Modifier.minimumInteractiveComponentSize(),
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("GitHub Releases")
+                            }
+                        }
                     }
                 }
             }
