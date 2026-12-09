@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "workflowVersion": "1.0.1",
+  "workflowVersion": "1.0.2",
   "workflowTagPrefix": "ci-v",
   "minSupportedAppVersionCode": 10000,
   "changeClassificationRules": {

@@ -26,27 +26,27 @@ runs:
         distribution: "temurin"
         java-version: ${{ inputs.java-version }}
 
-    - name: Setup Android SDK with NDK & CMake
-      if: inputs.install-ndk == 'true'
-      uses: android-actions/setup-android@v3
+    - name: Setup Android SDK Command-Line Tools
+      uses: android-actions/setup-android@v4
       with:
-        packages: |
-          platform-tools
-          platforms;android-36
-          platforms;android-36.1
-          build-tools;36.0.0
-          ndk;${{ inputs.ndk-version }}
-          cmake;${{ inputs.cmake-version }}
+        packages: "platform-tools"
 
-    - name: Setup Android SDK (without NDK)
-      if: inputs.install-ndk != 'true'
-      uses: android-actions/setup-android@v3
-      with:
-        packages: |
-          platform-tools
-          platforms;android-36
-          platforms;android-36.1
-          build-tools;36.0.0
+    - name: Install Android SDK Platforms & Build Tools
+      shell: bash
+      run: |
+        yes | sdkmanager --licenses >/dev/null 2>&1 || true
+        sdkmanager --install \
+          "platforms;android-36" \
+          "platforms;android-36.1" \
+          "build-tools;36.0.0"
+
+    - name: Install Android NDK & CMake
+      if: inputs.install-ndk == 'true'
+      shell: bash
+      run: |
+        sdkmanager --install \
+          "ndk;${{ inputs.ndk-version }}" \
+          "cmake;${{ inputs.cmake-version }}"
 
     - name: Setup Gradle
       uses: gradle/actions/setup-gradle@v4
