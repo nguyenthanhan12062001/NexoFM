@@ -100,6 +100,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         gateway = gateway,
         cache = cacheEngine,
         orchestrator = orchestrator,
+        context = context,
     )
 
     val autoUpdater = GitHubAutoUpdater(

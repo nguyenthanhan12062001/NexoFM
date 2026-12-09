@@ -54,8 +54,13 @@ object SyntheticBenchmarkHarness {
         val entries = generateSyntheticEntries(entryCount, parentPath)
 
         val insertNs = measureNanoTime {
-            entries.chunked(2_000).forEach { chunk ->
-                db.upsertEntriesBatch(chunk)
+            db.beginBulkIndex()
+            try {
+                entries.chunked(5_000).forEach { chunk ->
+                    db.upsertEntriesBatch(chunk)
+                }
+            } finally {
+                db.endBulkIndex(rebuildFts = true)
             }
         }
 

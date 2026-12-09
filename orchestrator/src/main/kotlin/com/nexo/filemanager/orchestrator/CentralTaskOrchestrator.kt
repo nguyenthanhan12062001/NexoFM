@@ -183,12 +183,18 @@ class CentralTaskOrchestrator(
                                 ResourcePressure.NORMAL -> Unit
                             }
                         }
+                        var wasPaused = false
                         while (pausedFlags[taskId] == true) {
-                            updateRecord(taskId) { it.copy(status = TaskStatus.PAUSED) }
+                            if (!wasPaused) {
+                                wasPaused = true
+                                updateRecord(taskId) { it.copy(status = TaskStatus.PAUSED) }
+                            }
                             delay(150L)
                         }
-                        updateRecord(taskId) {
-                            if (it.status == TaskStatus.PAUSED) it.copy(status = TaskStatus.RUNNING) else it
+                        if (wasPaused) {
+                            updateRecord(taskId) {
+                                if (it.status == TaskStatus.PAUSED) it.copy(status = TaskStatus.RUNNING) else it
+                            }
                         }
                     }
 

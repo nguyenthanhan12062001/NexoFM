@@ -1,0 +1,266 @@
+package com.nexo.filemanager.index
+
+import android.content.Context
+import androidx.sqlite.driver.AndroidSQLiteDriver
+import androidx.sqlite.execSQL
+import com.nexo.filemanager.core.format.FileClassifier
+import com.nexo.filemanager.core.model.FileCategory
+import com.nexo.filemanager.core.model.FileEntry
+import com.nexo.filemanager.core.model.SortSpec
+import com.nexo.filemanager.core.model.StorageSourceType
+import com.nexo.filemanager.core.model.StorageVolumeInfo
+import com.nexo.filemanager.core.search.SearchQueryParser
+import com.nexo.filemanager.core.search.SearchScope
+import com.nexo.filemanager.fileaccess.FileAccessGateway
+import com.nexo.filemanager.orchestrator.CentralTaskOrchestrator
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class IndexingOptimizationTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    @Test
+    fun `bulk index defers FTS rebuild then supports concurrent WAL read and search`() = runBlocking {
+        val dbFile = File(tempFolder.root, "bulk_test.db")
+        val db = NexoIndexDatabase(dbFile.absolutePath, AndroidSQLiteDriver())
+        try {
+            db.beginBulkIndex()
+
+            val parent = "/storage/emulated/0/Projects"
+            val entries = (1..250).map { i ->
+                val name = "sprint_report_${i.toString().padStart(3, '0')}.pdf"
+                val ext = FileClassifier.extractExtension(name, false)
+                val (cat, mime) = FileClassifier.classifyAndMimeNormalized(ext, false)
+                FileEntry(
+                    volumeId = "internal",
+                    parentPath = parent,
+                    name = name,
+                    path = "$parent/$name",
+                    extension = ext,
+                    sizeBytes = i * 1024L,
+                    modifiedAtMillis = 1765000000000L + i,
+                    isDirectory = false,
+                    isHidden = false,
+                    category = cat,
+                    mimeType = mime,
+                )
+            }
+            db.upsertScannedBatch(
+                entries = entries,
+                dirMtimes = listOf(parent to 1765000000500L),
+                volumeId = "internal",
+                checkpointDir = parent,
+            )
+
+            // Even while bulk mode is active, browse & fallback search work cleanly
+            val midBrowse = db.queryDirectoryPaginated(parent, SortSpec(), showHidden = false, limit = 10)
+            assertEquals(10, midBrowse.size)
+
+            db.endBulkIndex(rebuildFts = true)
+
+            assertEquals(250L, db.countTotalIndexedEntries())
+            assertEquals(1765000000500L, db.getAllDirMtimes("internal")[parent])
+
+            val found = db.searchEntries(
+                parsed = SearchQueryParser.parse("sprint_report_042"),
+                scope = SearchScope.ALL_DEVICE,
+                currentFolderPath = parent,
+            )
+            assertEquals(1, found.size)
+            assertEquals("sprint_report_042.pdf", found.first().name)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `incremental batch prunes deleted files when changed dir is rescanned`() = runBlocking {
+        val dbFile = File(tempFolder.root, "prune_test.db")
+        val db = NexoIndexDatabase(dbFile.absolutePath, AndroidSQLiteDriver())
+        try {
+            val parent = "/storage/emulated/0/Docs"
+            val f1 = FileEntry(
+                volumeId = "internal",
+                parentPath = parent,
+                name = "keep.txt",
+                path = "$parent/keep.txt",
+                extension = "txt",
+                sizeBytes = 10L,
+                modifiedAtMillis = 1000L,
+                isDirectory = false,
+                isHidden = false,
+                category = FileCategory.DOCUMENTS,
+                mimeType = "text/plain",
+            )
+            val f2 = FileEntry(
+                volumeId = "internal",
+                parentPath = parent,
+                name = "deleted.txt",
+                path = "$parent/deleted.txt",
+                extension = "txt",
+                sizeBytes = 20L,
+                modifiedAtMillis = 1000L,
+                isDirectory = false,
+                isHidden = false,
+                category = FileCategory.DOCUMENTS,
+                mimeType = "text/plain",
+            )
+            db.upsertEntriesBatch(listOf(f1, f2))
+            assertEquals(2L, db.countTotalIndexedEntries())
+
+            // Simulate folder change where deleted.txt was removed
+            db.upsertScannedBatch(
+                entries = listOf(f1),
+                dirMtimes = listOf(parent to 2000L),
+                volumeId = "internal",
+                pruneDirs = listOf(parent to setOf(f1.path)),
+            )
+
+            val remaining = db.queryDirectoryPaginated(parent, SortSpec(), showHidden = false)
+            assertEquals(1, remaining.size)
+            assertEquals("keep.txt", remaining.first().name)
+
+            val staleSearch = db.searchEntries(
+                parsed = SearchQueryParser.parse("deleted"),
+                scope = SearchScope.ALL_DEVICE,
+                currentFolderPath = parent,
+            )
+            assertTrue(staleSearch.isEmpty())
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `legacy FTS5 schema with path column migrates cleanly to name-only FTS5`() = runBlocking {
+        val dbFile = File(tempFolder.root, "legacy_migrate.db")
+        val driver = AndroidSQLiteDriver()
+        val fts5Supported = runCatching {
+            driver.open(dbFile.absolutePath).use { conn ->
+                conn.execSQL(
+                    """
+                    CREATE TABLE entries (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        volume_id TEXT NOT NULL,
+                        parent_path TEXT NOT NULL,
+                        name TEXT NOT NULL,
+                        path TEXT UNIQUE NOT NULL,
+                        ext TEXT NOT NULL DEFAULT '',
+                        size INTEGER NOT NULL DEFAULT 0,
+                        mtime INTEGER NOT NULL DEFAULT 0,
+                        is_dir INTEGER NOT NULL DEFAULT 0,
+                        is_hidden INTEGER NOT NULL DEFAULT 0,
+                        category TEXT NOT NULL,
+                        mime_type TEXT NOT NULL,
+                        is_saf INTEGER NOT NULL DEFAULT 0,
+                        is_cloud INTEGER NOT NULL DEFAULT 0,
+                        is_trashed INTEGER NOT NULL DEFAULT 0
+                    );
+                    """.trimIndent()
+                )
+                conn.execSQL(
+                    "INSERT INTO entries(volume_id, parent_path, name, path, category, mime_type) VALUES ('internal', '/storage/emulated/0/Download', 'invoice.pdf', '/storage/emulated/0/Download/invoice.pdf', 'DOCUMENTS', 'application/pdf');"
+                )
+                conn.execSQL(
+                    """
+                    CREATE VIRTUAL TABLE entries_fts USING fts5(
+                        name,
+                        path,
+                        content='entries',
+                        content_rowid='id',
+                        tokenize='unicode61'
+                    );
+                    """.trimIndent()
+                )
+            }
+            true
+        }.getOrDefault(false)
+
+        val migrated = NexoIndexDatabase(dbFile.absolutePath, driver)
+        try {
+            val found = migrated.searchEntries(
+                parsed = SearchQueryParser.parse("invoice"),
+                scope = SearchScope.ALL_DEVICE,
+                currentFolderPath = "/",
+            )
+            assertEquals(1, found.size)
+            assertFalse(found.first().name.isBlank())
+            if (fts5Supported) {
+                assertTrue(found.first().name == "invoice.pdf")
+            }
+        } finally {
+            migrated.close()
+        }
+    }
+
+    @Test
+    fun `IndexingEngine completes full scan and incremental rescan with deletion pruning`() = runBlocking {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val root = tempFolder.newFolder("vol_root")
+        val docsDir = File(root, "Documents").apply { mkdirs() }
+        val fileA = File(docsDir, "alpha.txt").apply { writeText("hello") }
+        val fileB = File(docsDir, "beta.txt").apply { writeText("world") }
+
+        val dbFile = File(tempFolder.root, "engine_test.db")
+        val db = NexoIndexDatabase(dbFile.absolutePath, AndroidSQLiteDriver())
+        val gateway = FileAccessGateway(context)
+        val cache = CacheEngine()
+        val orchestrator = CentralTaskOrchestrator()
+        val engine = IndexingEngine(db, gateway, cache, orchestrator, context = null)
+
+        try {
+            val vol = StorageVolumeInfo(
+                id = "test_vol",
+                label = "Test",
+                rootPath = root.absolutePath,
+                type = StorageSourceType.INTERNAL,
+                totalBytes = 1_000_000L,
+                availableBytes = 500_000L,
+                isAvailable = true,
+            )
+
+            engine.startBackgroundIndex(listOf(vol), rebuild = true)
+            var waited = 0
+            while (!engine.progress.value.isComplete && waited < 100) {
+                delay(50)
+                waited++
+            }
+            assertTrue(engine.progress.value.isComplete)
+            // Documents folder + alpha.txt + beta.txt = 3 entries
+            assertEquals(3L, db.countTotalIndexedEntries())
+
+            // Delete beta.txt and bump folder mtime explicitly for deterministic filesystem timestamp change
+            fileB.delete()
+            docsDir.setLastModified(System.currentTimeMillis() + 5_000L)
+
+            engine.startBackgroundIndex(listOf(vol), rebuild = false)
+            waited = 0
+            while (!engine.progress.value.isComplete && waited < 100) {
+                delay(50)
+                waited++
+            }
+            assertTrue(engine.progress.value.isComplete)
+            // Only Documents + alpha.txt should remain
+            assertEquals(2L, db.countTotalIndexedEntries())
+            val docsEntries = db.queryDirectoryPaginated(docsDir.absolutePath, SortSpec(), showHidden = true)
+            assertEquals(listOf(fileA.name), docsEntries.map { it.name })
+        } finally {
+            db.close()
+        }
+    }
+}

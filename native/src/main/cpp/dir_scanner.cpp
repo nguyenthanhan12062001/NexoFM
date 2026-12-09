@@ -1,7 +1,7 @@
 #include <cstdint>
 #include <cstring>
 #include <dirent.h>
-#include <string>
+#include <fcntl.h>
 #include <sys/stat.h>
 
 namespace nexo {
@@ -14,6 +14,11 @@ inline void writeInt32(uint8_t* dst, int32_t v) {
 inline void writeInt64(uint8_t* dst, int64_t v) {
     std::memcpy(dst, &v, sizeof(v));
 }
+
+inline int64_t statMtimeMillis(const struct stat& st) {
+    return static_cast<int64_t>(st.st_mtim.tv_sec) * 1000LL +
+           static_cast<int64_t>(st.st_mtim.tv_nsec) / 1000000LL;
+}
 } // namespace
 
 /**
@@ -25,6 +30,11 @@ inline void writeInt64(uint8_t* dst, int64_t v) {
  *   [8 bytes] int64 mtimeMillis
  *   [2 bytes] uint16 nameLengthBytes
  *   [N bytes] UTF-8 filename
+ *
+ * Returns:
+ *   0  on success
+ *  -1  if opendir failed
+ *  -5  if bufferCapacity was insufficient (caller may retry with larger buffer)
  */
 int scanDirectoryChunked(
     const char* dirPath,
@@ -38,12 +48,9 @@ int scanDirectoryChunked(
     DIR* dir = opendir(dirPath);
     if (!dir) return -1;
 
+    const int dfd = dirfd(dir);
     int32_t offset = 4; // reserve 4 bytes for entry count
     int32_t count = 0;
-    std::string basePath(dirPath);
-    if (!basePath.empty() && basePath.back() != '/') {
-        basePath.push_back('/');
-    }
 
     struct dirent* entry;
     while ((entry = readdir(dir)) != nullptr) {
@@ -60,7 +67,8 @@ int scanDirectoryChunked(
         if (nameLen > 4096) continue;
         int32_t recordSize = 1 + 8 + 8 + 2 + static_cast<int32_t>(nameLen);
         if (offset + recordSize > bufferCapacity) {
-            break; // Buffer full for this chunk
+            closedir(dir);
+            return -5;
         }
 
         bool isDir = (entry->d_type == DT_DIR);
@@ -70,11 +78,10 @@ int scanDirectoryChunked(
 
         if (eagerStat || entry->d_type == DT_UNKNOWN || entry->d_type == DT_LNK) {
             struct stat st {};
-            std::string fullPath = basePath + name;
-            if (lstat(fullPath.c_str(), &st) == 0) {
+            if (dfd >= 0 && fstatat(dfd, name, &st, AT_SYMLINK_NOFOLLOW) == 0) {
                 isDir = S_ISDIR(st.st_mode);
                 size = isDir ? 0 : static_cast<int64_t>(st.st_size);
-                mtimeMillis = static_cast<int64_t>(st.st_mtime) * 1000LL;
+                mtimeMillis = statMtimeMillis(st);
                 hasStat = true;
             }
         }

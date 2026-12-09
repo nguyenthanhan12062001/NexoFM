@@ -1,31 +1,51 @@
 package com.nexo.filemanager.index
 
+import android.content.Context
 import android.os.FileObserver
+import android.provider.MediaStore
+import com.nexo.filemanager.core.format.FileClassifier
 import com.nexo.filemanager.core.model.FileEntry
 import com.nexo.filemanager.core.model.IndexProgress
+import com.nexo.filemanager.core.model.StorageSourceType
 import com.nexo.filemanager.core.model.StorageVolumeInfo
 import com.nexo.filemanager.fileaccess.FileAccessGateway
+import com.nexo.filemanager.nativecore.NativeCore
+import com.nexo.filemanager.nativecore.ScannedTreeDirBlock
 import com.nexo.filemanager.orchestrator.CentralTaskOrchestrator
 import com.nexo.filemanager.orchestrator.TaskGroup
 import com.nexo.filemanager.orchestrator.TaskPriority
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import java.io.File
-import java.util.ArrayDeque
 
 /**
- * Coordinates initial & incremental background scanning via CentralTaskOrchestrator,
- * batches SQLite writes (1000 rows/tx), saves resume checkpoints, and scopes FileObserver
- * strictly to the active directory to avoid inotify watch exhaustion.
+ * High-throughput background indexing engine combining:
+ * - Bulk SQLite FTS5 trigger/index deferral on initial & rebuild scans
+ * - Optional MediaStore pre-warm for sub-second initial visibility of primary storage files
+ * - Producer-consumer Channel pipeline fed by C++ multi-threaded fstatat tree scanner
+ * - Folder mtime caching + stale-file pruning on incremental rescans
+ * - Active-directory FileObserver for instant incremental invalidation
  */
 class IndexingEngine(
     private val database: NexoIndexDatabase,
-    private val gateway: FileAccessGateway,
+    @Suppress("unused") private val gateway: FileAccessGateway,
     private val cache: CacheEngine,
     private val orchestrator: CentralTaskOrchestrator,
+    private val context: Context? = null,
 ) {
+    companion object {
+        private const val SQLITE_BATCH_TARGET = 5_000
+        private const val DIR_MTIME_BATCH_TARGET = 500
+        private const val UI_EMIT_INTERVAL_MS = 100L
+    }
+
     private val _progress = MutableStateFlow(IndexProgress())
     val progress: StateFlow<IndexProgress> = _progress.asStateFlow()
 
@@ -47,6 +67,9 @@ class IndexingEngine(
 
     fun startBackgroundIndex(volumes: List<StorageVolumeInfo>, rebuild: Boolean = false) {
         activeTaskId?.let { orchestrator.cancel(it) }
+        _progress.update {
+            it.copy(isScanning = true, isPaused = false, isComplete = false)
+        }
         val taskId = orchestrator.submit(
             title = if (rebuild) "Rebuilding File Index" else "Indexing Storage",
             group = TaskGroup.INDEXING,
@@ -58,63 +81,163 @@ class IndexingEngine(
                 cache.clearAll()
             }
             val excluded = database.getExcludedPaths()
-            _progress.update {
-                it.copy(isScanning = true, isPaused = false, isComplete = false)
-            }
+            val initialCount = if (rebuild) 0L else database.countTotalIndexedEntries()
+            val useBulkMode = rebuild || initialCount == 0L
 
-            var totalIndexed = if (rebuild) 0L else database.countTotalIndexedEntries()
-            val batch = ArrayList<FileEntry>(1_000)
+            var totalIndexed = initialCount
             var lastUiEmitTime = 0L
 
-            for (vol in volumes) {
-                if (!vol.isAvailable || vol.rootPath.startsWith("content://")) continue
-                val queue = ArrayDeque<String>()
-                queue.add(vol.rootPath)
+            if (useBulkMode) {
+                database.beginBulkIndex()
+            }
 
-                while (queue.isNotEmpty()) {
-                    execCtx.checkPauseOrCancel()
-                    val dirPath = queue.removeFirst()
-                    if (excluded.any { dirPath.startsWith(it) }) continue
-
-                    val children = gateway.listDirectory(dirPath, vol.id, showHidden = true)
-                    for (entry in children) {
-                        batch.add(entry)
-                        if (entry.isDirectory && !entry.name.equals("Android", ignoreCase = false)) {
-                            queue.addLast(entry.path)
-                        }
+            try {
+                // Fast-path: pre-warm primary internal storage from OS MediaStore when index starts empty
+                if (initialCount == 0L && context != null) {
+                    val primaryVol = volumes.firstOrNull {
+                        it.isAvailable &&
+                            it.type == StorageSourceType.INTERNAL &&
+                            !it.rootPath.startsWith("content://")
                     }
-
-                    if (batch.size >= 1_000) {
-                        database.upsertEntriesBatch(batch)
-                        totalIndexed += batch.size
-                        batch.clear()
-                        database.saveIndexCheckpoint("last_dir", dirPath)
-
-                        val now = System.currentTimeMillis()
-                        if (now - lastUiEmitTime >= 32L) {
-                            lastUiEmitTime = now
-                            _progress.update {
-                                it.copy(
-                                    indexedCount = totalIndexed,
-                                    currentPath = dirPath,
-                                    isScanning = true,
-                                    isPaused = false,
-                                )
-                            }
-                            execCtx.updateProgress(
-                                progress = 0.5f,
-                                processedItems = totalIndexed,
-                                subtitle = dirPath,
-                            )
+                    if (primaryVol != null) {
+                        val prewarmed = prewarmFromMediaStore(
+                            appContext = context,
+                            volume = primaryVol,
+                            excluded = excluded,
+                            onBatchCommitted = { delta, samplePath ->
+                                totalIndexed += delta
+                                val now = System.currentTimeMillis()
+                                if (now - lastUiEmitTime >= UI_EMIT_INTERVAL_MS) {
+                                    lastUiEmitTime = now
+                                    emitScanProgress(totalIndexed, samplePath, execCtx)
+                                }
+                            },
+                            checkPauseOrCancel = { execCtx.checkPauseOrCancel() },
+                        )
+                        if (prewarmed > 0L) {
+                            emitScanProgress(totalIndexed, primaryVol.rootPath, execCtx)
                         }
                     }
                 }
-            }
 
-            if (batch.isNotEmpty()) {
-                database.upsertEntriesBatch(batch)
-                totalIndexed += batch.size
-                batch.clear()
+                // Deep multi-threaded C++ / parallel JVM tree crawl per volume
+                for (vol in volumes) {
+                    if (!vol.isAvailable || vol.rootPath.startsWith("content://")) continue
+                    execCtx.checkPauseOrCancel()
+
+                    val knownDirMtimes = if (useBulkMode) {
+                        emptyMap()
+                    } else {
+                        database.getAllDirMtimes(vol.id)
+                    }
+
+                    val chunkChannel = Channel<List<ScannedTreeDirBlock>>(capacity = 4)
+                    val entriesBatch = ArrayList<FileEntry>(SQLITE_BATCH_TARGET)
+                    val dirMtimesBatch = ArrayList<Pair<String, Long>>(DIR_MTIME_BATCH_TARGET)
+                    val pruneDirsBatch = ArrayList<Pair<String, Set<String>>>(128)
+                    var latestDirPath = vol.rootPath
+
+                    coroutineScope {
+                        val producer = launch(Dispatchers.IO) {
+                            try {
+                                NativeCore.scanTreeToChannel(
+                                    rootPath = vol.rootPath,
+                                    includeHidden = true,
+                                    skipAndroidDir = true,
+                                    excludedPrefixes = excluded,
+                                    knownDirMtimes = knownDirMtimes,
+                                    outChannel = chunkChannel,
+                                    onPauseCheck = { execCtx.checkPauseOrCancel() },
+                                )
+                            } finally {
+                                chunkChannel.close()
+                            }
+                        }
+
+                        suspend fun flushBatch(includeCheckpoint: Boolean) {
+                            if (entriesBatch.isEmpty() && dirMtimesBatch.isEmpty() && pruneDirsBatch.isEmpty()) {
+                                return
+                            }
+                            database.upsertScannedBatch(
+                                entries = entriesBatch,
+                                dirMtimes = dirMtimesBatch,
+                                volumeId = vol.id,
+                                pruneDirs = pruneDirsBatch,
+                                checkpointDir = if (includeCheckpoint) latestDirPath else null,
+                            )
+                            totalIndexed += entriesBatch.size
+                            entriesBatch.clear()
+                            dirMtimesBatch.clear()
+                            pruneDirsBatch.clear()
+
+                            val now = System.currentTimeMillis()
+                            if (now - lastUiEmitTime >= UI_EMIT_INTERVAL_MS) {
+                                lastUiEmitTime = now
+                                emitScanProgress(totalIndexed, latestDirPath, execCtx)
+                            }
+                            yield()
+                        }
+
+                        for (blocks in chunkChannel) {
+                            execCtx.checkPauseOrCancel()
+                            for (block in blocks) {
+                                val parentBase = block.parentPath.trimEnd('/')
+                                val prefix = if (parentBase.isEmpty()) "/" else "$parentBase/"
+                                latestDirPath = block.parentPath
+
+                                if (block.dirMtimeMillis > 0L) {
+                                    dirMtimesBatch.add(block.parentPath to block.dirMtimeMillis)
+                                }
+
+                                val prunePaths = if (!useBulkMode && block.isCompleteSingleChunk) {
+                                    HashSet<String>(block.entries.size * 2 + 1)
+                                } else null
+
+                                for (item in block.entries) {
+                                    val fullPath = prefix + item.name
+                                    prunePaths?.add(fullPath)
+                                    val ext = FileClassifier.extractExtension(item.name, item.isDirectory)
+                                    val (category, mimeType) = FileClassifier.classifyAndMimeNormalized(ext, item.isDirectory)
+                                    entriesBatch.add(
+                                        FileEntry(
+                                            volumeId = vol.id,
+                                            parentPath = block.parentPath,
+                                            name = item.name,
+                                            path = fullPath,
+                                            extension = ext,
+                                            sizeBytes = item.sizeBytes,
+                                            modifiedAtMillis = item.modifiedAtMillis,
+                                            isDirectory = item.isDirectory,
+                                            isHidden = item.isHidden,
+                                            category = category,
+                                            mimeType = mimeType,
+                                            isSafUri = false,
+                                        )
+                                    )
+                                }
+
+                                if (prunePaths != null) {
+                                    pruneDirsBatch.add(block.parentPath to prunePaths)
+                                }
+                            }
+
+                            @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+                            val shouldFlush = entriesBatch.size >= SQLITE_BATCH_TARGET ||
+                                dirMtimesBatch.size >= DIR_MTIME_BATCH_TARGET ||
+                                (chunkChannel.isEmpty && entriesBatch.isNotEmpty())
+                            if (shouldFlush) {
+                                flushBatch(includeCheckpoint = true)
+                            }
+                        }
+
+                        producer.join()
+                        flushBatch(includeCheckpoint = true)
+                    }
+                }
+            } finally {
+                if (useBulkMode) {
+                    database.endBulkIndex(rebuildFts = true)
+                }
             }
 
             val completedAt = System.currentTimeMillis()
@@ -132,6 +255,114 @@ class IndexingEngine(
             }
         }
         activeTaskId = taskId
+    }
+
+    private fun emitScanProgress(
+        totalIndexed: Long,
+        dirPath: String,
+        execCtx: com.nexo.filemanager.orchestrator.TaskExecutionContext,
+    ) {
+        _progress.update {
+            it.copy(
+                indexedCount = totalIndexed,
+                currentPath = dirPath,
+                isScanning = true,
+                isPaused = false,
+            )
+        }
+        execCtx.updateProgress(
+            progress = 0.5f,
+            processedItems = totalIndexed,
+            subtitle = dirPath,
+        )
+    }
+
+    private suspend fun prewarmFromMediaStore(
+        appContext: Context,
+        volume: StorageVolumeInfo,
+        excluded: List<String>,
+        onBatchCommitted: (Int, String) -> Unit,
+        checkPauseOrCancel: suspend () -> Unit,
+    ): Long {
+        val rootPrefix = volume.rootPath.trimEnd('/') + "/"
+        val androidScopedPrefix = rootPrefix + "Android/"
+        var prewarmedCount = 0L
+
+        runCatching {
+            val uri = MediaStore.Files.getContentUri("external")
+            @Suppress("DEPRECATION")
+            val projection = arrayOf(
+                MediaStore.Files.FileColumns.DATA,
+                MediaStore.Files.FileColumns.SIZE,
+                MediaStore.Files.FileColumns.DATE_MODIFIED,
+                MediaStore.Files.FileColumns.MIME_TYPE,
+            )
+            val batch = ArrayList<FileEntry>(SQLITE_BATCH_TARGET)
+            @Suppress("DEPRECATION")
+            appContext.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+                val dataIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
+                val sizeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
+                val modIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATE_MODIFIED)
+                val mimeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.MIME_TYPE)
+                if (dataIdx < 0) return@use
+
+                while (cursor.moveToNext()) {
+                    checkPauseOrCancel()
+                    val fullPath = cursor.getString(dataIdx) ?: continue
+                    if (!fullPath.startsWith(rootPrefix) || fullPath.startsWith(androidScopedPrefix)) continue
+                    if (excluded.any { fullPath.startsWith(it) }) continue
+
+                    val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
+                    val rawMime = if (mimeIdx >= 0) cursor.getString(mimeIdx) else null
+                    // Skip 0-byte untyped rows that may represent folders in MediaStore
+                    if (size <= 0L && rawMime.isNullOrBlank()) continue
+
+                    val lastSlash = fullPath.lastIndexOf('/')
+                    if (lastSlash <= 0 || lastSlash >= fullPath.length - 1) continue
+                    val parentPath = fullPath.substring(0, lastSlash)
+                    val name = fullPath.substring(lastSlash + 1)
+                    val mtimeMillis = if (modIdx >= 0) cursor.getLong(modIdx) * 1000L else 0L
+                    val ext = FileClassifier.extractExtension(name, isDirectory = false)
+                    val (category, guessedMime) = FileClassifier.classifyAndMimeNormalized(ext, isDirectory = false)
+
+                    batch.add(
+                        FileEntry(
+                            volumeId = volume.id,
+                            parentPath = parentPath,
+                            name = name,
+                            path = fullPath,
+                            extension = ext,
+                            sizeBytes = size,
+                            modifiedAtMillis = mtimeMillis,
+                            isDirectory = false,
+                            isHidden = name.startsWith("."),
+                            category = category,
+                            mimeType = rawMime?.takeIf { it.isNotBlank() } ?: guessedMime,
+                            isSafUri = false,
+                        )
+                    )
+
+                    if (batch.size >= SQLITE_BATCH_TARGET) {
+                        val sizeNow = batch.size
+                        database.upsertEntriesBatch(batch)
+                        prewarmedCount += sizeNow
+                        batch.clear()
+                        onBatchCommitted(sizeNow, parentPath)
+                        yield()
+                    }
+                }
+            }
+
+            if (batch.isNotEmpty()) {
+                val sizeNow = batch.size
+                val lastParent = batch.last().parentPath
+                database.upsertEntriesBatch(batch)
+                prewarmedCount += sizeNow
+                batch.clear()
+                onBatchCommitted(sizeNow, lastParent)
+            }
+        }
+        return prewarmedCount
     }
 
     fun pauseIndex() {

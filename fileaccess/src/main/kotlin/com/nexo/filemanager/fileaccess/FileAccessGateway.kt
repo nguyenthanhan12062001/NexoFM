@@ -49,6 +49,7 @@ class FileAccessGateway(
         return scanned.map { item ->
             val fullPath = if (base.isEmpty()) "/${item.name}" else "$base/${item.name}"
             val ext = FileClassifier.extractExtension(item.name, item.isDirectory)
+            val (category, mimeType) = FileClassifier.classifyAndMimeNormalized(ext, item.isDirectory)
             FileEntry(
                 volumeId = volumeId,
                 parentPath = base.ifEmpty { "/" },
@@ -59,8 +60,8 @@ class FileAccessGateway(
                 modifiedAtMillis = item.modifiedAtMillis,
                 isDirectory = item.isDirectory,
                 isHidden = item.isHidden,
-                category = FileClassifier.classify(ext, item.isDirectory),
-                mimeType = FileClassifier.guessMimeType(ext, item.isDirectory),
+                category = category,
+                mimeType = mimeType,
                 isSafUri = false,
             )
         }
