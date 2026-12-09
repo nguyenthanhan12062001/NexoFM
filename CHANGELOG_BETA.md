@@ -2,6 +2,22 @@
 
 _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `beta` hoàn toàn tách biệt._
 
+## 2.5.0-beta.1 (Code: 20501) — 2026-12-09
+- **Kênh:** `beta` · **Tag:** `v2.5.0-beta.1`
+- Beta 2.5.0 series building on archive engine, thumbnail loaders, and streamlined settings.
+
+## 2.4.0-beta.1 (Code: 20401) — 2026-12-09
+- **Kênh:** `beta` · **Tag:** `v2.4.0-beta.1`
+- Beta 2.4.0 series for multi-language localization and UI polish.
+
+## 2.3.0-beta.1 (Code: 20301) — 2026-12-09
+- **Kênh:** `beta` · **Tag:** `v2.3.0-beta.1`
+- Detailed settings configuration and archive engine performance optimization.
+
+## 2.2.0-beta.1 (Code: 20201) — 2026-12-09
+- **Kênh:** `beta` · **Tag:** `v2.2.0-beta.1`
+- Dynamic scrollbars integration for Browse, Search, and Tasks lists.
+
 ## 2.1.0-beta.1 (Code: 20101) — 2026-12-09
 - **Kênh:** `beta` · **Tag:** `v2.1.0-beta.1`
 - Beta 2.1.0 series building on Nexo File 2.0 redesign and auto-update reliability improvements.

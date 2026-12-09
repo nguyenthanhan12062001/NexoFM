@@ -30,6 +30,7 @@ enum class TaskGroup {
     SEARCH_QUERY,
     INDEXING,
     FILE_MUTATION,
+    ARCHIVE_OPERATION,
     UPDATE_DOWNLOAD,
 }
 

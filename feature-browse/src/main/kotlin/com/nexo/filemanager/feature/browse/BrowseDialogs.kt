@@ -3,11 +3,13 @@ package com.nexo.filemanager.feature.browse
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -17,14 +19,20 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -90,7 +98,7 @@ internal fun PreviewPanelContent(
         when {
             entry.isCloudOnly -> {
                 Text(
-                    text = "Cloud-only file: automatic download skipped to protect data and latency.",
+                    text = stringResource(R.string.browse_cloud_only_preview),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -114,7 +122,7 @@ internal fun PreviewPanelContent(
                         .height(290.dp),
                 ) {
                     Text(
-                        text = textContent.ifEmpty { "(Empty file)" },
+                        text = textContent.ifEmpty { stringResource(R.string.browse_empty_file) },
                         style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMono),
                         modifier = Modifier
                             .padding(12.dp)
@@ -169,6 +177,8 @@ internal fun EntryContextMenuSheet(
     onMove: () -> Unit,
     onRename: () -> Unit,
     onShare: () -> Unit,
+    onCompress: () -> Unit = {},
+    onExtract: (() -> Unit)? = null,
     onCopyPath: () -> Unit,
     onPinFolder: () -> Unit,
     onProperties: () -> Unit,
@@ -199,7 +209,7 @@ internal fun EntryContextMenuSheet(
                         maxLines = 1,
                     )
                     Text(
-                        text = if (entry.isDirectory) "Folder" else ByteSizeFormatter.format(entry.sizeBytes),
+                        text = if (entry.isDirectory) stringResource(R.string.folder_label) else ByteSizeFormatter.format(entry.sizeBytes),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -215,6 +225,18 @@ internal fun EntryContextMenuSheet(
                 },
                 leadingContent = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
                 modifier = Modifier.clickableRow { onDismiss(); onOpen() },
+            )
+            if (onExtract != null || entry.category == FileCategory.ARCHIVES || entry.extension.lowercase() in listOf("zip", "7z", "tar", "gz", "tgz", "rar")) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.action_extract)) },
+                    leadingContent = { Icon(Icons.Rounded.Unarchive, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickableRow { onDismiss(); onExtract?.invoke() ?: onOpen() },
+                )
+            }
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.action_compress)) },
+                leadingContent = { Icon(Icons.Rounded.FolderZip, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                modifier = Modifier.clickableRow { onDismiss(); onCompress() },
             )
             ListItem(
                 headlineContent = { Text(stringResource(R.string.action_copy)) },
@@ -304,6 +326,325 @@ internal fun TextPromptDialog(
 }
 
 @Composable
+internal fun CompressDialog(
+    initialName: String,
+    destinationDir: String,
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, format: String, destDir: String) -> Unit,
+) {
+    BackHandler(onBack = onDismiss)
+    var name by remember(initialName) { mutableStateOf(initialName) }
+    var selectedFormat by remember { mutableStateOf("ZIP") }
+    var destDir by remember(destinationDir) { mutableStateOf(destinationDir) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.dialog_compress_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.dialog_compress_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = stringResource(R.string.dialog_compress_format),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("ZIP").forEach { fmt ->
+                        FilterChip(
+                            selected = selectedFormat == fmt,
+                            onClick = { selectedFormat = fmt },
+                            label = { Text(fmt) },
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = destDir,
+                    onValueChange = { destDir = it },
+                    label = { Text(stringResource(R.string.dialog_compress_dest)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (name.isNotBlank()) {
+                        val ext = selectedFormat.lowercase()
+                        val finalName = if (name.endsWith(".$ext", ignoreCase = true)) name else "$name.$ext"
+                        onConfirm(finalName, selectedFormat, destDir.trim())
+                    }
+                }
+            ) {
+                Text(stringResource(R.string.action_compress))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+internal fun ExtractActionDialog(
+    archiveEntry: FileEntry,
+    onDismiss: () -> Unit,
+    onExtractHere: () -> Unit,
+    onExtractTo: () -> Unit,
+    onBrowseContents: () -> Unit,
+) {
+    BackHandler(onBack = onDismiss)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(archiveEntry.name) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.dialog_extract_here)) },
+                    leadingContent = { Icon(Icons.Rounded.Unarchive, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { onDismiss(); onExtractHere() },
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.dialog_extract_to)) },
+                    leadingContent = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
+                    modifier = Modifier.clickable { onDismiss(); onExtractTo() },
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.dialog_browse_contents)) },
+                    leadingContent = { Icon(Icons.Rounded.FolderZip, contentDescription = null) },
+                    modifier = Modifier.clickable { onDismiss(); onBrowseContents() },
+                )
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+internal fun ArchiveViewerSheet(
+    archiveName: String,
+    entries: List<com.nexo.filemanager.core.model.ArchiveEntry>,
+    isLoading: Boolean,
+    onDismiss: () -> Unit,
+    onOpenEntry: (com.nexo.filemanager.core.model.ArchiveEntry) -> Unit,
+    onExtractAll: () -> Unit,
+) {
+    BackHandler(onBack = onDismiss)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 24.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = archiveName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = stringResource(R.string.archive_items_count, entries.size),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Button(onClick = { onDismiss(); onExtractAll() }) {
+                    Icon(Icons.Rounded.Unarchive, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.archive_extract_all))
+                }
+            }
+            HorizontalDivider()
+            if (entries.isEmpty() && isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(200.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(stringResource(R.string.archive_reading))
+                }
+            } else if (entries.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(200.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(stringResource(R.string.archive_empty))
+                }
+            } else {
+                androidx.compose.foundation.lazy.LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp),
+                ) {
+                    items(entries.size) { idx ->
+                        val item = entries[idx]
+                        ListItem(
+                            headlineContent = { Text(item.name, maxLines = 1) },
+                            supportingContent = {
+                                Text(
+                                    if (item.isDirectory) stringResource(R.string.folder_label) else ByteSizeFormatter.format(item.sizeBytes),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            },
+                            leadingContent = {
+                                Icon(
+                                    if (item.isDirectory) Icons.Rounded.FolderOpen else Icons.Rounded.Description,
+                                    contentDescription = null,
+                                    tint = if (item.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            modifier = Modifier.clickable {
+                                if (!item.isDirectory) onOpenEntry(item)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ConflictResolutionDialog(
+    targetFileName: String,
+    onDismiss: () -> Unit,
+    onResolve: (resolution: com.nexo.filemanager.orchestrator.FileErrorResolution, applyToAll: Boolean) -> Unit,
+) {
+    BackHandler(onBack = onDismiss)
+    var applyToAll by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.conflict_title))
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.conflict_message, targetFileName),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { applyToAll = !applyToAll },
+                ) {
+                    Checkbox(checked = applyToAll, onCheckedChange = { applyToAll = it })
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.conflict_apply_all), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    onResolve(com.nexo.filemanager.orchestrator.FileErrorResolution.KEEP_BOTH, applyToAll)
+                }) {
+                    Text(stringResource(R.string.conflict_keep_both))
+                }
+                Button(onClick = {
+                    onResolve(com.nexo.filemanager.orchestrator.FileErrorResolution.OVERWRITE, applyToAll)
+                }) {
+                    Text(stringResource(R.string.conflict_overwrite))
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                onResolve(com.nexo.filemanager.orchestrator.FileErrorResolution.SKIP, applyToAll)
+            }) {
+                Text(stringResource(R.string.conflict_skip))
+            }
+        },
+    )
+}
+
+@Composable
+internal fun InteractivePasteDialog(
+    count: Int,
+    isMove: Boolean,
+    sourceDir: String,
+    destinationDir: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    BackHandler(onBack = onDismiss)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(
+                    if (isMove) R.string.paste_confirm_move_title else R.string.paste_confirm_copy_title
+                )
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(
+                        if (isMove) R.string.paste_confirm_move_desc else R.string.paste_confirm_copy_desc,
+                        count,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = stringResource(R.string.paste_source_dir, sourceDir),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.paste_dest_dir, destinationDir),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onDismiss(); onConfirm() }) {
+                Text(stringResource(R.string.action_paste))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+
+@Composable
 internal fun PropertiesDialog(
     target: FileEntry,
     onDismiss: () -> Unit,
@@ -315,20 +656,20 @@ internal fun PropertiesDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Path: ${target.path}",
+                    stringResource(R.string.prop_path, target.path),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "Size: ${ByteSizeFormatter.format(target.sizeBytes)}",
+                    stringResource(R.string.prop_size, ByteSizeFormatter.format(target.sizeBytes)),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    "MIME: ${target.mimeType}",
+                    stringResource(R.string.prop_mime, target.mimeType),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    "Modified: ${DateFormat.getDateTimeInstance().format(Date(target.modifiedAtMillis))}",
+                    stringResource(R.string.prop_modified, DateFormat.getDateTimeInstance().format(Date(target.modifiedAtMillis))),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -360,7 +701,7 @@ internal fun DestinationPickerDialog(
                 OutlinedTextField(
                     value = customDest,
                     onValueChange = { customDest = it },
-                    label = { Text("Destination folder") },
+                    label = { Text(stringResource(R.string.dialog_compress_dest)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

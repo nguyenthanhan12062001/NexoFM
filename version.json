@@ -3,31 +3,31 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "2.3.0",
-    "versionCode": 20302,
+    "versionName": "2.4.0",
+    "versionCode": 20402,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-09",
-    "tag": "v2.3.0",
+    "tag": "v2.4.0",
     "status": "released",
-    "apkName": "nexo-file-stable-2.3.0.apk",
+    "apkName": "nexo-file-stable-2.4.0.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 2.3.0: Đồng bộ hóa toàn diện ngôn ngữ tiếng Việt và tiếng Anh cho tất cả thiết lập mới (Chung, Giao diện, Quản lý tệp, Nén), tối ưu giao diện cài đặt và cập nhật ứng dụng.",
-      "en": "Release 2.3.0: Complete bilingual localization synchronization (Vietnamese and English) across all extended settings (General, Interface, File Management, Compression) and refined settings UI."
+      "vi": "Phiên bản 2.4.0: Hoàn thiện công cụ nén/giải nén ZIP và xem trực tiếp nội dung archive, hộp thoại xử lý xung đột ghi đè & dán tương tác, xác nhận hủy tác vụ, cuộn nhanh một ngón, bộ nạp ảnh thu nhỏ PDF/Video/Nhạc/APK, cùng màn hình Cài đặt được tinh gọn và đồng bộ.",
+      "en": "Release 2.4.0: Added streaming ZIP compression/extraction and direct archive preview, overwrite conflict & interactive paste dialogs, task cancel confirmation, one-finger fast scroll, PDF/Video/Audio/APK thumbnail loaders, and streamlined synchronized Settings UI."
     }
   },
   "beta": {
-    "versionName": "2.4.0-beta.1",
-    "versionCode": 20401,
+    "versionName": "2.5.0-beta.1",
+    "versionCode": 20501,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-09",
-    "tag": "v2.4.0-beta.1",
+    "tag": "v2.5.0-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-2.4.0-beta.1.apk",
+    "apkName": "nexo-file-beta-2.5.0-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 2.4.0-beta.1: Tiếp tục thử nghiệm các tối ưu hóa giao diện và hệ thống localization đa ngôn ngữ.",
-      "en": "Beta 2.4.0-beta.1: Ongoing testing of UI refinements and multi-language localization framework."
+      "vi": "Bản thử nghiệm 2.5.0-beta.1: Tiếp tục cải thiện hiệu năng duyệt tệp, nén/giải nén và trải nghiệm cài đặt.",
+      "en": "Beta 2.5.0-beta.1: Ongoing performance refinements for file browsing, archive engine, and settings experience."
     }
   },
   "history": [
@@ -142,6 +142,22 @@
       "releaseDate": "2026-12-09",
       "tag": "v2.4.0-beta.1",
       "notes": "Beta 2.4.0 series for multi-language localization and UI polish."
+    },
+    {
+      "channel": "stable",
+      "versionName": "2.4.0",
+      "versionCode": 20402,
+      "releaseDate": "2026-12-09",
+      "tag": "v2.4.0",
+      "notes": "Streaming ZIP archive compression/extraction & direct viewer, overwrite conflict & interactive paste dialogs, task cancel confirmation, one-finger fast scroll, PDF/Video/Audio/APK thumbnail loaders, and streamlined synchronized Settings UI."
+    },
+    {
+      "channel": "beta",
+      "versionName": "2.5.0-beta.1",
+      "versionCode": 20501,
+      "releaseDate": "2026-12-09",
+      "tag": "v2.5.0-beta.1",
+      "notes": "Beta 2.5.0 series building on archive engine, thumbnail loaders, and streamlined settings."
     }
   ]
 }

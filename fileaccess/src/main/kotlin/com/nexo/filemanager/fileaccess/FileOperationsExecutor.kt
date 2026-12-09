@@ -89,7 +89,22 @@ class FileOperationsExecutor(
 
             var target = File(destFolder, srcFile.name)
             if (target.exists()) {
-                target = uniqueTargetFile(destFolder, srcFile.name)
+                val resolution = onConflictOrError(target.absolutePath, "File already exists: ${target.name}")
+                when (resolution) {
+                    FileErrorResolution.SKIP -> {
+                        skipped.add(srcPath)
+                        return@forEachIndexed
+                    }
+                    FileErrorResolution.OVERWRITE -> {
+                        target.deleteRecursively()
+                    }
+                    FileErrorResolution.KEEP_BOTH -> {
+                        target = uniqueTargetFile(destFolder, srcFile.name)
+                    }
+                    FileErrorResolution.RETRY -> {
+                        // proceed
+                    }
+                }
             }
 
             val useShizukuDirectly = canUseShizuku() && (

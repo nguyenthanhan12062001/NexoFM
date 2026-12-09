@@ -35,6 +35,9 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -96,11 +99,13 @@ fun TasksScreen(
     onClearCompleted: () -> Unit,
     onOpenTrash: () -> Unit,
     onDismissCoachmark: () -> Unit,
+    confirmBeforeCancel: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val spacing = LocalNexoSpacing.current
     val surfaces = LocalNexoSurfaces.current
     var selectedFilter by rememberSaveable { mutableStateOf(TaskFilter.ALL) }
+    var pendingCancelTaskId by remember { mutableStateOf<String?>(null) }
     val tasksListState = rememberLazyListState()
 
     val runningTasks = remember(tasks) {
@@ -219,7 +224,13 @@ fun TasksScreen(
                             task = task,
                             onPause = { onPauseTask(task.id) },
                             onResume = { onResumeTask(task.id) },
-                            onCancel = { onCancelTask(task.id) },
+                            onCancel = {
+                                if (confirmBeforeCancel) {
+                                    pendingCancelTaskId = task.id
+                                } else {
+                                    onCancelTask(task.id)
+                                }
+                            },
                         )
                     }
                 }
@@ -320,6 +331,30 @@ fun TasksScreen(
             }
         }
     }
+
+    pendingCancelTaskId?.let { taskId ->
+        AlertDialog(
+            onDismissRequest = { pendingCancelTaskId = null },
+            title = { Text(stringResource(R.string.action_cancel)) },
+            text = { Text(stringResource(R.string.dialog_cancel_task_confirm)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onCancelTask(taskId)
+                        pendingCancelTaskId = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingCancelTaskId = null }) {
+                    Text(stringResource(R.string.action_no))
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -366,7 +401,7 @@ private fun RunningTaskHeroCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val subtitle = task.subtitle.ifBlank { task.status.name }
+                    val subtitle = task.subtitle.ifBlank { taskStatusLabel(task.status) }
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.labelSmall,
@@ -436,7 +471,7 @@ private fun HistoryTaskRow(task: TaskRecord) {
                     .background(tint.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = task.status.name, tint = tint, modifier = Modifier.size(20.dp))
+                Icon(icon, contentDescription = taskStatusLabel(task.status), tint = tint, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -448,7 +483,7 @@ private fun HistoryTaskRow(task: TaskRecord) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = task.errorMessage ?: task.subtitle.ifBlank { task.status.name },
+                    text = task.errorMessage ?: task.subtitle.ifBlank { taskStatusLabel(task.status) },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (task.status == TaskStatus.FAILED) surfaces.dangerTint else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -462,6 +497,16 @@ private fun HistoryTaskRow(task: TaskRecord) {
             color = surfaces.subtleBorder.copy(alpha = 0.5f),
         )
     }
+}
+
+@Composable
+private fun taskStatusLabel(status: TaskStatus): String = when (status) {
+    TaskStatus.QUEUED -> stringResource(R.string.task_status_queued)
+    TaskStatus.RUNNING -> stringResource(R.string.task_status_running)
+    TaskStatus.PAUSED -> stringResource(R.string.task_status_paused)
+    TaskStatus.COMPLETED -> stringResource(R.string.task_status_completed)
+    TaskStatus.FAILED -> stringResource(R.string.task_status_failed)
+    TaskStatus.CANCELLED -> stringResource(R.string.task_status_cancelled)
 }
 
 @Composable

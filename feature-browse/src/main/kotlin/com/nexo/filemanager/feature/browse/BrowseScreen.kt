@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -122,6 +123,12 @@ data class BrowseClipboardUi(
 )
 
 @Immutable
+data class ConflictPromptUi(
+    val path: String,
+    val fileName: String,
+)
+
+@Immutable
 data class BrowseUiState(
     val currentPath: String = "/storage/emulated/0",
     val volumes: List<StorageVolumeInfo> = emptyList(),
@@ -142,6 +149,33 @@ data class BrowseUiState(
     val isRestrictedScopedFolder: Boolean = false,
     val shizukuStatus: ShizukuStatusSnapshot = ShizukuStatusSnapshot(),
     val clipboard: BrowseClipboardUi? = null,
+
+    // Settings-driven flags
+    val showFab: Boolean = true,
+    val transparentAddButtons: Boolean = false,
+    val listItemSize: String = "Medium",
+    val fontSize: String = "Normal",
+    val enableFastScroll: Boolean = true,
+    val showFavoritesPanel: Boolean = true,
+    val showParentDirectory: Boolean = true,
+    val showFileSize: Boolean = true,
+    val showFileDate: Boolean = true,
+    val showFileTime: Boolean = false,
+    val showThumbnails: Boolean = true,
+    val pdfThumbnails: Boolean = true,
+    val videoThumbnails: Boolean = true,
+    val musicArtwork: Boolean = true,
+    val apkIcons: Boolean = true,
+    val openFilesDirectlyFromArchive: Boolean = true,
+    val archiveDirectory: String = "/storage/emulated/0/Download",
+    val useCustomArchiveDir: Boolean = false,
+    val confirmBeforeOverwrite: Boolean = true,
+    val interactivePaste: Boolean = true,
+    val backButtonBehavior: String = "Parent Folder",
+    val pinnedFolders: List<Pair<String, String>> = emptyList(),
+    val activeArchiveForViewing: Pair<String, List<com.nexo.filemanager.core.model.ArchiveEntry>>? = null,
+    val isLoadingArchive: Boolean = false,
+    val activeConflict: ConflictPromptUi? = null,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -185,6 +219,13 @@ fun BrowseScreen(
     onCancelClipboard: () -> Unit = {},
     onDeleteSingle: (FileEntry) -> Unit = {},
     onShareSingle: (FileEntry) -> Unit = {},
+    onCompressSelected: (name: String, format: String, destDir: String) -> Unit = { _, _, _ -> },
+    onExtractArchive: (archivePath: String, destDir: String) -> Unit = { _, _ -> },
+    onBrowseArchiveContents: (FileEntry) -> Unit = {},
+    onOpenArchiveEntry: (archivePath: String, entry: com.nexo.filemanager.core.model.ArchiveEntry) -> Unit = { _, _ -> },
+    onExtractAllFromArchive: (archivePath: String) -> Unit = {},
+    onDismissArchiveViewer: () -> Unit = {},
+    onResolveConflict: (resolution: com.nexo.filemanager.orchestrator.FileErrorResolution, applyToAll: Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val surfaces = LocalNexoSurfaces.current
@@ -199,6 +240,10 @@ fun BrowseScreen(
     var propertiesTarget by remember { mutableStateOf<FileEntry?>(null) }
     var contextMenuTarget by remember { mutableStateOf<FileEntry?>(null) }
     var pendingTransferMode by remember { mutableStateOf<String?>(null) }
+    var showCompressDialog by remember { mutableStateOf(false) }
+    var extractTarget by remember { mutableStateOf<FileEntry?>(null) }
+    var showInteractivePasteDialog by remember { mutableStateOf(false) }
+    var pendingExtractDestination by remember { mutableStateOf<String?>(null) }
 
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
@@ -231,19 +276,26 @@ fun BrowseScreen(
         }
     }
 
-    // Back priority:
-    // 1. Modals/dialogs/context menu handle their own BackHandler
-    // 2. Preview panel/sheet
+    BackHandler(enabled = state.activeArchiveForViewing != null) {
+        onDismissArchiveViewer()
+    }
     BackHandler(enabled = state.previewEntry != null) {
         onDismissPreview()
     }
-    // 3. Multi-selection mode exits first while staying in the current directory
     BackHandler(enabled = isSelectionMode) {
         onClearSelection()
     }
-    // 4. Subfolders step up to parent directory down to storage root
-    BackHandler(enabled = !isSelectionMode && state.previewEntry == null && canNavigateUp) {
-        onNavigateUp()
+    BackHandler(enabled = !isSelectionMode && state.previewEntry == null && state.activeArchiveForViewing == null && canNavigateUp) {
+        if (state.backButtonBehavior == "Storage Root" || state.backButtonBehavior == "Root") {
+            val root = state.volumes.firstOrNull()?.rootPath ?: "/storage/emulated/0"
+            if (state.currentPath.trimEnd('/') != root.trimEnd('/')) {
+                onNavigateToPath(root)
+            } else {
+                onNavigateUp()
+            }
+        } else {
+            onNavigateUp()
+        }
     }
     // At storage root, Back pops NavHost back to previous tab!
 
@@ -299,7 +351,7 @@ fun BrowseScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Back",
+                                contentDescription = stringResource(R.string.cd_back),
                             )
                         }
                     },
@@ -356,7 +408,7 @@ fun BrowseScreen(
                                     .minimumInteractiveComponentSize()
                                     .testTag("browse_overflow_button"),
                             ) {
-                                Icon(Icons.Rounded.MoreVert, contentDescription = "Folder actions")
+                                Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.cd_folder_actions))
                             }
                             DropdownMenu(
                                 expanded = showOverflowMenu,
@@ -428,6 +480,7 @@ fun BrowseScreen(
                             if (state.entries.isNotEmpty()) onStartClipboardMove()
                             else pendingTransferMode = "MOVE"
                         },
+                        onCompress = { showCompressDialog = true },
                         onDelete = onDeleteSelected,
                         onRename = { renameTarget = it },
                         onProperties = { propertiesTarget = it },
@@ -436,17 +489,27 @@ fun BrowseScreen(
                 state.clipboard != null -> {
                     FloatingPasteBar(
                         clipboard = state.clipboard,
-                        onPasteHere = onPasteClipboardHere,
+                        onPasteHere = {
+                            if (state.interactivePaste) {
+                                showInteractivePasteDialog = true
+                            } else {
+                                onPasteClipboardHere()
+                            }
+                        },
                         onCancel = onCancelClipboard,
                     )
                 }
             }
         },
         floatingActionButton = {
-            if (!isSelectionMode && state.clipboard == null) {
+            if (state.showFab && !isSelectionMode && state.clipboard == null) {
                 FloatingActionButton(
                     onClick = { showNewFolderDialog = true },
-                    containerColor = MaterialTheme.colorScheme.primary,
+                    containerColor = if (state.transparentAddButtons) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     shape = MaterialTheme.shapes.medium,
                 ) {
@@ -460,6 +523,56 @@ fun BrowseScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
+            if (isExpandedScreen && state.showFavoritesPanel && state.pinnedFolders.isNotEmpty()) {
+                Surface(
+                    modifier = Modifier
+                        .width(200.dp)
+                        .fillMaxHeight(),
+                    color = surfaces.panelBase,
+                    border = BorderStroke(1.dp, surfaces.subtleBorder.copy(alpha = 0.5f)),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = stringResource(R.string.browse_favorites),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            items(state.pinnedFolders) { (pinName, pinPath) ->
+                                val isCur = state.currentPath.trimEnd('/') == pinPath.trimEnd('/')
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (isCur) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else Color.Transparent,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onNavigateToPath(pinPath) },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.PushPin,
+                                            contentDescription = null,
+                                            tint = if (isCur) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = pinName,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -483,9 +596,10 @@ fun BrowseScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box {
+                        val activeSortLabel = sortFieldLabel(state.sortSpec.primary)
                         ToolbarPill(
                             icon = Icons.AutoMirrored.Rounded.Sort,
-                            label = "${stringResource(R.string.browse_sort)} · ${state.sortSpec.primary.name.lowercase().replaceFirstChar { it.uppercase() }}",
+                            label = "${stringResource(R.string.browse_sort)} · $activeSortLabel",
                             trailingIcon = if (state.sortSpec.direction == SortDirection.ASC) {
                                 Icons.Rounded.ArrowUpward
                             } else {
@@ -501,7 +615,7 @@ fun BrowseScreen(
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            text = field.name.lowercase().replaceFirstChar { it.uppercase() },
+                                            text = sortFieldLabel(field),
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                                             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                         )
@@ -700,39 +814,61 @@ fun BrowseScreen(
                                         key = { it.path },
                                         contentType = { if (it.isDirectory) "dir_grid" else "file_grid" },
                                     ) { entry ->
+                                        val rowModel = FileRowUiModel(
+                                            entry = entry,
+                                            isSelected = entry.path in state.selectedPaths,
+                                            isSelectionMode = isSelectionMode,
+                                            listItemSize = state.listItemSize,
+                                            fontSize = state.fontSize,
+                                            showFileSize = state.showFileSize,
+                                            showFileDate = state.showFileDate,
+                                            showFileTime = state.showFileTime,
+                                            showThumbnails = state.showThumbnails,
+                                            pdfThumbnails = state.pdfThumbnails,
+                                            videoThumbnails = state.videoThumbnails,
+                                            musicArtwork = state.musicArtwork,
+                                            apkIcons = state.apkIcons,
+                                        )
+                                        val isArchiveFile = !entry.isDirectory && (
+                                            entry.category == FileCategory.ARCHIVES ||
+                                                entry.extension.lowercase() in listOf("zip", "7z", "tar", "gz", "tgz", "rar")
+                                            )
+                                        val handleEntryClick: () -> Unit = {
+                                            when {
+                                                isSelectionMode -> onToggleSelect(entry.path)
+                                                entry.isDirectory -> onEntryClick(entry)
+                                                isArchiveFile -> {
+                                                    if (state.openFilesDirectlyFromArchive) {
+                                                        onBrowseArchiveContents(entry)
+                                                    } else {
+                                                        extractTarget = entry
+                                                    }
+                                                }
+                                                else -> onEntryClick(entry)
+                                            }
+                                        }
                                         if (state.viewMode == ViewMode.COLUMNS) {
                                             NexoFileRow(
-                                                model = FileRowUiModel(
-                                                    entry = entry,
-                                                    isSelected = entry.path in state.selectedPaths,
-                                                    isSelectionMode = isSelectionMode,
-                                                ),
-                                                onClick = {
-                                                    if (isSelectionMode) onToggleSelect(entry.path)
-                                                    else onEntryClick(entry)
-                                                },
+                                                model = rowModel,
+                                                onClick = handleEntryClick,
                                                 onLongClick = { onToggleSelect(entry.path) },
                                                 onMoreClick = { contextMenuTarget = entry },
                                                 showDivider = false,
                                             )
                                         } else {
                                             NexoGridTile(
-                                                model = FileRowUiModel(
-                                                    entry = entry,
-                                                    isSelected = entry.path in state.selectedPaths,
-                                                    isSelectionMode = isSelectionMode,
-                                                ),
-                                                onClick = {
-                                                    if (isSelectionMode) onToggleSelect(entry.path)
-                                                    else onEntryClick(entry)
-                                                },
+                                                model = rowModel,
+                                                onClick = handleEntryClick,
                                                 onLongClick = { onToggleSelect(entry.path) },
                                                 onMoreClick = { contextMenuTarget = entry },
                                             )
                                         }
                                     }
                                 }
-                                NexoVerticalScrollbar(state = gridState)
+                                NexoVerticalScrollbar(
+                                    state = gridState,
+                                    enableFastScroll = state.enableFastScroll,
+                                )
                             }
                         }
                         else -> {
@@ -743,27 +879,86 @@ fun BrowseScreen(
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                     modifier = Modifier.fillMaxSize(),
                                 ) {
+                                    if (state.showParentDirectory && canNavigateUp) {
+                                        item(key = "__parent_directory__") {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable(onClick = onNavigateUp)
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.ArrowUpward,
+                                                    contentDescription = stringResource(R.string.cd_parent_folder),
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                                Spacer(Modifier.width(12.dp))
+                                                Text(
+                                                    text = "..",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                            HorizontalDivider(
+                                                thickness = 0.5.dp,
+                                                color = surfaces.subtleBorder.copy(alpha = 0.45f),
+                                                modifier = Modifier.padding(start = 48.dp, end = 12.dp),
+                                            )
+                                        }
+                                    }
                                     items(
                                         items = state.entries,
                                         key = { it.path },
                                         contentType = { if (it.isDirectory) "dir_row" else "file_row" },
                                     ) { entry ->
+                                        val rowModel = FileRowUiModel(
+                                            entry = entry,
+                                            isSelected = entry.path in state.selectedPaths,
+                                            isSelectionMode = isSelectionMode,
+                                            listItemSize = state.listItemSize,
+                                            fontSize = state.fontSize,
+                                            showFileSize = state.showFileSize,
+                                            showFileDate = state.showFileDate,
+                                            showFileTime = state.showFileTime,
+                                            showThumbnails = state.showThumbnails,
+                                            pdfThumbnails = state.pdfThumbnails,
+                                            videoThumbnails = state.videoThumbnails,
+                                            musicArtwork = state.musicArtwork,
+                                            apkIcons = state.apkIcons,
+                                        )
+                                        val isArchiveFile = !entry.isDirectory && (
+                                            entry.category == FileCategory.ARCHIVES ||
+                                                entry.extension.lowercase() in listOf("zip", "7z", "tar", "gz", "tgz", "rar")
+                                            )
                                         NexoFileRow(
-                                            model = FileRowUiModel(
-                                                entry = entry,
-                                                isSelected = entry.path in state.selectedPaths,
-                                                isSelectionMode = isSelectionMode,
-                                            ),
+                                            model = rowModel,
                                             onClick = {
-                                                if (isSelectionMode) onToggleSelect(entry.path)
-                                                else onEntryClick(entry)
+                                                when {
+                                                    isSelectionMode -> onToggleSelect(entry.path)
+                                                    entry.isDirectory -> onEntryClick(entry)
+                                                    isArchiveFile -> {
+                                                        if (state.openFilesDirectlyFromArchive) {
+                                                            onBrowseArchiveContents(entry)
+                                                        } else {
+                                                            extractTarget = entry
+                                                        }
+                                                    }
+                                                    else -> onEntryClick(entry)
+                                                }
                                             },
                                             onLongClick = { onToggleSelect(entry.path) },
                                             onMoreClick = { contextMenuTarget = entry },
                                         )
                                     }
                                 }
-                                NexoVerticalScrollbar(state = listState)
+                                NexoVerticalScrollbar(
+                                    state = listState,
+                                    enableFastScroll = state.enableFastScroll,
+                                )
                             }
                         }
                     }
@@ -816,12 +1011,120 @@ fun BrowseScreen(
             },
             onCopy = { onStartClipboardSingle(target, false) },
             onMove = { onStartClipboardSingle(target, true) },
+            onCompress = {
+                contextMenuTarget = null
+                if (target.path !in state.selectedPaths) {
+                    onToggleSelect(target.path)
+                }
+                showCompressDialog = true
+            },
+            onExtract = if (target.category == FileCategory.ARCHIVES || target.extension.lowercase() in listOf("zip", "7z", "tar", "gz", "tgz", "rar")) {
+                {
+                    contextMenuTarget = null
+                    extractTarget = target
+                }
+            } else null,
             onRename = { renameTarget = target },
             onShare = { onShareSingle(target) },
             onCopyPath = { onCopyPathToClipboard(target.path) },
             onPinFolder = { onTogglePinPath(target.path) },
             onProperties = { propertiesTarget = target },
             onDelete = { onDeleteSingle(target) },
+        )
+    }
+
+    if (showCompressDialog) {
+        val initialName = if (state.selectedPaths.size == 1) {
+            state.entries.firstOrNull { it.path in state.selectedPaths }?.name ?: "archive"
+        } else {
+            "archive_${System.currentTimeMillis() / 1000}"
+        }
+        val defaultDest = if (state.useCustomArchiveDir && state.archiveDirectory.isNotBlank()) {
+            state.archiveDirectory
+        } else {
+            state.currentPath
+        }
+        CompressDialog(
+            initialName = initialName,
+            destinationDir = defaultDest,
+            onDismiss = { showCompressDialog = false },
+            onConfirm = { name, format, destDir ->
+                showCompressDialog = false
+                onCompressSelected(name, format, destDir)
+            }
+        )
+    }
+
+    extractTarget?.let { target ->
+        ExtractActionDialog(
+            archiveEntry = target,
+            onDismiss = { extractTarget = null },
+            onExtractHere = {
+                onExtractArchive(target.path, state.currentPath)
+                extractTarget = null
+            },
+            onExtractTo = {
+                pendingExtractDestination = target.path
+                extractTarget = null
+            },
+            onBrowseContents = {
+                onBrowseArchiveContents(target)
+                extractTarget = null
+            }
+        )
+    }
+
+    pendingExtractDestination?.let { archPath ->
+        DestinationPickerDialog(
+            title = stringResource(R.string.dialog_pick_extract_dir),
+            currentPath = state.currentPath,
+            recentDestinations = state.recentDestinations,
+            onDismiss = { pendingExtractDestination = null },
+            onBrowseAndPaste = {
+                onExtractArchive(archPath, state.currentPath)
+                pendingExtractDestination = null
+            },
+            onSelectDestination = { dest ->
+                onExtractArchive(archPath, dest)
+                pendingExtractDestination = null
+            }
+        )
+    }
+
+    state.activeArchiveForViewing?.let { (archivePath, entries) ->
+        ArchiveViewerSheet(
+            archiveName = archivePath.substringAfterLast('/'),
+            entries = entries,
+            isLoading = state.isLoadingArchive,
+            onDismiss = onDismissArchiveViewer,
+            onOpenEntry = { entry -> onOpenArchiveEntry(archivePath, entry) },
+            onExtractAll = { onExtractAllFromArchive(archivePath) },
+        )
+    }
+
+    if (showInteractivePasteDialog && state.clipboard != null) {
+        InteractivePasteDialog(
+            count = state.clipboard.count,
+            isMove = state.clipboard.isMove,
+            sourceDir = state.clipboard.sourceDir,
+            destinationDir = state.currentPath,
+            onDismiss = { showInteractivePasteDialog = false },
+            onConfirm = {
+                showInteractivePasteDialog = false
+                onPasteClipboardHere()
+            }
+        )
+    }
+
+    state.activeConflict?.let { conflict ->
+        ConflictResolutionDialog(
+            targetFileName = conflict.fileName,
+            onDismiss = {
+                onResolveConflict(com.nexo.filemanager.orchestrator.FileErrorResolution.SKIP, false)
+            },
+            onResolve = { resolution, applyToAll ->
+                onResolveConflict(resolution, applyToAll)
+            },
         )
     }
 
@@ -949,6 +1252,7 @@ private fun ContextualSelectionBar(
     onShare: () -> Unit,
     onCopy: () -> Unit,
     onMove: () -> Unit,
+    onCompress: () -> Unit,
     onDelete: () -> Unit,
     onRename: (FileEntry) -> Unit,
     onProperties: (FileEntry) -> Unit,
@@ -989,6 +1293,12 @@ private fun ContextualSelectionBar(
                 label = stringResource(R.string.action_move),
                 onClick = onMove,
                 modifier = Modifier.weight(1f).testTag("action_move"),
+            )
+            ContextualActionButton(
+                icon = Icons.Rounded.FolderZip,
+                label = stringResource(R.string.action_compress),
+                onClick = onCompress,
+                modifier = Modifier.weight(1f).testTag("action_compress"),
             )
             if (singleEntry != null) {
                 ContextualActionButton(
@@ -1092,6 +1402,15 @@ private fun FloatingPasteBar(
             }
         }
     }
+}
+
+@Composable
+private fun sortFieldLabel(field: SortField): String = when (field) {
+    SortField.NAME -> stringResource(R.string.sort_name)
+    SortField.SIZE -> stringResource(R.string.sort_size)
+    SortField.MODIFIED -> stringResource(R.string.sort_date)
+    SortField.TYPE -> stringResource(R.string.sort_type)
+    SortField.FREQUENCY -> stringResource(R.string.sort_frequency)
 }
 
 @Preview(name = "Browse Dark", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)

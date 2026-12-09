@@ -181,7 +181,7 @@ fun SearchScreen(
                                     onClick = { onQueryChange("") },
                                     modifier = Modifier.minimumInteractiveComponentSize(),
                                 ) {
-                                    Icon(Icons.Rounded.Clear, contentDescription = "Clear search")
+                                    Icon(Icons.Rounded.Clear, contentDescription = stringResource(R.string.cd_clear_search))
                                 }
                             }
                             IconButton(

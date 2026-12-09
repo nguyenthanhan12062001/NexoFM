@@ -5,8 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,16 +18,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.FolderShared
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
@@ -63,7 +59,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.nexo.filemanager.core.model.IndexProgress
 import com.nexo.filemanager.core.model.ShizukuStatusSnapshot
@@ -240,6 +235,7 @@ fun SettingsScreen(
     onSetDefaultViewMode: (String) -> Unit = {},
     onSetShowFileSize: (Boolean) -> Unit = {},
     onSetShowFileDate: (Boolean) -> Unit = {},
+    onSetShowFileTime: (Boolean) -> Unit = {},
     onSetShowThumbnails: (Boolean) -> Unit = {},
     onSetPdfThumbnails: (Boolean) -> Unit = {},
     onSetVideoThumbnails: (Boolean) -> Unit = {},
@@ -281,10 +277,9 @@ fun SettingsScreen(
     val topBarTitle = when (activePage) {
         SettingsSubPage.HUB -> stringResource(R.string.settings_title)
         SettingsSubPage.GENERAL -> stringResource(R.string.settings_group_general)
-        SettingsSubPage.INTERFACE -> stringResource(R.string.settings_group_interface)
+        SettingsSubPage.INTERFACE, SettingsSubPage.APPEARANCE -> stringResource(R.string.settings_group_interface)
         SettingsSubPage.FILE_MANAGEMENT -> stringResource(R.string.settings_group_file_mgmt)
         SettingsSubPage.COMPRESSION -> stringResource(R.string.settings_group_compression)
-        SettingsSubPage.APPEARANCE -> stringResource(R.string.settings_appearance)
         SettingsSubPage.INDEXING -> stringResource(R.string.settings_indexing)
         SettingsSubPage.ACCESS -> stringResource(R.string.settings_access_permissions)
         SettingsSubPage.UPDATES -> stringResource(R.string.settings_updates)
@@ -317,7 +312,7 @@ fun SettingsScreen(
                         },
                         modifier = Modifier.minimumInteractiveComponentSize(),
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 },
                 actions = {
@@ -357,252 +352,226 @@ fun SettingsScreen(
 
             when (activePage) {
                 SettingsSubPage.HUB -> {
+                    val titleGeneral = stringResource(R.string.settings_group_general)
+                    val titleInterface = stringResource(R.string.settings_group_interface)
+                    val titleFileMgmt = stringResource(R.string.settings_group_file_mgmt)
+                    val titleComp = stringResource(R.string.settings_group_compression)
+                    val titleLanguage = stringResource(R.string.settings_language)
+                    val titleIndexing = stringResource(R.string.settings_indexing)
+                    val titleVerifyCopy = stringResource(R.string.settings_verify_copy)
+                    val titleAccess = stringResource(R.string.settings_access_permissions)
+                    val titleUpdates = stringResource(R.string.settings_updates)
+                    val titleTrash = stringResource(R.string.settings_open_trash)
+                    val titleAbout = stringResource(R.string.settings_about)
+
                     val q = searchQuery.trim().lowercase()
-                    val showGeneral = q.isEmpty() || "general storage operation archive chung lưu trữ".contains(q)
-                    val showInterface = q.isEmpty() || "interface appearance theme font background giao diện".contains(q)
-                    val showFileMgmt = q.isEmpty() || "file management sort directory thumbnail quản lý tệp".contains(q)
-                    val showComp = q.isEmpty() || "compression 7z zip encoding threads nén giải nén".contains(q)
-                    val showAppearance = q.isEmpty() || "appearance theme dynamic language chủ đề màu động ngôn ngữ".contains(q)
-                    val showIndexing = q.isEmpty() || "storage indexing cache verify copy search chỉ mục đệm".contains(q)
-                    val showAccess = q.isEmpty() || "access permissions shizuku storage saf quyền truy cập".contains(q)
-                    val showUpdates = q.isEmpty() || "updates channel github beta stable cập nhật".contains(q)
-                    val showApp = q.isEmpty() || "application trash about author nguyen thanh an wipe thùng rác ứng dụng tác giả".contains(q)
+                    fun matches(keywords: String) = q.isEmpty() || keywords.contains(q)
+
+                    val showGeneral = matches("${titleGeneral.lowercase()} general storage source directory overwrite cancel paste back archive chung lưu trữ nguồn ghi đè dán")
+                    val showInterface = matches("${titleInterface.lowercase()} interface appearance theme dark light dynamic color fab size font animation fast scroll favorites giao diện chủ đề màu động nút nổi cỡ chữ cuộn nhanh yêu thích")
+                    val showFileMgmt = matches("${titleFileMgmt.lowercase()} file management sort directory hidden parent view mode size date time thumbnail pdf video audio apk quản lý tệp sắp xếp ẩn dung lượng ngày giờ ảnh thu nhỏ")
+                    val showComp = matches("${titleComp.lowercase()} compression 7z zip encoding threads solid lzma2 archive nén giải nén mức nén đa luồng")
+                    val showLanguage = matches("${titleLanguage.lowercase()} language locale tiếng việt english ngôn ngữ")
+
+                    val showIndexing = matches("${titleIndexing.lowercase()} storage indexing cache search history boost rebuild chỉ mục đệm lịch sử tìm kiếm")
+                    val showVerifyCopy = matches("${titleVerifyCopy.lowercase()} verify copy checksum hash sao chép kiểm tra mã băm")
+                    val showAccess = matches("${titleAccess.lowercase()} access permissions shizuku storage saf folder onboarding quyền truy cập bộ nhớ hướng dẫn")
+
+                    val showUpdates = matches("${titleUpdates.lowercase()} updates channel github beta stable download apk cập nhật kênh tải")
+                    val showTrash = matches("${titleTrash.lowercase()} trash delete restore retention thùng rác xóa khôi phục")
+                    val showAbout = matches("${titleAbout.lowercase()} about author nguyen thanh an version license wipe data reset giới thiệu tác giả phiên bản xóa dữ liệu")
+
+                    val showWorkspaceCard = showGeneral || showInterface || showFileMgmt || showComp || showLanguage
+                    val showSystemCard = showIndexing || showVerifyCopy || showAccess
+                    val showAppCard = showUpdates || showTrash || showAbout
+
+                    val currentLang = languageDisplayName(state.selectedLanguageTag)
+                    val dividerColor = surfaces.subtleBorder.copy(alpha = 0.5f)
 
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        if (showGeneral) {
-                            item(key = "group_general") {
-                                SettingsGroupCard(title = stringResource(R.string.settings_group_general)) {
-                                    SettingsRow(
-                                        icon = Icons.Rounded.Settings,
-                                        iconTint = MaterialTheme.colorScheme.primary,
-                                        title = stringResource(R.string.settings_sec_storage_config),
-                                        subtitle = stringResource(R.string.settings_general_desc),
-                                        onClick = { activePage = SettingsSubPage.GENERAL },
-                                        trailing = { Chevron() },
-                                    )
-                                }
-                            }
-                        }
-                        if (showInterface) {
-                            item(key = "group_interface") {
-                                SettingsGroupCard(title = stringResource(R.string.settings_group_interface)) {
-                                    SettingsRow(
-                                        icon = Icons.Rounded.Palette,
-                                        iconTint = palette.archiveTint,
-                                        title = stringResource(R.string.settings_sec_appearance),
-                                        subtitle = stringResource(R.string.settings_interface_desc),
-                                        onClick = { activePage = SettingsSubPage.INTERFACE },
-                                        trailing = { Chevron() },
-                                    )
-                                }
-                            }
-                        }
-                        if (showFileMgmt) {
-                            item(key = "group_file_mgmt") {
-                                SettingsGroupCard(title = stringResource(R.string.settings_group_file_mgmt)) {
-                                    SettingsRow(
-                                        icon = Icons.Rounded.Storage,
-                                        iconTint = palette.docTint,
-                                        title = stringResource(R.string.settings_sec_sorting),
-                                        subtitle = stringResource(R.string.settings_file_mgmt_desc),
-                                        onClick = { activePage = SettingsSubPage.FILE_MANAGEMENT },
-                                        trailing = { Chevron() },
-                                    )
-                                }
-                            }
-                        }
-                        if (showComp) {
-                            item(key = "group_compression") {
-                                SettingsGroupCard(title = stringResource(R.string.settings_group_compression)) {
-                                    SettingsRow(
-                                        icon = Icons.Rounded.Download,
-                                        iconTint = palette.codeTint,
-                                        title = stringResource(R.string.settings_sec_general_archive),
-                                        subtitle = stringResource(R.string.settings_compression_desc),
-                                        onClick = { activePage = SettingsSubPage.COMPRESSION },
-                                        trailing = { Chevron() },
-                                    )
-                                }
-                            }
-                        }
-
-                        if (showAppearance) {
-                            item(key = "group_appearance") {
-                                SettingsGroupCard(title = stringResource(R.string.settings_appearance)) {
-                                    SettingsRow(
-                                        icon = Icons.Rounded.DarkMode,
-                                        iconTint = MaterialTheme.colorScheme.primary,
-                                        title = stringResource(R.string.settings_theme_mode),
-                                        subtitle = state.themeMode.name,
-                                        onClick = { activePage = SettingsSubPage.APPEARANCE },
-                                        trailing = { Chevron() },
-                                    )
-                                    HorizontalDivider(thickness = 0.5.dp, color = surfaces.subtleBorder.copy(alpha = 0.5f))
-                                    SettingsRow(
-                                        icon = Icons.Rounded.Palette,
-                                        iconTint = palette.archiveTint,
-                                        title = stringResource(R.string.settings_dynamic_color),
-                                        trailing = {
-                                            Switch(
-                                                checked = state.dynamicColor,
-                                                onCheckedChange = onToggleDynamicColor,
-                                            )
-                                        },
-                                    )
-                                    HorizontalDivider(thickness = 0.5.dp, color = surfaces.subtleBorder.copy(alpha = 0.5f))
-                                    val currentLang = SUPPORTED_LANGUAGES.firstOrNull { it.tag == state.selectedLanguageTag }?.displayName
-                                        ?: state.selectedLanguageTag
-                                    SettingsRow(
-                                        icon = Icons.Rounded.Language,
-                                        iconTint = palette.docTint,
-                                        title = stringResource(R.string.settings_language),
-                                        subtitle = currentLang,
-                                        onClick = { showLanguageDialog = true },
-                                        trailing = { Chevron() },
-                                        modifier = Modifier.testTag("settings_language_item"),
-                                    )
+                        if (showWorkspaceCard) {
+                            item(key = "group_workspace") {
+                                SettingsGroupCard(title = stringResource(R.string.settings_hub_workspace)) {
+                                    var hasPrev = false
+                                    if (showGeneral) {
+                                        hasPrev = true
+                                        SettingsRow(
+                                            icon = Icons.Rounded.Settings,
+                                            iconTint = MaterialTheme.colorScheme.primary,
+                                            title = titleGeneral,
+                                            subtitle = state.sourceDirectory,
+                                            onClick = { activePage = SettingsSubPage.GENERAL },
+                                            trailing = { Chevron() },
+                                        )
+                                    }
+                                    if (showInterface) {
+                                        if (hasPrev) HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
+                                        hasPrev = true
+                                        SettingsRow(
+                                            icon = Icons.Rounded.Palette,
+                                            iconTint = palette.archiveTint,
+                                            title = titleInterface,
+                                            subtitle = "${themeModeLabel(state.themeMode)} · ${listItemSizeLabel(state.listItemSize)} · ${fontSizeLabel(state.fontSize)}",
+                                            onClick = { activePage = SettingsSubPage.INTERFACE },
+                                            trailing = { Chevron() },
+                                        )
+                                    }
+                                    if (showFileMgmt) {
+                                        if (hasPrev) HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
+                                        hasPrev = true
+                                        SettingsRow(
+                                            icon = Icons.Rounded.Storage,
+                                            iconTint = palette.docTint,
+                                            title = titleFileMgmt,
+                                            subtitle = "${viewModeLabel(state.defaultViewMode)} · ${sortFieldKeyLabel(state.defaultSortField)}",
+                                            onClick = { activePage = SettingsSubPage.FILE_MANAGEMENT },
+                                            trailing = { Chevron() },
+                                        )
+                                    }
+                                    if (showComp) {
+                                        if (hasPrev) HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
+                                        hasPrev = true
+                                        SettingsRow(
+                                            icon = Icons.Rounded.Download,
+                                            iconTint = palette.codeTint,
+                                            title = titleComp,
+                                            subtitle = "ZIP L${state.zipCompressionLevel} · 7z L${state.sevenZipCompressionLevel} (${state.sevenZipMethod})",
+                                            onClick = { activePage = SettingsSubPage.COMPRESSION },
+                                            trailing = { Chevron() },
+                                        )
+                                    }
+                                    if (showLanguage) {
+                                        if (hasPrev) HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
+                                        SettingsRow(
+                                            icon = Icons.Rounded.Language,
+                                            iconTint = palette.docTint,
+                                            title = titleLanguage,
+                                            subtitle = currentLang,
+                                            onClick = { showLanguageDialog = true },
+                                            trailing = { Chevron() },
+                                            modifier = Modifier.testTag("settings_language_item"),
+                                        )
+                                    }
                                 }
                             }
                         }
 
-                        if (showIndexing) {
-                            item(key = "group_indexing") {
-                                SettingsGroupCard(title = stringResource(R.string.settings_indexing)) {
-                                    SettingsRow(
-                                        icon = Icons.Rounded.Storage,
-                                        iconTint = MaterialTheme.colorScheme.primary,
-                                        title = stringResource(R.string.settings_rebuild_index),
-                                        subtitle = stringResource(R.string.index_ready, state.indexProgress.indexedCount),
-                                        onClick = { activePage = SettingsSubPage.INDEXING },
-                                        trailing = { Chevron() },
-                                    )
-                                    HorizontalDivider(thickness = 0.5.dp, color = surfaces.subtleBorder.copy(alpha = 0.5f))
-                                    SettingsRow(
-                                        icon = Icons.Rounded.Cached,
-                                        iconTint = palette.codeTint,
-                                        title = stringResource(R.string.settings_clear_cache),
-                                        onClick = onClearCache,
-                                        trailing = { Chevron() },
-                                    )
-                                    HorizontalDivider(thickness = 0.5.dp, color = surfaces.subtleBorder.copy(alpha = 0.5f))
-                                    SettingsRow(
-                                        icon = Icons.Rounded.VerifiedUser,
-                                        iconTint = palette.apkTint,
-                                        title = stringResource(R.string.settings_verify_copy),
-                                        trailing = {
-                                            Switch(
-                                                checked = state.verifyAfterCopy,
-                                                onCheckedChange = onToggleVerifyCopy,
-                                            )
-                                        },
-                                    )
-                                }
-                            }
-                        }
-
-                        if (showAccess) {
-                            item(key = "group_access") {
-                                SettingsGroupCard(title = stringResource(R.string.settings_access_permissions)) {
-                                    SettingsRow(
-                                        icon = Icons.Rounded.Security,
-                                        iconTint = MaterialTheme.colorScheme.primary,
-                                        title = stringResource(R.string.settings_shizuku_section),
-                                        subtitle = if (state.shizukuStatus.isActive) {
+                        if (showSystemCard) {
+                            item(key = "group_system") {
+                                SettingsGroupCard(title = stringResource(R.string.settings_hub_system)) {
+                                    var hasPrev = false
+                                    if (showIndexing) {
+                                        hasPrev = true
+                                        SettingsRow(
+                                            icon = Icons.Rounded.Storage,
+                                            iconTint = MaterialTheme.colorScheme.primary,
+                                            title = titleIndexing,
+                                            subtitle = stringResource(R.string.index_ready, state.indexProgress.indexedCount),
+                                            onClick = { activePage = SettingsSubPage.INDEXING },
+                                            trailing = { Chevron() },
+                                        )
+                                    }
+                                    if (showVerifyCopy) {
+                                        if (hasPrev) HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
+                                        hasPrev = true
+                                        SettingsRow(
+                                            icon = Icons.Rounded.VerifiedUser,
+                                            iconTint = palette.apkTint,
+                                            title = titleVerifyCopy,
+                                            trailing = {
+                                                Switch(
+                                                    checked = state.verifyAfterCopy,
+                                                    onCheckedChange = onToggleVerifyCopy,
+                                                )
+                                            },
+                                        )
+                                    }
+                                    if (showAccess) {
+                                        if (hasPrev) HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
+                                        val shizukuSummary = if (state.shizukuStatus.isActive) {
                                             stringResource(R.string.home_shizuku_active)
                                         } else {
                                             stringResource(R.string.home_shizuku_setup)
-                                        },
-                                        onClick = { activePage = SettingsSubPage.ACCESS },
-                                        trailing = { Chevron() },
-                                        modifier = Modifier.testTag("settings_shizuku_card"),
-                                    )
-                                    HorizontalDivider(thickness = 0.5.dp, color = surfaces.subtleBorder.copy(alpha = 0.5f))
-                                    SettingsRow(
-                                        icon = Icons.Rounded.FolderShared,
-                                        iconTint = palette.docTint,
-                                        title = stringResource(R.string.settings_storage_permission),
-                                        subtitle = if (state.hasStoragePermission) {
+                                        }
+                                        val storageSummary = if (state.hasStoragePermission) {
                                             stringResource(R.string.settings_storage_granted)
                                         } else {
                                             stringResource(R.string.settings_storage_missing)
-                                        },
-                                        onClick = { activePage = SettingsSubPage.ACCESS },
-                                        trailing = {
-                                            if (state.hasStoragePermission) {
-                                                Icon(
-                                                    Icons.Rounded.Check,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
-                                            } else {
-                                                Chevron()
-                                            }
-                                        },
-                                    )
+                                        }
+                                        SettingsRow(
+                                            icon = Icons.Rounded.Security,
+                                            iconTint = MaterialTheme.colorScheme.primary,
+                                            title = titleAccess,
+                                            subtitle = "$storageSummary · $shizukuSummary",
+                                            onClick = { activePage = SettingsSubPage.ACCESS },
+                                            trailing = { Chevron() },
+                                            modifier = Modifier.testTag("settings_shizuku_card"),
+                                        )
+                                    }
                                 }
                             }
                         }
 
-                        if (showUpdates) {
-                            item(key = "group_updates") {
-                                val updateSubtitle = when (val upd = state.updateStatus) {
-                                    is UpdateStatus.UpdateAvailable -> "${upd.release.versionName} available · ${state.updateChannel.name}"
-                                    is UpdateStatus.ReadyToInstall -> "Ready to install: ${upd.release.versionName}"
-                                    is UpdateStatus.Downloading -> "Downloading ${(upd.progress * 100).toInt()}%"
-                                    is UpdateStatus.UpToDate -> "Up to date · ${state.updateChannel.name}"
-                                    else -> "${state.updateChannel.name} · v${state.appVersionName}"
-                                }
-                                SettingsGroupCard(title = stringResource(R.string.settings_updates)) {
-                                    SettingsRow(
-                                        icon = Icons.Rounded.SystemUpdate,
-                                        iconTint = palette.codeTint,
-                                        title = stringResource(R.string.settings_update_channel),
-                                        subtitle = updateSubtitle,
-                                        onClick = { activePage = SettingsSubPage.UPDATES },
-                                        trailing = { Chevron() },
-                                    )
-                                    HorizontalDivider(thickness = 0.5.dp, color = surfaces.subtleBorder.copy(alpha = 0.5f))
-                                    SettingsRow(
-                                        icon = Icons.Rounded.Refresh,
-                                        iconTint = MaterialTheme.colorScheme.primary,
-                                        title = stringResource(R.string.settings_check_updates),
-                                        onClick = {
-                                            activePage = SettingsSubPage.UPDATES
-                                            onCheckUpdates()
-                                        },
-                                        trailing = { Chevron() },
-                                        modifier = Modifier.testTag("check_updates_button"),
-                                    )
-                                }
-                            }
-                        }
-
-                        if (showApp) {
+                        if (showAppCard) {
                             item(key = "group_application") {
+                                val channelLabel = updateChannelLabel(state.updateChannel)
+                                val updateSubtitle = when (val upd = state.updateStatus) {
+                                    is UpdateStatus.UpdateAvailable ->
+                                        stringResource(R.string.settings_update_sub_avail, upd.release.versionName, channelLabel)
+                                    is UpdateStatus.ReadyToInstall ->
+                                        stringResource(R.string.settings_update_sub_ready, upd.release.versionName)
+                                    is UpdateStatus.Downloading ->
+                                        stringResource(R.string.settings_update_sub_downloading, (upd.progress * 100).toInt())
+                                    is UpdateStatus.UpToDate ->
+                                        stringResource(R.string.settings_update_sub_uptodate, channelLabel)
+                                    else -> "$channelLabel · v${state.appVersionName}"
+                                }
                                 SettingsGroupCard(title = stringResource(R.string.settings_app_section)) {
-                                    SettingsRow(
-                                        icon = Icons.Rounded.DeleteOutline,
-                                        iconTint = palette.audioTint,
-                                        title = stringResource(R.string.settings_open_trash),
-                                        subtitle = "${state.trashEntries.size} items · Auto-clean ${state.trashRetentionDays}d",
-                                        onClick = { activePage = SettingsSubPage.TRASH },
-                                        trailing = { Chevron() },
-                                        modifier = Modifier.testTag("settings_open_trash"),
-                                    )
-                                    HorizontalDivider(thickness = 0.5.dp, color = surfaces.subtleBorder.copy(alpha = 0.5f))
-                                    SettingsRow(
-                                        icon = Icons.Rounded.Info,
-                                        iconTint = MaterialTheme.colorScheme.primary,
-                                        title = stringResource(R.string.settings_about),
-                                        subtitle = "${stringResource(R.string.settings_author_name)} · v${state.appVersionName}",
-                                        onClick = { activePage = SettingsSubPage.ABOUT },
-                                        trailing = { Chevron() },
-                                    )
+                                    var hasPrev = false
+                                    if (showUpdates) {
+                                        hasPrev = true
+                                        SettingsRow(
+                                            icon = Icons.Rounded.SystemUpdate,
+                                            iconTint = palette.codeTint,
+                                            title = titleUpdates,
+                                            subtitle = updateSubtitle,
+                                            onClick = { activePage = SettingsSubPage.UPDATES },
+                                            trailing = { Chevron() },
+                                            modifier = Modifier.testTag("check_updates_button"),
+                                        )
+                                    }
+                                    if (showTrash) {
+                                        if (hasPrev) HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
+                                        hasPrev = true
+                                        SettingsRow(
+                                            icon = Icons.Rounded.DeleteOutline,
+                                            iconTint = palette.audioTint,
+                                            title = titleTrash,
+                                            subtitle = stringResource(
+                                                R.string.settings_trash_summary,
+                                                state.trashEntries.size,
+                                                state.trashRetentionDays,
+                                            ),
+                                            onClick = { activePage = SettingsSubPage.TRASH },
+                                            trailing = { Chevron() },
+                                            modifier = Modifier.testTag("settings_open_trash"),
+                                        )
+                                    }
+                                    if (showAbout) {
+                                        if (hasPrev) HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
+                                        SettingsRow(
+                                            icon = Icons.Rounded.Info,
+                                            iconTint = MaterialTheme.colorScheme.primary,
+                                            title = titleAbout,
+                                            subtitle = "${stringResource(R.string.settings_author_name)} · v${state.appVersionName}",
+                                            onClick = { activePage = SettingsSubPage.ABOUT },
+                                            trailing = { Chevron() },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -622,8 +591,11 @@ fun SettingsScreen(
                     onSetUseCustomArchiveDir = onSetUseCustomArchiveDir,
                     onSetArchiveDirectory = onSetArchiveDirectory,
                 )
-                SettingsSubPage.INTERFACE -> InterfaceDetailPage(
+                SettingsSubPage.INTERFACE, SettingsSubPage.APPEARANCE -> InterfaceDetailPage(
                     state = state,
+                    onChangeThemeMode = onChangeThemeMode,
+                    onToggleDynamicColor = onToggleDynamicColor,
+                    onOpenLanguageDialog = { showLanguageDialog = true },
                     onSetToolbarColor = onSetToolbarColor,
                     onSetFileIconTheme = onSetFileIconTheme,
                     onSetFolderColor = onSetFolderColor,
@@ -645,6 +617,7 @@ fun SettingsScreen(
                     onSetDefaultViewMode = onSetDefaultViewMode,
                     onSetShowFileSize = onSetShowFileSize,
                     onSetShowFileDate = onSetShowFileDate,
+                    onSetShowFileTime = onSetShowFileTime,
                     onSetShowThumbnails = onSetShowThumbnails,
                     onSetPdfThumbnails = onSetPdfThumbnails,
                     onSetVideoThumbnails = onSetVideoThumbnails,
@@ -662,12 +635,6 @@ fun SettingsScreen(
                     onSetSevenZipMethod = onSetSevenZipMethod,
                     onSetSolidCompression = onSetSolidCompression,
                     onSetCombinePipelineOperations = onSetCombinePipelineOperations,
-                )
-                SettingsSubPage.APPEARANCE -> AppearanceDetailPage(
-                    state = state,
-                    onChangeThemeMode = onChangeThemeMode,
-                    onToggleDynamicColor = onToggleDynamicColor,
-                    onOpenLanguageDialog = { showLanguageDialog = true },
                 )
                 SettingsSubPage.INDEXING -> IndexingDetailPage(
                     state = state,
@@ -716,7 +683,7 @@ fun SettingsScreen(
                 LazyColumn(modifier = Modifier.height(320.dp)) {
                     items(SUPPORTED_LANGUAGES, key = { it.tag }) { lang ->
                         ListItem(
-                            headlineContent = { Text(lang.displayName) },
+                            headlineContent = { Text(languageDisplayName(lang.tag)) },
                             trailingContent = if (lang.tag == state.selectedLanguageTag) {
                                 { Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
                             } else null,

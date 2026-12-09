@@ -2,6 +2,22 @@
 
 _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `stable` hoàn toàn tách biệt._
 
+## 2.4.0 (Code: 20402) — 2026-12-09
+- **Kênh:** `stable` · **Tag:** `v2.4.0`
+- Streaming ZIP archive compression/extraction & direct viewer, overwrite conflict & interactive paste dialogs, task cancel confirmation, one-finger fast scroll, PDF/Video/Audio/APK thumbnail loaders, and streamlined synchronized Settings UI.
+
+## 2.3.0 (Code: 20302) — 2026-12-09
+- **Kênh:** `stable` · **Tag:** `v2.3.0`
+- Complete bilingual localization synchronization (Vietnamese & English) across all extended settings and refined settings UI.
+
+## 2.2.0 (Code: 20200) — 2026-12-09
+- **Kênh:** `stable` · **Tag:** `v2.2.0`
+- Expanded comprehensive Settings suite with 4 advanced configuration groups (General, Interface, File Management, Compression).
+
+## 2.1.0 (Code: 20100) — 2026-12-09
+- **Kênh:** `stable` · **Tag:** `v2.1.0`
+- Added smart dynamic fading scrollbars to Browse, Search, and Tasks tabs.
+
 ## 2.0.0 (Code: 20000) — 2026-12-09
 - **Kênh:** `stable` · **Tag:** `v2.0.0`
 - Nexo File 2.0 complete UI/UX redesign (Electric Cyan/Teal workspace, contextual Back & scroll state) and resilient GitHub Releases auto-updater.

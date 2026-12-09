@@ -53,6 +53,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -67,6 +68,7 @@ import com.nexo.filemanager.core.format.ByteSizeFormatter
 import com.nexo.filemanager.core.model.FileCategory
 import com.nexo.filemanager.core.model.FileEntry
 import com.nexo.filemanager.core.model.StorageVolumeInfo
+import com.nexo.filemanager.designsystem.R
 import com.nexo.filemanager.designsystem.theme.LocalNexoCategories
 import com.nexo.filemanager.designsystem.theme.LocalNexoSpacing
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
@@ -83,6 +85,16 @@ data class FileRowUiModel(
     val matchRanges: List<IntRange> = emptyList(),
     val showParentPath: Boolean = false,
     val isSelectionMode: Boolean = false,
+    val listItemSize: String = "Medium",
+    val fontSize: String = "Normal",
+    val showFileSize: Boolean = true,
+    val showFileDate: Boolean = true,
+    val showFileTime: Boolean = false,
+    val showThumbnails: Boolean = true,
+    val pdfThumbnails: Boolean = true,
+    val videoThumbnails: Boolean = true,
+    val musicArtwork: Boolean = true,
+    val apkIcons: Boolean = true,
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -109,31 +121,61 @@ fun NexoFileRow(
     )
 
     val entry = model.entry
-    val datePart = if (entry.modifiedAtMillis > 0L) {
-        DateFormat.getDateInstance(DateFormat.SHORT).format(Date(entry.modifiedAtMillis))
-    } else ""
+    val minRowHeight = when (model.listItemSize) {
+        "Compact" -> 48.dp
+        "Expanded" -> 80.dp
+        else -> 62.dp
+    }
+    val iconBoxSize = when (model.listItemSize) {
+        "Compact" -> 34.dp
+        "Expanded" -> 48.dp
+        else -> 42.dp
+    }
+    val verticalPadding = when (model.listItemSize) {
+        "Compact" -> 4.dp
+        "Expanded" -> 12.dp
+        else -> 8.dp
+    }
 
-    val metadataText = buildString {
-        if (model.showParentPath) {
-            val shortParent = entry.parentPath.removePrefix("/storage/emulated/0").ifBlank { "/" }
-            append(shortParent)
-            if (datePart.isNotEmpty()) append(" · ").append(datePart)
+    val titleStyle = when (model.fontSize) {
+        "Small" -> MaterialTheme.typography.bodyMedium
+        "Large" -> MaterialTheme.typography.titleMedium
+        else -> MaterialTheme.typography.bodyLarge
+    }
+    val metaStyle = when (model.fontSize) {
+        "Small" -> MaterialTheme.typography.labelSmall
+        "Large" -> MaterialTheme.typography.bodySmall
+        else -> MaterialTheme.typography.labelSmall
+    }
+
+    val metadataParts = mutableListOf<String>()
+    if (model.showParentPath) {
+        metadataParts.add(entry.parentPath.removePrefix("/storage/emulated/0").ifBlank { "/" })
+    }
+    if (model.showFileSize) {
+        if (entry.isDirectory) {
+            entry.childCount?.let { metadataParts.add(stringResource(R.string.browse_items_count, it)) }
+                ?: metadataParts.add(stringResource(R.string.folder_label))
         } else {
-            if (entry.isDirectory) {
-                entry.childCount?.let { append("$it items") } ?: append("Folder")
-            } else {
-                append(ByteSizeFormatter.format(entry.sizeBytes))
-            }
-            if (datePart.isNotEmpty()) append(" · ").append(datePart)
-            if (entry.isCloudOnly) append(" · Cloud")
+            metadataParts.add(ByteSizeFormatter.format(entry.sizeBytes))
         }
     }
+    if (entry.modifiedAtMillis > 0L) {
+        if (model.showFileDate) {
+            metadataParts.add(DateFormat.getDateInstance(DateFormat.SHORT).format(Date(entry.modifiedAtMillis)))
+        }
+        if (model.showFileTime) {
+            metadataParts.add(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(entry.modifiedAtMillis)))
+        }
+    }
+    if (entry.isCloudOnly) metadataParts.add(stringResource(R.string.cloud_label))
+    val metadataText = metadataParts.joinToString(" · ")
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 60.dp)
+                .heightIn(min = minRowHeight)
                 .clip(RoundedCornerShape(12.dp))
                 .background(bgColor)
                 .then(
@@ -155,7 +197,7 @@ fun NexoFileRow(
                         onLongClick()
                     },
                 )
-                .padding(start = spacing.sm, end = 4.dp, top = 8.dp, bottom = 8.dp)
+                .padding(start = spacing.sm, end = 4.dp, top = verticalPadding, bottom = verticalPadding)
                 .testTag("file_row_${entry.name}"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -169,15 +211,19 @@ fun NexoFileRow(
                     Modifier
                 },
             ) {
-                NexoFileBadgeIcon(
+                NexoFileThumbnailOrBadge(
                     entry = entry,
-                    contentDescription = entry.category.name,
-                    boxSize = 42.dp,
+                    showThumbnails = model.showThumbnails,
+                    pdfThumbnails = model.pdfThumbnails,
+                    videoThumbnails = model.videoThumbnails,
+                    musicArtwork = model.musicArtwork,
+                    apkIcons = model.apkIcons,
+                    boxSize = iconBoxSize,
                 )
                 if (model.isSelected) {
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = "Selected",
+                        contentDescription = stringResource(R.string.cd_selected),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .size(18.dp)
@@ -192,20 +238,22 @@ fun NexoFileRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = buildHighlightedName(entry.name, model.matchRanges),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = titleStyle,
                     fontWeight = if (entry.isDirectory) FontWeight.SemiBold else FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = metadataText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (metadataText.isNotEmpty()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = metadataText,
+                        style = metaStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
 
             IconButton(
@@ -223,7 +271,7 @@ fun NexoFileRow(
         }
         if (showDivider && !model.isSelected) {
             HorizontalDivider(
-                modifier = Modifier.padding(start = 66.dp, end = 12.dp),
+                modifier = Modifier.padding(start = if (model.listItemSize == "Compact") 56.dp else 66.dp, end = 12.dp),
                 thickness = 0.5.dp,
                 color = surfaces.subtleBorder.copy(alpha = 0.55f),
             )
@@ -280,30 +328,25 @@ fun NexoGridTile(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(74.dp)
+                    .height(78.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(surfaces.panelElevated),
             ) {
-                if (entry.category == FileCategory.IMAGES && !entry.isCloudOnly) {
-                    AsyncImage(
-                        model = if (entry.isSafUri) entry.path else File(entry.path),
-                        contentDescription = entry.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize(),
-                    )
-                } else {
-                    NexoFileBadgeIcon(
-                        entry = entry,
-                        contentDescription = entry.category.name,
-                        boxSize = 44.dp,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                }
+                NexoFileThumbnailOrBadge(
+                    entry = entry,
+                    showThumbnails = model.showThumbnails,
+                    pdfThumbnails = model.pdfThumbnails,
+                    videoThumbnails = model.videoThumbnails,
+                    musicArtwork = model.musicArtwork,
+                    apkIcons = model.apkIcons,
+                    boxSize = 52.dp,
+                    modifier = Modifier.align(Alignment.Center),
+                )
 
                 if (model.isSelected) {
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = "Selected",
+                        contentDescription = stringResource(R.string.cd_selected),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -320,7 +363,7 @@ fun NexoGridTile(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = "More actions",
+                            contentDescription = stringResource(R.string.cd_more_actions),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )
@@ -339,7 +382,8 @@ fun NexoGridTile(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = if (entry.isDirectory) {
-                    entry.childCount?.let { "$it items" } ?: "Folder"
+                    entry.childCount?.let { stringResource(R.string.browse_items_count, it) }
+                        ?: stringResource(R.string.folder_label)
                 } else {
                     ByteSizeFormatter.format(entry.sizeBytes)
                 },
@@ -396,7 +440,7 @@ fun NexoBreadcrumbBar(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Home,
-                    contentDescription = "Storage root",
+                    contentDescription = stringResource(R.string.cd_storage_root),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp),
                 )
@@ -480,7 +524,7 @@ fun NexoBreadcrumbBar(
         ) {
             Icon(
                 imageVector = Icons.Rounded.Edit,
-                contentDescription = "Edit path",
+                contentDescription = stringResource(R.string.cd_edit_path),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(19.dp),
             )

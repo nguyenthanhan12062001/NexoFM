@@ -225,7 +225,13 @@ class NexoPreferencesRepository(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) { context.nexoDataStore.edit { it[Keys.THEME_MODE] = mode.name } }
     suspend fun setDynamicColor(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled } }
-    suspend fun setLanguageTag(tag: String) { context.nexoDataStore.edit { it[Keys.LANGUAGE_TAG] = tag } }
+    suspend fun setLanguageTag(tag: String) {
+        context.getSharedPreferences(LOCALE_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(LOCALE_PREF_KEY, tag)
+            .commit()
+        context.nexoDataStore.edit { it[Keys.LANGUAGE_TAG] = tag }
+    }
     suspend fun setUpdateChannel(channel: UpdateChannel) { context.nexoDataStore.edit { it[Keys.UPDATE_CHANNEL] = channel.name } }
     suspend fun completeOnboarding() { context.nexoDataStore.edit { it[Keys.ONBOARDING_DONE] = true } }
     suspend fun resetOnboardingAndDiscovery() {
@@ -305,5 +311,16 @@ class NexoPreferencesRepository(private val context: Context) {
     suspend fun setSolidCompression(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.SOLID_COMPRESSION] = enabled } }
     suspend fun setCombinePipelineOperations(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.COMBINE_PIPELINE] = enabled } }
 
-    suspend fun clearAll() { context.nexoDataStore.edit { it.clear() } }
+    suspend fun clearAll() {
+        context.getSharedPreferences(LOCALE_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(LOCALE_PREF_KEY)
+            .apply()
+        context.nexoDataStore.edit { it.clear() }
+    }
+
+    companion object {
+        const val LOCALE_PREFS_NAME = "nexo_locale_sync"
+        const val LOCALE_PREF_KEY = "language_tag"
+    }
 }

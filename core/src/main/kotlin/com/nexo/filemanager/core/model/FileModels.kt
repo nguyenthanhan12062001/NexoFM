@@ -105,3 +105,21 @@ data class IndexProgress(
     val lastCompletedAtMillis: Long = 0L,
     val isComplete: Boolean = false,
 )
+
+data class ArchiveEntry(
+    val name: String,
+    val path: String,
+    val sizeBytes: Long,
+    val compressedSizeBytes: Long = 0L,
+    val modifiedAtMillis: Long = 0L,
+    val isDirectory: Boolean = false,
+    val crc: Long = 0L,
+)
+
+enum class ArchiveFormat(val extension: String, val displayName: String) {
+    ZIP("zip", "ZIP (.zip)"),
+    SEVEN_ZIP("7z", "7-Zip (.7z)"),
+    TAR("tar", "TAR (.tar)"),
+    TAR_GZ("tar.gz", "Tar Gzip (.tar.gz)"),
+}
+

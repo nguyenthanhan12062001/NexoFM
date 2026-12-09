@@ -184,6 +184,49 @@ object NativeCore {
         return fallbackFnv64(filePath, maxBytes)
     }
 
+    fun listArchiveEntries(archivePath: String): List<com.nexo.filemanager.core.model.ArchiveEntry> {
+        val file = File(archivePath)
+        if (!file.exists()) return emptyList()
+        val list = ArrayList<com.nexo.filemanager.core.model.ArchiveEntry>()
+        runCatching {
+            java.util.zip.ZipFile(file).use { zip ->
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    val cleanName = entry.name.trimEnd('/').substringAfterLast('/')
+                    list.add(
+                        com.nexo.filemanager.core.model.ArchiveEntry(
+                            name = cleanName.ifEmpty { entry.name },
+                            path = entry.name,
+                            sizeBytes = entry.size.coerceAtLeast(0L),
+                            compressedSizeBytes = entry.compressedSize.coerceAtLeast(0L),
+                            modifiedAtMillis = entry.time.coerceAtLeast(0L),
+                            isDirectory = entry.isDirectory,
+                            crc = entry.crc,
+                        )
+                    )
+                }
+            }
+        }
+        return list
+    }
+
+    fun extractSingleEntry(archivePath: String, entryName: String, destPath: String): Boolean {
+        return runCatching {
+            java.util.zip.ZipFile(File(archivePath)).use { zip ->
+                val entry = zip.getEntry(entryName) ?: return false
+                val destFile = File(destPath)
+                destFile.parentFile?.mkdirs()
+                zip.getInputStream(entry).use { input ->
+                    java.io.FileOutputStream(destFile).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                true
+            }
+        }.getOrDefault(false)
+    }
+
     internal fun decodeBuffer(buffer: ByteBuffer, expectedCount: Int): List<ScannedNativeEntry> {
         buffer.rewind()
         val count = buffer.int.coerceAtMost(expectedCount)

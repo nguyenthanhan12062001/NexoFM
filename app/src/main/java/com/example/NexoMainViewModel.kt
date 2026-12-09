@@ -6,10 +6,13 @@ import android.content.ClipboardManager
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
+import com.nexo.filemanager.designsystem.R as DesignR
 import androidx.lifecycle.viewModelScope
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.AndroidSQLiteDriver
@@ -17,10 +20,13 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.example.prefs.NexoAppPreferences
 import com.example.prefs.NexoPreferencesRepository
 import com.nexo.filemanager.core.format.FileClassifier
+import com.nexo.filemanager.core.model.ArchiveEntry
 import com.nexo.filemanager.core.model.FileCategory
 import com.nexo.filemanager.core.model.FileEntry
 import com.nexo.filemanager.core.model.FolderPreference
 import com.nexo.filemanager.core.model.ShizukuStatusSnapshot
+import com.nexo.filemanager.core.model.SortDirection
+import com.nexo.filemanager.core.model.SortField
 import com.nexo.filemanager.core.model.SortSpec
 import com.nexo.filemanager.core.model.StorageVolumeInfo
 import com.nexo.filemanager.core.model.TrashEntry
@@ -31,9 +37,11 @@ import com.nexo.filemanager.core.versioning.UpdateChannel
 import com.nexo.filemanager.core.versioning.UpdateStatus
 import com.nexo.filemanager.feature.browse.BrowseClipboardUi
 import com.nexo.filemanager.feature.browse.BrowseUiState
+import com.nexo.filemanager.feature.browse.ConflictPromptUi
 import com.nexo.filemanager.feature.home.HomeUiState
 import com.nexo.filemanager.feature.search.SearchUiState
 import com.nexo.filemanager.feature.settings.SettingsUiState
+import com.nexo.filemanager.fileaccess.ArchiveManager
 import com.nexo.filemanager.fileaccess.FileAccessGateway
 import com.nexo.filemanager.fileaccess.FileOperationsExecutor
 import com.nexo.filemanager.fileaccess.GitHubAutoUpdater
@@ -44,10 +52,13 @@ import com.nexo.filemanager.index.CacheEngine
 import com.nexo.filemanager.index.IndexingEngine
 import com.nexo.filemanager.index.NexoIndexDatabase
 import com.nexo.filemanager.orchestrator.CentralTaskOrchestrator
+import com.nexo.filemanager.orchestrator.FileErrorResolution
 import com.nexo.filemanager.orchestrator.ResourcePressure
 import com.nexo.filemanager.orchestrator.TaskGroup
 import com.nexo.filemanager.orchestrator.TaskPriority
 import com.nexo.filemanager.orchestrator.TaskRecord
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -63,6 +74,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 sealed interface MainUiEvent {
@@ -78,6 +90,19 @@ private data class ClipboardPayload(
 class NexoMainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val context = application.applicationContext
+
+    private fun localizedContext(languageTag: String = appPrefs.value.languageTag): Context {
+        if (languageTag.isBlank()) return context
+        val config = Configuration(context.resources.configuration)
+        config.setLocale(Locale.forLanguageTag(languageTag))
+        return context.createConfigurationContext(config)
+    }
+
+    private fun str(@StringRes resId: Int, vararg args: Any): String {
+        val resCtx = localizedContext()
+        return if (args.isEmpty()) resCtx.getString(resId) else resCtx.getString(resId, *args)
+    }
+
     val prefsRepo = NexoPreferencesRepository(context)
     val orchestrator = CentralTaskOrchestrator()
     val storageRegistry = StorageSourceRegistry(context)
@@ -93,6 +118,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         isShizukuEnabled = { appPrefs.value.useShizuku },
     )
     val cacheEngine = CacheEngine()
+    val archiveManager = ArchiveManager(context)
 
     private val sqliteDriver: SQLiteDriver = runCatching {
         BundledSQLiteDriver().also { it.open(":memory:").close() }
@@ -151,11 +177,20 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         _volumes,
         _clipboard,
         appPrefs,
-    ) { browse, shizuku, vols, clip, prefs ->
+        _pinned,
+    ) { values ->
+        val browse = values[0] as BrowseUiState
+        val shizuku = values[1] as ShizukuStatusSnapshot
+        @Suppress("UNCHECKED_CAST")
+        val vols = values[2] as List<StorageVolumeInfo>
+        val clip = values[3] as ClipboardPayload?
+        val prefs = values[4] as NexoAppPreferences
+        @Suppress("UNCHECKED_CAST")
+        val pinned = values[5] as List<Pair<String, String>>
+
         browse.copy(
             volumes = vols,
-            showHidden = browse.showHidden || prefs.showHiddenFiles,
-            viewMode = runCatching { ViewMode.valueOf(prefs.defaultViewMode) }.getOrDefault(browse.viewMode),
+            showHidden = browse.showHidden,
             isRestrictedScopedFolder = ShizukuPathPolicy.isRestrictedScopedPath(browse.currentPath),
             shizukuStatus = shizuku,
             clipboard = clip?.let {
@@ -165,6 +200,28 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                     sourceDir = it.sourceDir,
                 )
             },
+            showFab = prefs.showFab,
+            transparentAddButtons = prefs.transparentAddButtons,
+            listItemSize = prefs.listItemSize,
+            fontSize = prefs.fontSize,
+            enableFastScroll = prefs.enableFastScroll,
+            showFavoritesPanel = prefs.showFavoritesPanel,
+            showParentDirectory = prefs.showParentDirectory,
+            showFileSize = prefs.showFileSize,
+            showFileDate = prefs.showFileDate,
+            showFileTime = prefs.showFileTime,
+            showThumbnails = prefs.showThumbnails,
+            pdfThumbnails = prefs.pdfThumbnails,
+            videoThumbnails = prefs.videoThumbnails,
+            musicArtwork = prefs.musicArtwork,
+            apkIcons = prefs.apkIcons,
+            openFilesDirectlyFromArchive = prefs.openFilesDirectlyFromArchive,
+            archiveDirectory = prefs.archiveDirectory,
+            useCustomArchiveDir = prefs.useCustomArchiveDir,
+            confirmBeforeOverwrite = prefs.confirmBeforeOverwrite,
+            interactivePaste = prefs.interactivePaste,
+            backButtonBehavior = prefs.backButtonBehavior,
+            pinnedFolders = pinned,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, BrowseUiState())
 
@@ -178,6 +235,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     private var hasAutoCheckedUpdates: Boolean = false
     private var checkUpdateJob: Job? = null
     private var isDownloadingUpdate: Boolean = false
+    private var pendingConflictDeferred: CompletableDeferred<Pair<FileErrorResolution, Boolean>>? = null
 
     val homeState: StateFlow<HomeUiState> = combine(
         _volumes,
@@ -205,7 +263,12 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         val shizuku = values[8] as ShizukuStatusSnapshot
 
         val banner = if (upd is UpdateStatus.UpdateAvailable) {
-            "Update ${upd.release.versionName} available (${upd.channel.name})"
+            val locCtx = localizedContext(prefs.languageTag)
+            val channelLabel = when (upd.channel) {
+                UpdateChannel.STABLE -> locCtx.getString(DesignR.string.opt_channel_stable)
+                UpdateChannel.BETA -> locCtx.getString(DesignR.string.opt_channel_beta)
+            }
+            locCtx.getString(DesignR.string.home_update_banner, upd.release.versionName, channelLabel)
         } else null
 
         HomeUiState(
@@ -315,7 +378,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                 val currentPath = _browseState.value.currentPath
                 cacheEngine.invalidateDirectory(currentPath)
                 loadDirectory(currentPath, forceDiskRefresh = true)
-                _events.tryEmit(MainUiEvent.Snackbar("Shizuku access granted"))
+                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_shizuku_granted)))
             }
         }
         refreshEnvironmentAndIndex()
@@ -342,8 +405,14 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             _volumes.value = vols
 
             val primaryRoot = vols.firstOrNull()?.rootPath ?: "/storage/emulated/0"
-            if (_browseState.value.currentPath == "/storage/emulated/0" && primaryRoot != "/storage/emulated/0") {
-                _browseState.update { it.copy(currentPath = primaryRoot) }
+            val preferredSource = appPrefs.value.sourceDirectory
+            val effectiveStart = if (preferredSource.isNotBlank() && File(preferredSource).exists()) {
+                preferredSource
+            } else {
+                primaryRoot
+            }
+            if (_browseState.value.currentPath == "/storage/emulated/0" && effectiveStart != "/storage/emulated/0") {
+                _browseState.update { it.copy(currentPath = effectiveStart) }
             }
 
             indexingEngine.refreshProgressFromDb()
@@ -371,7 +440,11 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             if (pending.exists() && pending.length() > 0L) {
                 runCatching { fileOps.launchApkInstall(pending) }
                     .onFailure {
-                        _events.tryEmit(MainUiEvent.Snackbar("Unable to open installer: ${it.message}"))
+                        _events.tryEmit(
+                            MainUiEvent.Snackbar(
+                                str(DesignR.string.msg_installer_open_error, it.message.orEmpty())
+                            )
+                        )
                     }
             }
         }
@@ -396,7 +469,27 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         }
 
         viewModelScope.launch {
-            val folderPref = database.getFolderPreference(path) ?: FolderPreference(path)
+            val prefsSnapshot = appPrefs.value
+            val defaultViewMode = runCatching { ViewMode.valueOf(prefsSnapshot.defaultViewMode) }
+                .getOrDefault(ViewMode.DETAILS)
+            val defaultSortField = when (prefsSnapshot.defaultSortField.uppercase()) {
+                "SIZE" -> SortField.SIZE
+                "DATE", "MODIFIED" -> SortField.MODIFIED
+                "TYPE" -> SortField.TYPE
+                "FREQUENCY" -> SortField.FREQUENCY
+                else -> SortField.NAME
+            }
+            val defaultSortDirection = if (prefsSnapshot.defaultSortDirection.startsWith("DESC", ignoreCase = true)) {
+                SortDirection.DESC
+            } else {
+                SortDirection.ASC
+            }
+            val folderPref = database.getFolderPreference(path) ?: FolderPreference(
+                path = path,
+                viewMode = defaultViewMode,
+                sortSpec = SortSpec(primary = defaultSortField, direction = defaultSortDirection),
+                showHidden = prefsSnapshot.showHiddenFiles,
+            )
             val cacheKey = "$path|${folderPref.sortSpec.primary}|${folderPref.sortSpec.direction}|${folderPref.showHidden}"
             val pinnedList = database.getPinnedFolders().any { it.first == path }
 
@@ -481,7 +574,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                     it.copy(
                         isLoading = false,
                         isRefreshing = false,
-                        errorMessage = if (it.entries.isEmpty()) (err.message ?: "Access error") else null,
+                        errorMessage = if (it.entries.isEmpty()) (err.message ?: str(DesignR.string.msg_access_error)) else null,
                     )
                 }
             }
@@ -522,7 +615,10 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             database.recordOpenStat(entry.path)
             refreshHomeLists()
 
-            if (entry.category == FileCategory.IMAGES || FileClassifier.isTextPreviewable(entry.extension)) {
+            val openAction = appPrefs.value.fileOpenAction
+            if (openAction != "System" &&
+                (entry.category == FileCategory.IMAGES || FileClassifier.isTextPreviewable(entry.extension))
+            ) {
                 val text = if (FileClassifier.isTextPreviewable(entry.extension)) {
                     gateway.readTextPreview(entry)
                 } else null
@@ -550,7 +646,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             }
             context.startActivity(intent)
         }.onFailure {
-            _events.tryEmit(MainUiEvent.Snackbar("No app available to open ${entry.name}"))
+            _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_no_app_to_open, entry.name)))
         }
     }
 
@@ -605,7 +701,10 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             }
             refreshHomeLists()
             _events.tryEmit(
-                MainUiEvent.Snackbar(if (pinned) "Pinned $label" else "Unpinned $label")
+                MainUiEvent.Snackbar(
+                    if (pinned) str(DesignR.string.msg_pinned_folder, label)
+                    else str(DesignR.string.msg_unpinned_folder, label)
+                )
             )
         }
     }
@@ -677,7 +776,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                 cacheEngine.invalidateDirectory(parent)
                 loadDirectory(parent, forceDiskRefresh = true)
             }.onFailure {
-                _events.tryEmit(MainUiEvent.Snackbar(it.message ?: "Failed to create folder"))
+                _events.tryEmit(MainUiEvent.Snackbar(it.message ?: str(DesignR.string.msg_create_folder_failed)))
             }
         }
     }
@@ -689,7 +788,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                 clearSelection()
                 loadDirectory(entry.parentPath, forceDiskRefresh = true)
             }.onFailure {
-                _events.tryEmit(MainUiEvent.Snackbar(it.message ?: "Rename failed"))
+                _events.tryEmit(MainUiEvent.Snackbar(it.message ?: str(DesignR.string.msg_rename_failed)))
             }
         }
     }
@@ -706,6 +805,12 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         executeTransfer(listOf(entry.path), entry.parentPath, destinationDir, move)
     }
 
+    fun resolveFileConflict(resolution: FileErrorResolution, applyToAll: Boolean) {
+        _browseState.update { it.copy(activeConflict = null) }
+        pendingConflictDeferred?.complete(resolution to applyToAll)
+        pendingConflictDeferred = null
+    }
+
     private fun executeTransfer(
         sources: List<String>,
         sourceParent: String,
@@ -718,12 +823,13 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         }
 
         orchestrator.submit(
-            title = if (move) "Moving ${sources.size} items" else "Copying ${sources.size} items",
+            title = if (move) str(DesignR.string.task_moving_items, sources.size) else str(DesignR.string.task_copying_items, sources.size),
             subtitle = destinationDir,
             group = TaskGroup.FILE_MUTATION,
             priority = TaskPriority.USER_MUTATION,
             totalItems = sources.size.toLong(),
         ) { ctx ->
+            var applyAllResolution: FileErrorResolution? = null
             val outcome = fileOps.copyOrMove(
                 sources = sources,
                 destinationDir = destinationDir,
@@ -733,17 +839,42 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                     val frac = if (total > 0) done.toFloat() / total.toFloat() else 0f
                     ctx.updateProgress(frac, done.toLong(), total.toLong(), currentName)
                 },
+                onConflictOrError = { conflictPath, _ ->
+                    ctx.checkPauseOrCancel()
+                    if (!appPrefs.value.confirmBeforeOverwrite) {
+                        FileErrorResolution.KEEP_BOTH
+                    } else {
+                        val cached = applyAllResolution
+                        if (cached != null) {
+                            cached
+                        } else {
+                            val deferred = CompletableDeferred<Pair<FileErrorResolution, Boolean>>()
+                            pendingConflictDeferred = deferred
+                            _browseState.update {
+                                it.copy(activeConflict = ConflictPromptUi(conflictPath, File(conflictPath).name))
+                            }
+                            val (choice, applyAll) = try {
+                                deferred.await()
+                            } finally {
+                                _browseState.update { it.copy(activeConflict = null) }
+                                if (pendingConflictDeferred === deferred) pendingConflictDeferred = null
+                            }
+                            if (applyAll) applyAllResolution = choice
+                            choice
+                        }
+                    }
+                },
             )
             cacheEngine.invalidateDirectory(sourceParent)
             cacheEngine.invalidateDirectory(destinationDir)
             loadDirectory(_browseState.value.currentPath, forceDiskRefresh = true)
             if (outcome.failedErrors.isNotEmpty()) {
-                _events.tryEmit(MainUiEvent.Snackbar("${outcome.failedErrors.size} item(s) failed"))
+                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_items_failed, outcome.failedErrors.size)))
             } else {
                 _events.tryEmit(
                     MainUiEvent.Snackbar(
-                        if (move) "Moved ${outcome.succeededPaths.size} items"
-                        else "Copied ${outcome.succeededPaths.size} items"
+                        if (move) str(DesignR.string.msg_moved_items, outcome.succeededPaths.size)
+                        else str(DesignR.string.msg_copied_items, outcome.succeededPaths.size)
                     )
                 )
             }
@@ -786,7 +917,12 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             cacheEngine.invalidateDirectory(parentDir)
             loadDirectory(_browseState.value.currentPath, forceDiskRefresh = true)
             if (moved.isNotEmpty()) {
-                _events.tryEmit(MainUiEvent.Snackbar("Moved ${moved.size} item(s) to Trash", withUndoTrash = true))
+                _events.tryEmit(
+                    MainUiEvent.Snackbar(
+                        str(DesignR.string.msg_moved_to_trash, moved.size),
+                        withUndoTrash = true,
+                    )
+                )
             }
         }
     }
@@ -820,7 +956,142 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     fun copyPathToClipboard(path: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipboard?.setPrimaryClip(ClipData.newPlainText("Path", path))
-        _events.tryEmit(MainUiEvent.Snackbar("Copied path: $path"))
+        _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_copied_path, path)))
+    }
+
+    // Archive Operations
+    fun compressSelected(name: String, format: String, destDir: String) {
+        val selected = _browseState.value.selectedPaths.toList()
+        if (selected.isEmpty()) return
+        clearSelection()
+        val archiveExt = if (format.lowercase().contains("7z")) ".7z" else ".zip"
+        val cleanName = if (name.endsWith(archiveExt, ignoreCase = true)) name else "$name$archiveExt"
+        val targetArchiveFile = File(destDir, cleanName)
+
+        orchestrator.submit(
+            title = str(DesignR.string.task_compressing, cleanName),
+            subtitle = destDir,
+            group = TaskGroup.ARCHIVE_OPERATION,
+            priority = TaskPriority.USER_MUTATION,
+            totalItems = selected.size.toLong(),
+        ) { ctx ->
+            val level = if (archiveExt == ".7z") {
+                appPrefs.value.sevenZipCompressionLevel
+            } else {
+                appPrefs.value.zipCompressionLevel
+            }
+            try {
+                archiveManager.compressFiles(
+                    sources = selected,
+                    destArchivePath = targetArchiveFile.absolutePath,
+                    compressionLevel = level,
+                    deleteAfterCompression = appPrefs.value.deleteAfterCompression,
+                    onProgress = { bytesWritten, totalBytes, currentEntry, bytesPerSec ->
+                        val frac = if (totalBytes > 0L) (bytesWritten.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+                        ctx.updateProgress(frac, bytesWritten, totalBytes, currentEntry, bytesPerSec)
+                    },
+                    checkCancel = { ctx.checkPauseOrCancel() },
+                )
+                cacheEngine.invalidateDirectory(destDir)
+                cacheEngine.invalidateDirectory(_browseState.value.currentPath)
+                loadDirectory(_browseState.value.currentPath, forceDiskRefresh = true)
+                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_compress_done, cleanName)))
+            } catch (ce: CancellationException) {
+                cacheEngine.invalidateDirectory(destDir)
+                loadDirectory(_browseState.value.currentPath, forceDiskRefresh = true)
+                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_compress_cancelled)))
+                throw ce
+            } catch (t: Throwable) {
+                _events.tryEmit(MainUiEvent.Snackbar(t.message ?: str(DesignR.string.msg_compress_failed)))
+                throw t
+            }
+        }
+    }
+
+    fun extractArchive(archivePath: String, destDir: String) {
+        val archiveFile = File(archivePath)
+        orchestrator.submit(
+            title = str(DesignR.string.task_extracting, archiveFile.name),
+            subtitle = destDir,
+            group = TaskGroup.ARCHIVE_OPERATION,
+            priority = TaskPriority.USER_MUTATION,
+            totalItems = 100L,
+        ) { ctx ->
+            try {
+                archiveManager.extractArchive(
+                    archivePath = archivePath,
+                    destDirPath = destDir,
+                    onProgress = { bytesExtracted, totalBytes, currentEntry, bytesPerSec ->
+                        val frac = if (totalBytes > 0L) (bytesExtracted.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+                        ctx.updateProgress(frac, bytesExtracted, totalBytes, currentEntry, bytesPerSec)
+                    },
+                    checkCancel = { ctx.checkPauseOrCancel() },
+                )
+                cacheEngine.invalidateDirectory(destDir)
+                loadDirectory(_browseState.value.currentPath, forceDiskRefresh = true)
+                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_extract_done, archiveFile.name)))
+            } catch (ce: CancellationException) {
+                cacheEngine.invalidateDirectory(destDir)
+                loadDirectory(_browseState.value.currentPath, forceDiskRefresh = true)
+                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_extract_cancelled)))
+                throw ce
+            } catch (t: Throwable) {
+                _events.tryEmit(MainUiEvent.Snackbar(t.message ?: str(DesignR.string.msg_extract_failed)))
+                throw t
+            }
+        }
+    }
+
+    fun browseArchiveContents(entry: FileEntry) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _browseState.update { it.copy(isLoadingArchive = true, activeArchiveForViewing = entry.path to emptyList()) }
+            val entries = archiveManager.listArchiveEntries(entry.path)
+            _browseState.update {
+                it.copy(
+                    activeArchiveForViewing = entry.path to entries,
+                    isLoadingArchive = false,
+                )
+            }
+        }
+    }
+
+    fun openArchiveEntry(archivePath: String, entry: ArchiveEntry) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val extracted = archiveManager.extractSingleEntry(
+                archivePath = archivePath,
+                entryPath = entry.path,
+            )
+            if (extracted != null && extracted.exists()) {
+                val ext = FileClassifier.extractExtension(extracted.name, extracted.isDirectory)
+                val (category, mimeType) = FileClassifier.classifyAndMimeNormalized(ext, extracted.isDirectory)
+                val fakeEntry = FileEntry(
+                    volumeId = "cache",
+                    parentPath = extracted.parent ?: "",
+                    name = extracted.name,
+                    path = extracted.absolutePath,
+                    extension = ext,
+                    sizeBytes = extracted.length(),
+                    modifiedAtMillis = extracted.lastModified(),
+                    isDirectory = extracted.isDirectory,
+                    isHidden = false,
+                    category = category,
+                    mimeType = mimeType,
+                )
+                openEntry(fakeEntry)
+            } else {
+                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_archive_open_failed)))
+            }
+        }
+    }
+
+    fun extractAllFromArchive(archivePath: String) {
+        val destDir = _browseState.value.currentPath
+        dismissArchiveViewer()
+        extractArchive(archivePath, destDir)
+    }
+
+    fun dismissArchiveViewer() {
+        _browseState.update { it.copy(activeArchiveForViewing = null) }
     }
 
     // Search
@@ -929,7 +1200,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             if (fileOps.restoreFromTrash(item.trashPath, item.originalPath)) {
                 database.deleteTrashRow(item.id)
                 refreshHomeLists()
-                _events.tryEmit(MainUiEvent.Snackbar("Restored ${item.name}"))
+                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_restored_item, item.name)))
             }
         }
     }
@@ -965,7 +1236,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         if (isDownloadingUpdate) return
         isDownloadingUpdate = true
         orchestrator.submit(
-            title = "Downloading ${available.release.versionName}",
+            title = str(DesignR.string.task_downloading_update, available.release.versionName),
             subtitle = available.release.apkName,
             group = TaskGroup.UPDATE_DOWNLOAD,
             priority = TaskPriority.USER_MUTATION,
@@ -977,7 +1248,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                 }
                 when (result) {
                     is UpdateStatus.ReadyToInstall -> {
-                        _events.tryEmit(MainUiEvent.Snackbar("Update verified & ready to install"))
+                        _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_update_ready)))
                     }
                     is UpdateStatus.Error -> {
                         _events.tryEmit(MainUiEvent.Snackbar(result.message))
@@ -993,21 +1264,25 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     fun installUpdateApk(apkFile: File) {
         if (!apkFile.exists() || apkFile.length() == 0L) {
             autoUpdater.clearCachedUpdates()
-            _events.tryEmit(MainUiEvent.Snackbar("Downloaded APK not found. Please download again."))
+            _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_apk_not_found)))
             return
         }
         if (!fileOps.canRequestPackageInstalls()) {
             pendingInstallApk = apkFile
             runCatching { fileOps.openInstallUnknownAppsSettings() }
                 .onFailure {
-                    _events.tryEmit(MainUiEvent.Snackbar("Enable 'Install unknown apps' in system settings"))
+                    _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_enable_unknown_apps)))
                 }
-            _events.tryEmit(MainUiEvent.Snackbar("Allow app installs from this source — installation will continue automatically"))
+            _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_allow_install_source)))
         } else {
             pendingInstallApk = null
             runCatching { fileOps.launchApkInstall(apkFile) }
                 .onFailure { err ->
-                    _events.tryEmit(MainUiEvent.Snackbar("Failed to launch installer: ${err.message}"))
+                    _events.tryEmit(
+                        MainUiEvent.Snackbar(
+                            str(DesignR.string.msg_installer_launch_failed, err.message.orEmpty())
+                        )
+                    )
                 }
         }
     }
@@ -1024,7 +1299,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             getApplication<Application>().startActivity(intent)
         }.onFailure {
-            _events.tryEmit(MainUiEvent.Snackbar("Unable to open link"))
+            _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_unable_open_link)))
         }
     }
 
@@ -1047,7 +1322,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             fileOps.trashRootDir.deleteRecursively()
             prefsRepo.clearAll()
             refreshHomeLists()
-            _events.tryEmit(MainUiEvent.Snackbar("All local app data cleared"))
+            _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_all_data_cleared)))
         }
     }
 
@@ -1143,16 +1418,29 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     fun setDefaultSortDirection(v: String) { viewModelScope.launch { prefsRepo.setDefaultSortDirection(v) } }
     fun setShowParentDirectory(v: Boolean) { viewModelScope.launch { prefsRepo.setShowParentDirectory(v) } }
     fun setShowHiddenFiles(v: Boolean) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             prefsRepo.setShowHiddenFiles(v)
-            val currentPath = _browseState.value.currentPath
-            cacheEngine.invalidateDirectory(currentPath)
-            loadDirectory(currentPath, forceDiskRefresh = true)
+            val state = _browseState.value
+            database.saveFolderPreference(
+                FolderPreference(state.currentPath, state.viewMode, state.sortSpec, v)
+            )
+            _browseState.update { it.copy(showHidden = v) }
+            cacheEngine.invalidateDirectory(state.currentPath)
+            loadDirectory(state.currentPath, forceDiskRefresh = true)
         }
     }
-    fun setDefaultViewMode(v: String) { viewModelScope.launch { prefsRepo.setDefaultViewMode(v) } }
+    fun setDefaultViewMode(v: String) {
+        viewModelScope.launch {
+            prefsRepo.setDefaultViewMode(v)
+            val mode = runCatching { ViewMode.valueOf(v) }.getOrNull()
+            if (mode != null) {
+                _browseState.update { it.copy(viewMode = mode) }
+            }
+        }
+    }
     fun setShowFileSize(v: Boolean) { viewModelScope.launch { prefsRepo.setShowFileSize(v) } }
     fun setShowFileDate(v: Boolean) { viewModelScope.launch { prefsRepo.setShowFileDate(v) } }
+    fun setShowFileTime(v: Boolean) { viewModelScope.launch { prefsRepo.setShowFileTime(v) } }
     fun setShowThumbnails(v: Boolean) { viewModelScope.launch { prefsRepo.setShowThumbnails(v) } }
     fun setPdfThumbnails(v: Boolean) { viewModelScope.launch { prefsRepo.setPdfThumbnails(v) } }
     fun setVideoThumbnails(v: Boolean) { viewModelScope.launch { prefsRepo.setVideoThumbnails(v) } }

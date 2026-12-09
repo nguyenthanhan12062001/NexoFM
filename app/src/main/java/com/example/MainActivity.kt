@@ -2,7 +2,10 @@ package com.example
 
 import android.Manifest
 import android.app.LocaleManager
+import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
@@ -75,6 +78,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.example.onboarding.OnboardingScreen
+import com.example.prefs.NexoPreferencesRepository
 import com.nexo.filemanager.designsystem.R as DesignR
 import com.nexo.filemanager.designsystem.components.NexoBrandMark
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
@@ -101,6 +105,24 @@ sealed interface NexoRoute {
 class MainActivity : ComponentActivity() {
 
     private val viewModel: NexoMainViewModel by viewModels()
+
+    override fun attachBaseContext(newBase: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            val tag = newBase.getSharedPreferences(
+                NexoPreferencesRepository.LOCALE_PREFS_NAME,
+                Context.MODE_PRIVATE,
+            ).getString(NexoPreferencesRepository.LOCALE_PREF_KEY, "").orEmpty()
+            if (tag.isNotBlank()) {
+                val locale = Locale.forLanguageTag(tag)
+                Locale.setDefault(locale)
+                val config = Configuration(newBase.resources.configuration)
+                config.setLocale(locale)
+                super.attachBaseContext(newBase.createConfigurationContext(config))
+                return
+            }
+        }
+        super.attachBaseContext(newBase)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -232,12 +254,20 @@ class MainActivity : ComponentActivity() {
                 LocaleList.forLanguageTags(tag)
             }
         } else {
-            val locale = if (tag.isBlank()) Locale.getDefault() else Locale.forLanguageTag(tag)
+            val locale = if (tag.isBlank()) {
+                Resources.getSystem().configuration.locales[0] ?: Locale.getDefault()
+            } else {
+                Locale.forLanguageTag(tag)
+            }
             Locale.setDefault(locale)
-            val config = resources.configuration
+            val config = Configuration(resources.configuration)
             config.setLocale(locale)
             @Suppress("DEPRECATION")
             resources.updateConfiguration(config, resources.displayMetrics)
+            val appConfig = Configuration(applicationContext.resources.configuration)
+            appConfig.setLocale(locale)
+            @Suppress("DEPRECATION")
+            applicationContext.resources.updateConfiguration(appConfig, applicationContext.resources.displayMetrics)
             recreate()
         }
     }
@@ -577,6 +607,21 @@ private fun MainAppShell(
                             onDismissPreview = { viewModel.dismissPreview() },
                             onDismissCoachmark = { viewModel.markFeatureDiscovered("browse") },
                             onRequestShizuku = { viewModel.requestShizukuPermission() },
+                            onCompressSelected = { name, format, destDir ->
+                                viewModel.compressSelected(name, format, destDir)
+                            },
+                            onExtractArchive = { archivePath, destDir ->
+                                viewModel.extractArchive(archivePath, destDir)
+                            },
+                            onBrowseArchiveContents = { viewModel.browseArchiveContents(it) },
+                            onOpenArchiveEntry = { archivePath, entry ->
+                                viewModel.openArchiveEntry(archivePath, entry)
+                            },
+                            onExtractAllFromArchive = { viewModel.extractAllFromArchive(it) },
+                            onDismissArchiveViewer = { viewModel.dismissArchiveViewer() },
+                            onResolveConflict = { resolution, applyToAll ->
+                                viewModel.resolveFileConflict(resolution, applyToAll)
+                            },
                             onOpenSearchInFolder = {
                                 viewModel.openSearchFromBrowse()
                                 navController.navigate(NexoRoute.Search) {
@@ -614,6 +659,7 @@ private fun MainAppShell(
                             tasks = tasksState,
                             trashItemCount = trashCount,
                             showDiscoveryCoachmark = "tasks" !in discoveredFeatures,
+                            confirmBeforeCancel = settingsState.confirmBeforeCancel,
                             onPauseTask = { viewModel.orchestrator.pause(it) },
                             onResumeTask = { viewModel.orchestrator.resume(it) },
                             onCancelTask = { viewModel.orchestrator.cancel(it) },
@@ -702,6 +748,7 @@ private fun MainAppShell(
                             onSetDefaultViewMode = { viewModel.setDefaultViewMode(it) },
                             onSetShowFileSize = { viewModel.setShowFileSize(it) },
                             onSetShowFileDate = { viewModel.setShowFileDate(it) },
+                            onSetShowFileTime = { viewModel.setShowFileTime(it) },
                             onSetShowThumbnails = { viewModel.setShowThumbnails(it) },
                             onSetPdfThumbnails = { viewModel.setPdfThumbnails(it) },
                             onSetVideoThumbnails = { viewModel.setVideoThumbnails(it) },
