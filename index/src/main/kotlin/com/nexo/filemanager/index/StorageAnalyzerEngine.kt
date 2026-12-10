@@ -14,11 +14,48 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import java.io.File
 import java.nio.file.Files
 import kotlin.coroutines.coroutineContext
 
 class StorageAnalyzerEngine {
+
+    private companion object {
+        const val PROGRESS_INTERVAL_MS = 180L
+        const val MIN_DUPLICATE_BYTES = 1024L
+        const val FULL_HEAD_TAIL_COVER_BYTES = 32L * 1024L
+        const val MAX_FAST_HASH_BYTES = 2L * 1024L * 1024L
+        const val MAX_DUPLICATE_SIZE_GROUPS = 1_500
+    }
+
+    private data class DupCandidate(
+        val parentPath: String,
+        val name: String,
+        val sizeBytes: Long,
+        val modifiedAtMillis: Long,
+    ) {
+        fun fullPath(): String =
+            if (parentPath == "/") "/$name" else "$parentPath/$name"
+
+        fun toFileEntry(): FileEntry {
+            val ext = FileClassifier.extractExtension(name, false)
+            val (cat, mime) = FileClassifier.classifyAndMimeNormalized(ext, false)
+            return FileEntry(
+                volumeId = "internal",
+                parentPath = parentPath,
+                name = name,
+                path = fullPath(),
+                extension = ext,
+                sizeBytes = sizeBytes,
+                modifiedAtMillis = modifiedAtMillis,
+                isDirectory = false,
+                isHidden = name.startsWith("."),
+                category = cat,
+                mimeType = mime,
+            )
+        }
+    }
 
     suspend fun analyze(
         rootPath: String,
@@ -31,13 +68,26 @@ class StorageAnalyzerEngine {
             return@withContext StorageAnalysisSnapshot(rootPath = rootPath, isScanning = false)
         }
 
+        val normalizedRoot = root.absolutePath.trimEnd('/').ifEmpty { "/" }
+        val rootPrefix = if (normalizedRoot == "/") "/" else "$normalizedRoot/"
+        val excludedPrefixes = if (normalizedRoot == "/") {
+            emptyList()
+        } else {
+            listOf("$normalizedRoot/Android/data", "$normalizedRoot/Android/obb")
+        }
+
         val immediateChildren = root.listFiles().orEmpty()
-        val allRegularFiles = ArrayList<FileEntry>(4096)
         val categoryTotals = mutableMapOf<FileCategory, Long>()
         val emptyFolders = ArrayList<String>()
+        val largeFiles = ArrayList<FileEntry>()
+        val apkFiles = ArrayList<FileEntry>()
+
+        // Track candidates by size, promoting to list only when >= 2 files share the exact size
+        val firstBySize = HashMap<Long, DupCandidate>(2048)
+        val multiBySize = HashMap<Long, MutableList<DupCandidate>>(256)
 
         // Map from top-level child absolutePath -> [bytes, fileCount, dirCount]
-        val topLevelStats = mutableMapOf<String, LongArray>()
+        val topLevelStats = HashMap<String, LongArray>()
         for (child in immediateChildren) {
             if (!includeHidden && child.name.startsWith(".")) continue
             if (Files.isSymbolicLink(child.toPath())) continue
@@ -45,75 +95,135 @@ class StorageAnalyzerEngine {
                 topLevelStats[child.absolutePath] = longArrayOf(0L, 0L, 0L)
             }
         }
+        var directRootBytes = 0L
 
-        val outChannel = Channel<List<ScannedTreeDirBlock>>(Channel.BUFFERED)
-        val scanJob = coroutineScope {
-            launch(Dispatchers.IO) {
-                NativeCore.scanTreeToChannel(
-                    rootPath = rootPath,
-                    includeHidden = includeHidden,
-                    skipAndroidDir = false,
-                    excludedPrefixes = emptyList(),
-                    knownDirMtimes = emptyMap(),
-                    outChannel = outChannel,
-                    workerThreads = 4,
-                )
-                outChannel.close()
+        fun resolveTopStatsForParent(parentPath: String): LongArray? {
+            if (parentPath == normalizedRoot) return null
+            if (!parentPath.startsWith(rootPrefix)) return null
+            val slashIdx = parentPath.indexOf('/', rootPrefix.length)
+            val topPath = if (slashIdx < 0) parentPath else parentPath.substring(0, slashIdx)
+            return topLevelStats[topPath]
+        }
+
+        var lastProgressEmitAt = 0L
+        fun emitProgressThrottled(label: String, force: Boolean = false) {
+            val now = System.currentTimeMillis()
+            if (force || now - lastProgressEmitAt >= PROGRESS_INTERVAL_MS) {
+                lastProgressEmitAt = now
+                onProgress(label)
             }
         }
 
-        for (blocks in outChannel) {
-            coroutineContext.ensureActive()
-            for (block in blocks) {
-                val parentPath = block.parentPath
-                onProgress(File(parentPath).name.ifBlank { parentPath })
+        val outChannel = Channel<List<ScannedTreeDirBlock>>(Channel.BUFFERED)
+        coroutineScope {
+            val scanJob = launch(Dispatchers.IO) {
+                try {
+                    NativeCore.scanTreeToChannel(
+                        rootPath = normalizedRoot,
+                        includeHidden = includeHidden,
+                        skipAndroidDir = false,
+                        excludedPrefixes = excludedPrefixes,
+                        knownDirMtimes = emptyMap(),
+                        outChannel = outChannel,
+                        workerThreads = 2,
+                    )
+                } finally {
+                    outChannel.close()
+                }
+            }
 
-                var visibleCount = 0
-                for (entry in block.entries) {
-                    if (!includeHidden && entry.isHidden) continue
-                    visibleCount++
-                    if (entry.isDirectory) {
-                        for ((topPath, stats) in topLevelStats) {
-                            if (parentPath == topPath || parentPath.startsWith("$topPath/")) {
-                                stats[2]++ // dir count
+            for (blocks in outChannel) {
+                coroutineContext.ensureActive()
+                for (block in blocks) {
+                    val parentPath = block.parentPath
+                    val now = System.currentTimeMillis()
+                    if (now - lastProgressEmitAt >= PROGRESS_INTERVAL_MS) {
+                        lastProgressEmitAt = now
+                        val folderLabel = parentPath.substringAfterLast('/').ifBlank { parentPath }
+                        onProgress(folderLabel)
+                    }
+
+                    val blockStats = resolveTopStatsForParent(parentPath)
+                    val isRootParent = parentPath == normalizedRoot
+                    val blockPrefix = if (parentPath == "/") "/" else "$parentPath/"
+
+                    var visibleCount = 0
+                    for (entry in block.entries) {
+                        if (!includeHidden && entry.isHidden) continue
+                        visibleCount++
+                        if (entry.isDirectory) {
+                            blockStats?.let { it[2]++ }
+                        } else {
+                            val size = entry.sizeBytes
+                            val ext = FileClassifier.extractExtension(entry.name, false)
+                            val cat = FileClassifier.classify(ext, false)
+                            categoryTotals[cat] = (categoryTotals[cat] ?: 0L) + size
+
+                            if (blockStats != null) {
+                                blockStats[0] += size
+                                blockStats[1]++
+                            } else if (isRootParent) {
+                                directRootBytes += size
                             }
-                        }
-                    } else {
-                        val fullPath = "$parentPath${if (parentPath.endsWith("/")) "" else "/"}${entry.name}"
-                        val ext = FileClassifier.extractExtension(entry.name, false)
-                        val (cat, mime) = FileClassifier.classifyAndMimeNormalized(ext, false)
-                        val fileEntry = FileEntry(
-                            volumeId = "internal",
-                            parentPath = parentPath,
-                            name = entry.name,
-                            path = fullPath,
-                            extension = ext,
-                            sizeBytes = entry.sizeBytes,
-                            modifiedAtMillis = entry.modifiedAtMillis,
-                            isDirectory = false,
-                            isHidden = entry.isHidden,
-                            category = cat,
-                            mimeType = mime,
-                        )
-                        allRegularFiles.add(fileEntry)
-                        categoryTotals[cat] = (categoryTotals[cat] ?: 0L) + entry.sizeBytes
 
-                        for ((topPath, stats) in topLevelStats) {
-                            if (parentPath == topPath || parentPath.startsWith("$topPath/")) {
-                                stats[0] += entry.sizeBytes
-                                stats[1]++ // file count
+                            val isLarge = size >= largeFileThresholdBytes
+                            val isApk = cat == FileCategory.APK || ext == "apk"
+                            if (isLarge || isApk) {
+                                val mime = FileClassifier.guessMimeType(ext, false)
+                                val fileEntry = FileEntry(
+                                    volumeId = "internal",
+                                    parentPath = parentPath,
+                                    name = entry.name,
+                                    path = blockPrefix + entry.name,
+                                    extension = ext,
+                                    sizeBytes = size,
+                                    modifiedAtMillis = entry.modifiedAtMillis,
+                                    isDirectory = false,
+                                    isHidden = entry.isHidden,
+                                    category = cat,
+                                    mimeType = mime,
+                                )
+                                if (isLarge) largeFiles.add(fileEntry)
+                                if (isApk) apkFiles.add(fileEntry)
+                            }
+
+                            if (size >= MIN_DUPLICATE_BYTES) {
+                                val candidate = DupCandidate(
+                                    parentPath = parentPath,
+                                    name = entry.name,
+                                    sizeBytes = size,
+                                    modifiedAtMillis = entry.modifiedAtMillis,
+                                )
+                                val existingList = multiBySize[size]
+                                if (existingList != null) {
+                                    existingList.add(candidate)
+                                } else {
+                                    val first = firstBySize.put(size, candidate)
+                                    if (first != null) {
+                                        firstBySize.remove(size)
+                                        multiBySize[size] = ArrayList<DupCandidate>(4).apply {
+                                            add(first)
+                                            add(candidate)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
+                    if (visibleCount == 0 && emptyFolders.size < 200 && !isRootParent) {
+                        emptyFolders.add(parentPath)
+                    }
                 }
-                if (visibleCount == 0 && emptyFolders.size < 200 && parentPath != rootPath) {
-                    emptyFolders.add(parentPath)
-                }
+                yield()
             }
+            scanJob.join()
         }
-        scanJob.join()
 
-        val totalScannedBytes = topLevelStats.values.sumOf { it[0] }.coerceAtLeast(1L)
+        // Release all unique-sized candidate references before hashing starts
+        firstBySize.clear()
+
+        val sumTopLevelBytes = topLevelStats.values.sumOf { it[0] } + directRootBytes
+        val totalScannedBytes = sumTopLevelBytes.coerceAtLeast(1L)
         val folderNodes = topLevelStats.entries
             .map { (path, stats) ->
                 val f = File(path)
@@ -128,60 +238,91 @@ class StorageAnalyzerEngine {
             }
             .sortedByDescending { it.totalBytes }
 
-        val largeFiles = allRegularFiles
-            .filter { it.sizeBytes >= largeFileThresholdBytes }
+        val sortedLargeFiles = largeFiles
             .sortedByDescending { it.sizeBytes }
             .take(150)
 
-        val apkFiles = allRegularFiles
-            .filter { it.category == FileCategory.APK || it.extension.equals("apk", ignoreCase = true) }
+        val sortedApkFiles = apkFiles
             .sortedByDescending { it.sizeBytes }
             .take(150)
 
-        onProgress("Duplicates")
-        val sizeGroups = allRegularFiles
-            .filter { it.sizeBytes >= 1024L }
-            .groupBy { it.sizeBytes }
-            .values
+        val sizeGroups = multiBySize.values
+            .asSequence()
             .filter { it.size >= 2 }
+            .sortedByDescending { group -> (group.size - 1L) * group[0].sizeBytes }
+            .take(MAX_DUPLICATE_SIZE_GROUPS)
+            .toList()
+
+        emitProgressThrottled("Duplicates", force = true)
 
         val duplicateGroups = ArrayList<DuplicateGroup>()
-        for (sameSize in sizeGroups) {
+        val totalSizeGroups = sizeGroups.size
+        for ((groupIndex, sameSize) in sizeGroups.withIndex()) {
             coroutineContext.ensureActive()
-            val headTailBuckets = sameSize.groupBy { entry ->
-                NativeCore.headTailHash64(entry.path, 16 * 1024L)
-            }.values.filter { it.size >= 2 }
+            if (groupIndex > 0) {
+                emitProgressThrottled("Duplicates (${groupIndex}/$totalSizeGroups)")
+            }
 
-            for (candidateGroup in headTailBuckets) {
+            val headTailBuckets = HashMap<Long, MutableList<DupCandidate>>()
+            for (cand in sameSize) {
                 coroutineContext.ensureActive()
-                val fullHashBuckets = candidateGroup.groupBy { entry ->
-                    val maxBytes = if (entry.sizeBytes <= 64L * 1024L * 1024L) -1L else 64L * 1024L * 1024L
-                    NativeCore.fastHash64(entry.path, maxBytes)
-                }.filterValues { it.size >= 2 }
+                val h = NativeCore.headTailHash64(cand.fullPath(), 16 * 1024L)
+                if (h != 0L) {
+                    headTailBuckets.getOrPut(h) { ArrayList(2) }.add(cand)
+                }
+            }
 
-                for ((hashVal, dupEntries) in fullHashBuckets) {
-                    if (hashVal != 0L) {
-                        duplicateGroups.add(
-                            DuplicateGroup(
-                                hashHex = hashVal.toULong().toString(16).padStart(16, '0'),
-                                fileSize = dupEntries.first().sizeBytes,
-                                entries = dupEntries.sortedByDescending { it.modifiedAtMillis },
-                            )
+            for ((headTailHash, candidateGroup) in headTailBuckets) {
+                if (candidateGroup.size < 2) continue
+                coroutineContext.ensureActive()
+                val fileSize = candidateGroup[0].sizeBytes
+
+                if (fileSize <= FULL_HEAD_TAIL_COVER_BYTES) {
+                    // headTailHash64(16 KB) already covered 100% of files <= 32 KB; skip redundant second read.
+                    duplicateGroups.add(
+                        DuplicateGroup(
+                            hashHex = headTailHash.toULong().toString(16).padStart(16, '0'),
+                            fileSize = fileSize,
+                            entries = candidateGroup.map { it.toFileEntry() }.sortedByDescending { it.modifiedAtMillis },
                         )
+                    )
+                } else {
+                    val contentBuckets = HashMap<Long, MutableList<DupCandidate>>()
+                    val maxBytes = if (fileSize <= MAX_FAST_HASH_BYTES) -1L else MAX_FAST_HASH_BYTES
+                    for (cand in candidateGroup) {
+                        coroutineContext.ensureActive()
+                        val fastHash = NativeCore.fastHash64(cand.fullPath(), maxBytes)
+                        if (fastHash != 0L) {
+                            val combinedHash = fastHash xor (headTailHash * 1099511628211L)
+                            contentBuckets.getOrPut(combinedHash) { ArrayList(2) }.add(cand)
+                        }
+                        yield()
+                    }
+                    for ((combinedHash, dupCandidates) in contentBuckets) {
+                        if (dupCandidates.size >= 2) {
+                            duplicateGroups.add(
+                                DuplicateGroup(
+                                    hashHex = combinedHash.toULong().toString(16).padStart(16, '0'),
+                                    fileSize = fileSize,
+                                    entries = dupCandidates.map { it.toFileEntry() }.sortedByDescending { it.modifiedAtMillis },
+                                )
+                            )
+                        }
                     }
                 }
             }
+            yield()
         }
 
         StorageAnalysisSnapshot(
-            rootPath = rootPath,
+            rootPath = normalizedRoot,
             isScanning = false,
             scanProgressMessage = "",
             totalScannedBytes = totalScannedBytes,
             folderBreakdown = folderNodes,
             duplicateGroups = duplicateGroups.sortedByDescending { it.wastedBytes }.take(120),
-            largeFiles = largeFiles,
-            apkFiles = apkFiles,
+            largeFiles = sortedLargeFiles,
+            apkFiles = sortedApkFiles,
             emptyFolders = emptyFolders,
             categorySizes = categoryTotals,
         )

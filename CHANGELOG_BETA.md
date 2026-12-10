@@ -2,6 +2,22 @@
 
 _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `beta` hoàn toàn tách biệt._
 
+## 2.7.0-beta.4 (Code: 20704) — 2026-12-10
+- **Kênh:** `beta` · **Tag:** `v2.7.0-beta.4`
+- Beta 2.7.0-beta.4 with startup flicker fix, race-free repeated indexing, and low-CPU deadlock-free Storage Analyzer duplicate detection.
+
+## 2.7.0-beta.3 (Code: 20703) — 2026-12-09
+- **Kênh:** `beta` · **Tag:** `v2.7.0-beta.3`
+- Beta 2.7.0-beta.3 with Native C++ Core status visual indicator.
+
+## 2.7.0-beta.2 (Code: 20702) — 2026-12-09
+- **Kênh:** `beta` · **Tag:** `v2.7.0-beta.2`
+- Beta 2.7.0-beta.2 with enhanced JNI safety fallbacks and performance tuning.
+
+## 2.7.0-beta.1 (Code: 20701) — 2026-12-09
+- **Kênh:** `beta` · **Tag:** `v2.7.0-beta.1`
+- Beta 2.7.0 series for caching performance and multi-threaded directory optimization.
+
 ## 2.6.0-beta.1 (Code: 20601) — 2026-12-09
 - **Kênh:** `beta` · **Tag:** `v2.6.0-beta.1`
 - Beta 2.6.0 series building on SQLite index resilience, live file monitoring, and verified file operations.

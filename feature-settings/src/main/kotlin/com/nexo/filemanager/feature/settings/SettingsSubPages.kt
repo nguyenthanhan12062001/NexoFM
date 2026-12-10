@@ -780,11 +780,34 @@ internal fun IndexingDetailPage(
                         },
                         style = MaterialTheme.typography.titleMedium,
                     )
+                    if (state.indexProgress.isScanning) {
+                        if (state.indexProgress.currentPath.isNotBlank()) {
+                            Text(
+                                text = state.indexProgress.currentPath,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp)),
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedButton(onClick = onClearCache, modifier = Modifier.weight(1f)) {
                             Text(stringResource(R.string.settings_clear_cache))
                         }
-                        Button(onClick = onRebuildIndex, modifier = Modifier.weight(1f)) {
+                        Button(
+                            onClick = onRebuildIndex,
+                            enabled = !state.indexProgress.isScanning,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_rebuild_index_button"),
+                        ) {
                             Text(stringResource(R.string.settings_rebuild_index))
                         }
                     }

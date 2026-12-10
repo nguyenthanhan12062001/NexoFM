@@ -969,6 +969,16 @@ private fun CompactIndexBanner(
                 }
             }
             if (progress.isScanning && !progress.isPaused) {
+                if (progress.currentPath.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = progress.currentPath,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Spacer(Modifier.height(6.dp))
                 LinearProgressIndicator(
                     color = MaterialTheme.colorScheme.primary,

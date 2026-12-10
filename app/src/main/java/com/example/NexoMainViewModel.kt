@@ -480,14 +480,38 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         return folderScrollPositions[path] ?: (0 to 0)
     }
 
-    fun startBackgroundIndex(rebuild: Boolean, volumes: List<StorageVolumeInfo> = _volumes.value) {
-        val targetVolumes = if (volumes.isNotEmpty()) volumes else _volumes.value
+    fun startBackgroundIndex(
+        rebuild: Boolean,
+        volumes: List<StorageVolumeInfo> = _volumes.value,
+        ignoreMtimeCache: Boolean = false,
+    ) {
         val title = if (rebuild) {
             str(DesignR.string.task_rebuilding_index)
         } else {
             str(DesignR.string.task_indexing_storage)
         }
-        indexingEngine.startBackgroundIndex(targetVolumes, rebuild = rebuild, taskTitle = title)
+        val targetVolumes = volumes.ifEmpty { _volumes.value }
+        if (targetVolumes.isNotEmpty()) {
+            indexingEngine.startBackgroundIndex(
+                volumes = targetVolumes,
+                rebuild = rebuild,
+                taskTitle = title,
+                ignoreMtimeCache = ignoreMtimeCache,
+            )
+        } else {
+            viewModelScope.launch(Dispatchers.IO) {
+                val discovered = runCatching { storageRegistry.discoverVolumes() }.getOrDefault(emptyList())
+                if (discovered.isNotEmpty()) {
+                    _volumes.value = discovered
+                    indexingEngine.startBackgroundIndex(
+                        volumes = discovered,
+                        rebuild = rebuild,
+                        taskTitle = title,
+                        ignoreMtimeCache = ignoreMtimeCache,
+                    )
+                }
+            }
+        }
     }
 
     fun refreshActiveDirectory() {
@@ -2012,14 +2036,32 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         analyzerScanJob?.cancel()
         analyzerScanJob = viewModelScope.launch(Dispatchers.IO) {
             _analyzerSnapshot.value = StorageAnalysisSnapshot(rootPath = rootPath, isScanning = true)
-            val result = storageAnalyzer.analyze(
-                rootPath = rootPath,
-                includeHidden = appPrefs.value.showHiddenFiles,
-                onProgress = { folderName ->
-                    _analyzerSnapshot.update { it.copy(scanProgressMessage = folderName) }
-                },
-            )
-            _analyzerSnapshot.value = result
+            try {
+                val result = storageAnalyzer.analyze(
+                    rootPath = rootPath,
+                    includeHidden = appPrefs.value.showHiddenFiles,
+                    onProgress = { folderName ->
+                        _analyzerSnapshot.update {
+                            if (it.isScanning) it.copy(scanProgressMessage = folderName) else it
+                        }
+                    },
+                )
+                _analyzerSnapshot.value = result
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                _analyzerSnapshot.update {
+                    it.copy(isScanning = false, scanProgressMessage = "")
+                }
+            }
+        }
+    }
+
+    fun cancelStorageAnalysis() {
+        analyzerScanJob?.cancel()
+        analyzerScanJob = null
+        _analyzerSnapshot.update {
+            if (it.isScanning) it.copy(isScanning = false, scanProgressMessage = "") else it
         }
     }
 

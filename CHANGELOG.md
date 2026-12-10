@@ -2,6 +2,22 @@
 
 _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `stable` hoàn toàn tách biệt._
 
+## 2.6.3 (Code: 20605) — 2026-12-10
+- **Kênh:** `stable` · **Tag:** `v2.6.3`
+- Fixed startup onboarding flicker, resolved repeated indexing & rescan state races, fixed Storage Analyzer duplicate-scan hangs/deadlock, and significantly reduced Storage Analyzer CPU usage.
+
+## 2.6.2 (Code: 20604) — 2026-12-09
+- **Kênh:** `stable` · **Tag:** `v2.6.2`
+- Added Native C++ Core status indicator (green/gray dot) in the About settings screen.
+
+## 2.6.1 (Code: 20603) — 2026-12-09
+- **Kênh:** `stable` · **Tag:** `v2.6.1`
+- Fixed JNI UnsatisfiedLinkError issues with robust graceful fallback in NativeCore and general stability fixes.
+
+## 2.6.0 (Code: 20602) — 2026-12-09
+- **Kênh:** `stable` · **Tag:** `v2.6.0`
+- Comprehensive power-user suite: Storage Analyzer, Rich File Viewers (.md, .jks, .p12, Hex, PDF), Multi-Format Archives (AES-256 ZIP, 7Z, TAR, RAR4), Multi-Tab & Dual-Pane Browsing, Batch Rename & Deep Properties, Wi-Fi Share & LAN clients, Biometric + PIN Lock with Quick-Peek & Recovery, Safe Vault, App Manager, and OS Intents.
+
 ## 2.5.0 (Code: 20502) — 2026-12-09
 - **Kênh:** `stable` · **Tag:** `v2.5.0`
 - Automatic SQLite index corruption self-healing, real-time FileObserver auto-refresh, verified file deletion & Trash across native/SAF/Shizuku, and complete 10-locale localization synchronization.

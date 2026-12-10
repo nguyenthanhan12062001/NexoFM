@@ -352,10 +352,12 @@ class MainActivity : FragmentActivity() {
                             snapshot = analyzerSnapshot,
                             onRescan = { viewModel.runStorageAnalysis(analyzerSnapshot.rootPath) },
                             onOpenPath = { path ->
+                                if (analyzerSnapshot.isScanning) viewModel.cancelStorageAnalysis()
                                 viewModel.loadDirectory(path)
                                 showStorageAnalyzer = false
                             },
                             onOpenFile = { entry ->
+                                if (analyzerSnapshot.isScanning) viewModel.cancelStorageAnalysis()
                                 if (entry.isDirectory) {
                                     viewModel.loadDirectory(entry.path)
                                 } else {
@@ -366,7 +368,10 @@ class MainActivity : FragmentActivity() {
                             onDeletePaths = { viewModel.deleteAnalyzerPaths(it) },
                             onCleanAllDuplicates = { viewModel.cleanAllDuplicates() },
                             onCleanEmptyFolders = { viewModel.cleanEmptyFolders() },
-                            onDismiss = { showStorageAnalyzer = false },
+                            onDismiss = {
+                                if (analyzerSnapshot.isScanning) viewModel.cancelStorageAnalysis()
+                                showStorageAnalyzer = false
+                            },
                         )
                     }
 
@@ -782,7 +787,11 @@ private fun MainAppShell(
                             onPauseIndex = { viewModel.indexingEngine.pauseIndex() },
                             onResumeIndex = { viewModel.indexingEngine.resumeIndex() },
                             onRescanIndex = {
-                                viewModel.startBackgroundIndex(rebuild = false, volumes = homeState.volumes)
+                                viewModel.startBackgroundIndex(
+                                    rebuild = false,
+                                    volumes = homeState.volumes,
+                                    ignoreMtimeCache = true,
+                                )
                             },
                             onGrantStoragePermission = onGrantStoragePermission,
                             onAddSafFolder = onAddSafFolder,

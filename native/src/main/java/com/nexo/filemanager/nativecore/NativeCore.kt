@@ -486,36 +486,38 @@ object NativeCore {
 
     private fun fallbackFnv64(filePath: String, maxBytes: Long): Long {
         val file = File(filePath)
-        if (!file.isFile) return 0L
-        var hash = -3750763034362895579L
-        val prime = 1099511628211L
-        val buf = ByteArray(64 * 1024)
-        var remaining = if (maxBytes > 0) maxBytes else Long.MAX_VALUE
-        FileInputStream(file).use { input ->
-            while (remaining > 0) {
-                val readLen = input.read(buf, 0, minOf(buf.size.toLong(), remaining).toInt())
-                if (readLen <= 0) break
-                for (i in 0 until readLen) {
-                    hash = (hash xor (buf[i].toLong() and 0xFFL)) * prime
+        if (!file.isFile || !file.canRead()) return 0L
+        return runCatching {
+            var hash = -3750763034362895579L
+            val prime = 1099511628211L
+            val buf = ByteArray(64 * 1024)
+            var remaining = if (maxBytes > 0) maxBytes else Long.MAX_VALUE
+            FileInputStream(file).use { input ->
+                while (remaining > 0) {
+                    val readLen = input.read(buf, 0, minOf(buf.size.toLong(), remaining).toInt())
+                    if (readLen <= 0) break
+                    for (i in 0 until readLen) {
+                        hash = (hash xor (buf[i].toLong() and 0xFFL)) * prime
+                    }
+                    remaining -= readLen
                 }
-                remaining -= readLen
             }
-        }
-        return hash
+            hash
+        }.getOrDefault(0L)
     }
 
     private fun fallbackHeadTailHash64(filePath: String, sampleBytes: Long): Long {
         val file = File(filePath)
-        if (!file.isFile) return 0L
-        var hash = -3750763034362895579L
-        val prime = 1099511628211L
-        val fsize = file.length()
-        for (b in 0 until 8) {
-            hash = (hash xor ((fsize ushr (b * 8)) and 0xFFL)) * prime
-        }
-        val cap = sampleBytes.coerceIn(1024L, 128 * 1024L).toInt()
-        val buf = ByteArray(cap)
-        runCatching {
+        if (!file.isFile || !file.canRead()) return 0L
+        return runCatching {
+            val fsize = file.length()
+            val cap = sampleBytes.coerceIn(1024L, 128 * 1024L).toInt()
+            val buf = ByteArray(cap)
+            var hash = -3750763034362895579L
+            val prime = 1099511628211L
+            for (b in 0 until 8) {
+                hash = (hash xor ((fsize ushr (b * 8)) and 0xFFL)) * prime
+            }
             java.io.RandomAccessFile(file, "r").use { raf ->
                 val headRead = raf.read(buf, 0, cap)
                 for (i in 0 until headRead.coerceAtLeast(0)) {
@@ -529,8 +531,8 @@ object NativeCore {
                     }
                 }
             }
-        }
-        return hash
+            hash
+        }.getOrDefault(0L)
     }
 
     private fun fallbackIsLikelyBinary(filePath: String, probeBytes: Int): Boolean {

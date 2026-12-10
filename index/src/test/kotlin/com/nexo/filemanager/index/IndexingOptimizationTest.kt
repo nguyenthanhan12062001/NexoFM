@@ -333,4 +333,121 @@ class IndexingOptimizationTest {
             assertTrue(File(trashPath).exists())
         }
     }
+
+    @Test
+    fun `IndexingEngine handles repeated rebuilds, rescan, and rapid restarts without clobbering state`() = runBlocking {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val root = tempFolder.newFolder("repeat_idx_root")
+        val docsDir = File(root, "Docs").apply { mkdirs() }
+        File(docsDir, "report_1.pdf").writeText("content one")
+        File(docsDir, "report_2.pdf").writeText("content two")
+
+        val dbFile = File(tempFolder.root, "repeat_idx.db")
+        val db = NexoIndexDatabase(dbFile.absolutePath, AndroidSQLiteDriver())
+        val gateway = FileAccessGateway(context)
+        val cache = CacheEngine()
+        val orchestrator = CentralTaskOrchestrator()
+        val engine = IndexingEngine(db, gateway, cache, orchestrator, context = null)
+
+        try {
+            val vol = StorageVolumeInfo(
+                id = "repeat_vol",
+                label = "Internal",
+                rootPath = root.absolutePath,
+                type = StorageSourceType.INTERNAL,
+                totalBytes = 1_000_000L,
+                availableBytes = 500_000L,
+                isAvailable = true,
+            )
+
+            suspend fun awaitScanDone() {
+                var waited = 0
+                while ((engine.progress.value.isScanning || !engine.progress.value.isComplete) && waited < 200) {
+                    delay(25)
+                    waited++
+                }
+                assertFalse(engine.progress.value.isScanning)
+                assertTrue(engine.progress.value.isComplete)
+            }
+
+            // 1st rebuild
+            engine.startBackgroundIndex(listOf(vol), rebuild = true)
+            awaitScanDone()
+            assertEquals(3L, db.countTotalIndexedEntries())
+
+            // 2nd rebuild immediately after 1st completed
+            engine.startBackgroundIndex(listOf(vol), rebuild = true)
+            awaitScanDone()
+            assertEquals(3L, db.countTotalIndexedEntries())
+
+            // Explicit rescan with ignoreMtimeCache = true
+            engine.startBackgroundIndex(listOf(vol), rebuild = false, ignoreMtimeCache = true)
+            awaitScanDone()
+            assertEquals(3L, db.countTotalIndexedEntries())
+
+            // Rapid double restart race: fire two rebuilds back-to-back
+            engine.startBackgroundIndex(listOf(vol), rebuild = true)
+            delay(5)
+            engine.startBackgroundIndex(listOf(vol), rebuild = true)
+            awaitScanDone()
+            assertEquals(3L, db.countTotalIndexedEntries())
+
+            // Verify FTS search works after repeated rebuilds and no tasks remain stuck
+            val found = db.searchEntries(
+                parsed = SearchQueryParser.parse("report_1"),
+                scope = SearchScope.ALL_DEVICE,
+                currentFolderPath = root.absolutePath,
+            )
+            assertEquals(1, found.size)
+            val stuckTasks = orchestrator.tasks.value.filter {
+                it.status == com.nexo.filemanager.orchestrator.TaskStatus.QUEUED ||
+                    it.status == com.nexo.filemanager.orchestrator.TaskStatus.RUNNING
+            }
+            assertTrue(stuckTasks.isEmpty())
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `StorageAnalyzerEngine handles over 70 directories without deadlock and detects duplicates accurately`() = runBlocking {
+        val root = tempFolder.newFolder("analyzer_root")
+        // Create 75 subdirectories (> Channel.BUFFERED capacity 64) to guard against channel deadlocks
+        for (i in 1..75) {
+            val dir = File(root, "Folder_$i").apply { mkdirs() }
+            if (i <= 70) {
+                File(dir, "note_$i.txt").writeText("unique note payload $i")
+            }
+        }
+        // Duplicate pair <= 32 KB (covered completely by headTailHash64)
+        val smallBytes = ByteArray(2048) { (it % 127).toByte() }
+        File(root, "Folder_1/small_dup_a.bin").writeBytes(smallBytes)
+        File(root, "Folder_2/small_dup_b.bin").writeBytes(smallBytes)
+
+        // Duplicate pair > 32 KB (triggers fastHash64) + non-duplicate with same size & head/tail
+        val largeA = ByteArray(48 * 1024) { 0x5A.toByte() }
+        val largeDiffMid = ByteArray(48 * 1024) { 0x5A.toByte() }.apply {
+            this[24 * 1024] = 0x11.toByte()
+        }
+        File(root, "Folder_3/large_dup_a.dat").writeBytes(largeA)
+        File(root, "Folder_4/large_dup_b.dat").writeBytes(largeA)
+        File(root, "Folder_5/large_not_dup.dat").writeBytes(largeDiffMid)
+
+        // APK file
+        File(root, "Folder_6/sample.apk").writeBytes(ByteArray(1200))
+
+        val engine = StorageAnalyzerEngine()
+        val snapshot = engine.analyze(rootPath = root.absolutePath, includeHidden = false)
+
+        assertFalse(snapshot.isScanning)
+        assertTrue(snapshot.folderBreakdown.size == 75)
+        assertEquals(1, snapshot.apkFiles.size)
+        assertEquals(5, snapshot.emptyFolders.size) // Folders 71..75 are empty
+        assertEquals(2, snapshot.duplicateGroups.size)
+
+        val largeGroup = snapshot.duplicateGroups.first { it.fileSize == 48L * 1024L }
+        assertEquals(2, largeGroup.entries.size)
+        val smallGroup = snapshot.duplicateGroups.first { it.fileSize == 2048L }
+        assertEquals(2, smallGroup.entries.size)
+    }
 }

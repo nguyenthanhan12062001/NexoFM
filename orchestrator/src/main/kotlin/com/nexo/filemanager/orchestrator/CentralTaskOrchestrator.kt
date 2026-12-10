@@ -3,6 +3,7 @@ package com.nexo.filemanager.orchestrator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -172,69 +173,74 @@ class CentralTaskOrchestrator(
             TaskPriority.BACKGROUND_INDEX -> backgroundGate
         }
 
-        val job = scope.launch(dispatcher) {
-            gate.withPermit {
-                updateRecord(taskId) { it.copy(status = TaskStatus.RUNNING) }
-                val execCtx = object : TaskExecutionContext {
-                    override suspend fun checkPauseOrCancel() {
-                        if (priority == TaskPriority.BACKGROUND_INDEX) {
-                            when (_pressure.value) {
-                                ResourcePressure.THERMAL_OR_BATTERY_SAVER -> delay(40L)
-                                ResourcePressure.LOW_MEMORY -> delay(80L)
-                                ResourcePressure.NORMAL -> Unit
+        lateinit var job: Job
+        job = scope.launch(dispatcher, start = CoroutineStart.LAZY) {
+            try {
+                gate.withPermit {
+                    updateRecord(taskId) { current ->
+                        if (current.status.isTerminal()) current else current.copy(status = TaskStatus.RUNNING)
+                    }
+                    val execCtx = object : TaskExecutionContext {
+                        override suspend fun checkPauseOrCancel() {
+                            if (priority == TaskPriority.BACKGROUND_INDEX) {
+                                when (_pressure.value) {
+                                    ResourcePressure.THERMAL_OR_BATTERY_SAVER -> delay(40L)
+                                    ResourcePressure.LOW_MEMORY -> delay(80L)
+                                    ResourcePressure.NORMAL -> Unit
+                                }
+                            }
+                            var wasPaused = false
+                            while (pausedFlags[taskId] == true) {
+                                if (!wasPaused) {
+                                    wasPaused = true
+                                    updateRecord(taskId) { it.copy(status = TaskStatus.PAUSED) }
+                                }
+                                delay(150L)
+                            }
+                            if (wasPaused) {
+                                updateRecord(taskId) {
+                                    if (it.status == TaskStatus.PAUSED) it.copy(status = TaskStatus.RUNNING) else it
+                                }
                             }
                         }
-                        var wasPaused = false
-                        while (pausedFlags[taskId] == true) {
-                            if (!wasPaused) {
-                                wasPaused = true
-                                updateRecord(taskId) { it.copy(status = TaskStatus.PAUSED) }
-                            }
-                            delay(150L)
-                        }
-                        if (wasPaused) {
-                            updateRecord(taskId) {
-                                if (it.status == TaskStatus.PAUSED) it.copy(status = TaskStatus.RUNNING) else it
+
+                        override fun updateProgress(
+                            progress: Float,
+                            processedItems: Long,
+                            totalItems: Long,
+                            subtitle: String?,
+                            bytesPerSecond: Long,
+                        ) {
+                            updateRecord(taskId) { current ->
+                                current.copy(
+                                    progress = progress.coerceIn(0f, 1f),
+                                    processedItems = processedItems,
+                                    totalItems = if (totalItems > 0L) totalItems else current.totalItems,
+                                    subtitle = subtitle ?: current.subtitle,
+                                    bytesPerSecond = bytesPerSecond,
+                                )
                             }
                         }
                     }
 
-                    override fun updateProgress(
-                        progress: Float,
-                        processedItems: Long,
-                        totalItems: Long,
-                        subtitle: String?,
-                        bytesPerSecond: Long,
-                    ) {
-                        updateRecord(taskId) { current ->
-                            current.copy(
-                                progress = progress.coerceIn(0f, 1f),
-                                processedItems = processedItems,
-                                totalItems = if (totalItems > 0L) totalItems else current.totalItems,
-                                subtitle = subtitle ?: current.subtitle,
-                                bytesPerSecond = bytesPerSecond,
-                            )
-                        }
-                    }
-                }
-
-                try {
                     block(execCtx)
                     updateRecord(taskId) {
                         it.copy(status = TaskStatus.COMPLETED, progress = 1f)
                     }
-                } catch (_: CancellationException) {
-                    updateRecord(taskId) { it.copy(status = TaskStatus.CANCELLED) }
-                } catch (t: Throwable) {
-                    updateRecord(taskId) {
-                        it.copy(status = TaskStatus.FAILED, errorMessage = t.message ?: t.javaClass.simpleName)
-                    }
-                } finally {
-                    pausedFlags.remove(taskId)
-                    activeJobs.remove(taskId)
-                    if (coalesceKey != null) {
-                        coalesceJobs.remove(coalesceKey)
-                    }
+                }
+            } catch (_: CancellationException) {
+                updateRecord(taskId) { current ->
+                    if (current.status.isTerminal()) current else current.copy(status = TaskStatus.CANCELLED)
+                }
+            } catch (t: Throwable) {
+                updateRecord(taskId) {
+                    it.copy(status = TaskStatus.FAILED, errorMessage = t.message ?: t.javaClass.simpleName)
+                }
+            } finally {
+                pausedFlags.remove(taskId)
+                activeJobs.remove(taskId, job)
+                if (coalesceKey != null) {
+                    coalesceJobs.remove(coalesceKey, job)
                 }
             }
         }
@@ -243,6 +249,7 @@ class CentralTaskOrchestrator(
         if (coalesceKey != null) {
             coalesceJobs[coalesceKey] = job
         }
+        job.start()
         return taskId
     }
 
@@ -264,8 +271,11 @@ class CentralTaskOrchestrator(
 
     fun cancel(taskId: String) {
         pausedFlags.remove(taskId)
-        activeJobs.remove(taskId)?.cancel()
-        updateRecord(taskId) { it.copy(status = TaskStatus.CANCELLED) }
+        val removedJob = activeJobs.remove(taskId)
+        removedJob?.cancel()
+        updateRecord(taskId) { current ->
+            if (current.status.isTerminal()) current else current.copy(status = TaskStatus.CANCELLED)
+        }
     }
 
     fun clearCompleted() {
@@ -277,6 +287,9 @@ class CentralTaskOrchestrator(
             }
         }
     }
+
+    private fun TaskStatus.isTerminal(): Boolean =
+        this == TaskStatus.COMPLETED || this == TaskStatus.FAILED || this == TaskStatus.CANCELLED
 
     private fun updateRecord(taskId: String, transform: (TaskRecord) -> TaskRecord) {
         _tasks.update { list ->

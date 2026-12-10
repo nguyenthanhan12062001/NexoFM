@@ -1264,22 +1264,42 @@ class NexoIndexDatabase(
         }
     }
 
-    suspend fun clearAllIndexData() = withBothLocks {
+    suspend fun clearAllIndexData(keepBulkModePrepared: Boolean = false) = withBothLocks {
+        isBulkIndexingActive = false
         try {
-            // Drop FTS5 triggers and virtual table BEFORE DELETE FROM entries to prevent
-            // SQLITE_CORRUPT when entries_fts shadow tables are out of sync with entries.
+            // Drop FTS5 triggers, virtual table, and secondary indexes BEFORE DELETE FROM entries
+            // to prevent SQLITE_CORRUPT and avoid slow per-row index/FTS updates.
             dropFtsTriggers()
+            dropSecondaryIndexes()
             runCatching { connection.execSQL("DROP TABLE IF EXISTS entries_fts;") }
-            connection.execSQL("DELETE FROM entries;")
-            fts5Available = createFtsTableIfNeeded()
-            if (fts5Available) {
-                createFtsTriggers()
+            connection.execSQL("BEGIN IMMEDIATE;")
+            try {
+                connection.execSQL("DELETE FROM entries;")
+                connection.execSQL("DELETE FROM dir_mtimes;")
+                connection.execSQL("DELETE FROM index_state;")
+                connection.execSQL("DELETE FROM open_stats;")
+                connection.execSQL("DELETE FROM search_history;")
+                if (keepBulkModePrepared) {
+                    connection.execSQL(
+                        "INSERT INTO index_state(key, value) VALUES ('bulk_in_progress', '1') ON CONFLICT(key) DO UPDATE SET value = '1';"
+                    )
+                }
+                connection.execSQL("COMMIT;")
+            } catch (t: Throwable) {
+                runCatching { connection.execSQL("ROLLBACK;") }
+                throw t
             }
-            connection.execSQL("DELETE FROM dir_mtimes;")
-            connection.execSQL("DELETE FROM index_state;")
-            connection.execSQL("DELETE FROM open_stats;")
-            connection.execSQL("DELETE FROM search_history;")
+            fts5Available = createFtsTableIfNeeded()
+            if (keepBulkModePrepared) {
+                isBulkIndexingActive = true
+            } else {
+                createSecondaryIndexes()
+                if (fts5Available) {
+                    createFtsTriggers()
+                }
+            }
         } catch (t: Throwable) {
+            isBulkIndexingActive = false
             if (isCorruptionError(t)) {
                 rebuildFreshDatabaseFileSync(preserveUserTables = true)
             } else {

@@ -3,31 +3,31 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "2.6.2",
-    "versionCode": 20604,
+    "versionName": "2.6.3",
+    "versionCode": 20605,
     "minimumSupportedVersionCode": 10000,
-    "releaseDate": "2026-12-09",
-    "tag": "v2.6.2",
+    "releaseDate": "2026-12-10",
+    "tag": "v2.6.3",
     "status": "released",
-    "apkName": "nexo-file-stable-2.6.2.apk",
+    "apkName": "nexo-file-stable-2.6.3.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 2.6.2: Bổ sung chỉ báo trạng thái hoạt động của lõi C++ (Native C++ Core status indicator với chấm xanh/xám) trong màn hình Giới thiệu.",
-      "en": "Release 2.6.2: Added Native C++ Core operational status indicator (green/gray status dot) in the About settings screen."
+      "vi": "Phiên bản 2.6.3: Khắc phục lỗi chớp màn hình mở đầu khi khởi động, ổn định quá trình lập chỉ mục nhiều lần liên tiếp và tối ưu Storage Analyzer hết treo khi tìm tệp trùng lặp, giảm mạnh mức tiêu thụ CPU.",
+      "en": "Release 2.6.3: Fixed startup onboarding flicker, resolved repeated indexing state races, and eliminated Storage Analyzer duplicate-scan hangs with major CPU optimization."
     }
   },
   "beta": {
-    "versionName": "2.7.0-beta.3",
-    "versionCode": 20703,
+    "versionName": "2.7.0-beta.4",
+    "versionCode": 20704,
     "minimumSupportedVersionCode": 10000,
-    "releaseDate": "2026-12-09",
-    "tag": "v2.7.0-beta.3",
+    "releaseDate": "2026-12-10",
+    "tag": "v2.7.0-beta.4",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-2.7.0-beta.3.apk",
+    "apkName": "nexo-file-beta-2.7.0-beta.4.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 2.7.0-beta.3: Thêm trực quan hóa trạng thái Native C++ Core và tối ưu hóa hệ thống.",
-      "en": "Beta 2.7.0-beta.3: Added Native C++ Core visual status check and performance refinements."
+      "vi": "Bản thử nghiệm 2.7.0-beta.4: Sửa lỗi lập chỉ mục lại nhiều lần, khắc phục treo Storage Analyzer khi tìm tệp trùng lặp, giảm tải CPU và loại bỏ chớp Onboarding khi mở ứng dụng.",
+      "en": "Beta 2.7.0-beta.4: Fixed repeated re-indexing reliability, resolved Storage Analyzer duplicate scan hangs with low-CPU optimization, and eliminated startup onboarding flicker."
     }
   },
   "history": [
@@ -222,6 +222,22 @@
       "releaseDate": "2026-12-09",
       "tag": "v2.7.0-beta.3",
       "notes": "Beta 2.7.0-beta.3 with Native C++ Core status visual indicator."
+    },
+    {
+      "channel": "stable",
+      "versionName": "2.6.3",
+      "versionCode": 20605,
+      "releaseDate": "2026-12-10",
+      "tag": "v2.6.3",
+      "notes": "Fixed startup onboarding flicker, resolved repeated indexing & rescan state races, fixed Storage Analyzer duplicate-scan hangs/deadlock, and significantly reduced Storage Analyzer CPU usage."
+    },
+    {
+      "channel": "beta",
+      "versionName": "2.7.0-beta.4",
+      "versionCode": 20704,
+      "releaseDate": "2026-12-10",
+      "tag": "v2.7.0-beta.4",
+      "notes": "Beta 2.7.0-beta.4 with startup flicker fix, race-free repeated indexing, and low-CPU deadlock-free Storage Analyzer duplicate detection."
     }
   ]
 }
