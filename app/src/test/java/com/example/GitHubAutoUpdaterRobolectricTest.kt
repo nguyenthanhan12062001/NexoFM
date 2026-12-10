@@ -193,4 +193,41 @@ class GitHubAutoUpdaterRobolectricTest {
         val status = updater.checkForUpdate(UpdateChannel.STABLE, silent = true)
         assertTrue(status is UpdateStatus.Idle)
     }
+
+    @Test
+    fun `cleanupStaleUpdatesOnStartup removes already-installed apks and expired part files`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+        updatesDir.listFiles()?.forEach { it.deleteRecursively() }
+
+        val oldInstalledApk = File(updatesDir, "nexo-file-stable-2.8.0.apk").apply {
+            writeBytes(ByteArray(1024))
+        }
+        val currentInstalledApk = File(updatesDir, "nexo-file-stable-2.9.0.apk").apply {
+            writeBytes(ByteArray(1024))
+        }
+        val stalePart = File(updatesDir, "nexo-file-stable-2.8.0.apk.part").apply {
+            writeBytes(ByteArray(512))
+            setLastModified(System.currentTimeMillis() - 3L * 24L * 3600L * 1000L)
+        }
+        val futureApk = File(updatesDir, "nexo-file-stable-3.0.0.apk").apply {
+            writeBytes(ByteArray(2048))
+        }
+
+        val updater = GitHubAutoUpdater(
+            context = context,
+            currentVersionCode = 20902,
+            currentVersionName = "2.9.0",
+            customClient = buildClient { req -> jsonResponse(req, 503, "offline") },
+        )
+
+        val reclaimed = updater.cleanupStaleUpdatesOnStartup()
+        assertTrue(reclaimed >= 2560L)
+        assertTrue(!oldInstalledApk.exists())
+        assertTrue(!currentInstalledApk.exists())
+        assertTrue(!stalePart.exists())
+        assertTrue(futureApk.exists())
+
+        updater.clearCachedUpdates()
+    }
 }

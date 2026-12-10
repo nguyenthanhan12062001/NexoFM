@@ -64,7 +64,11 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
+      ndk {
+        abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+      }
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
@@ -113,6 +117,7 @@ android {
         "META-INF/INDEX.LIST",
         "META-INF/*.kotlin_module",
         "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+        "org/bouncycastle/pqc/crypto/picnic/**",
       )
     }
   }
@@ -138,7 +143,7 @@ dependencies {
   implementation(project(":feature-search"))
   implementation(project(":feature-tasks"))
   implementation(project(":feature-settings"))
-  implementation(project(":benchmark"))
+  // implementation(project(":benchmark"))
 
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.activity.compose)

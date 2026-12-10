@@ -981,7 +981,7 @@ private fun MainAppShell(
                             onToggleSaveHistory = { enabled ->
                                 scope.launch { viewModel.prefsRepo.setSaveSearchHistory(enabled) }
                             },
-                            onClearCache = { viewModel.cacheEngine.clearAll() },
+                            onClearCache = { viewModel.clearAppCache() },
                             onRebuildIndex = {
                                 viewModel.startBackgroundIndex(rebuild = true, volumes = homeState.volumes)
                             },

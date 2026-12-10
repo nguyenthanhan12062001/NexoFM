@@ -38,6 +38,62 @@ class ArchiveManager(private val context: Context) {
     private val tempArchiveCacheDir: File
         get() = File(context.cacheDir, "nexo_archive_preview").apply { mkdirs() }
 
+    fun clearPreviewCache(
+        maxAgeMillis: Long = 0L,
+        maxTotalBytes: Long = 0L,
+    ): Long {
+        val dir = File(context.cacheDir, "nexo_archive_preview")
+        if (!dir.exists()) return 0L
+        val now = System.currentTimeMillis()
+        var reclaimed = 0L
+        val children = dir.listFiles()?.toList().orEmpty()
+        if (maxAgeMillis <= 0L && maxTotalBytes <= 0L) {
+            for (child in children) {
+                val bytes = folderOrFileSize(child)
+                if (child.deleteRecursively()) {
+                    reclaimed += bytes
+                }
+            }
+            return reclaimed
+        }
+
+        val remaining = mutableListOf<Pair<File, Long>>()
+        for (child in children) {
+            val age = now - child.lastModified()
+            val bytes = folderOrFileSize(child)
+            if (child.isDirectory && child.name.startsWith("zip_move_") && age < 600_000L) {
+                // Skip active zip move staging dir
+                remaining.add(child to bytes)
+                continue
+            }
+            if (maxAgeMillis > 0L && age > maxAgeMillis) {
+                if (child.deleteRecursively()) reclaimed += bytes
+            } else {
+                remaining.add(child to bytes)
+            }
+        }
+        if (maxTotalBytes > 0L) {
+            var totalBytes = remaining.sumOf { it.second }
+            if (totalBytes > maxTotalBytes) {
+                val sorted = remaining.sortedBy { it.first.lastModified() }
+                for ((file, bytes) in sorted) {
+                    if (totalBytes <= maxTotalBytes) break
+                    if (file.deleteRecursively()) {
+                        totalBytes = (totalBytes - bytes).coerceAtLeast(0L)
+                        reclaimed += bytes
+                    }
+                }
+            }
+        }
+        return reclaimed
+    }
+
+    private fun folderOrFileSize(file: File): Long {
+        if (!file.exists()) return 0L
+        if (file.isFile) return file.length()
+        return file.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    }
+
     fun isArchive(path: String): Boolean {
         val lower = path.lowercase(Locale.ROOT)
         return lower.endsWith(".zip") ||

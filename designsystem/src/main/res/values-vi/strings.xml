@@ -521,4 +521,5 @@
     <string name="viewer_reset_zoom">Đặt lại thu phóng</string>
     <string name="viewer_seek_back_10">Tua lùi 10 giây</string>
     <string name="viewer_seek_fwd_10">Tua tới 10 giây</string>
+    <string name="msg_cache_cleared">Đã dọn sạch %1$s bộ nhớ đệm</string>
 </resources>

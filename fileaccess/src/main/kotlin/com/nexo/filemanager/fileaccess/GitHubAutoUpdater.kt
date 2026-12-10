@@ -129,11 +129,13 @@ class GitHubAutoUpdater(
             }
 
             // If we already verified and cached this exact update APK locally, jump directly to ReadyToInstall
-            val finalState = if (nextState is UpdateStatus.UpdateAvailable) {
-                val cached = findValidCachedApk(nextState)
-                if (cached != null) cached else nextState
-            } else {
-                nextState
+            val finalState = when (nextState) {
+                is UpdateStatus.UpdateAvailable -> findValidCachedApk(nextState) ?: nextState
+                is UpdateStatus.UpToDate -> {
+                    clearCachedUpdatesInternal()
+                    nextState
+                }
+                else -> nextState
             }
 
             _status.value = finalState
@@ -391,11 +393,91 @@ class GitHubAutoUpdater(
     }
 
     fun clearCachedUpdates() {
-        val updatesDir = File(context.cacheDir, "updates")
-        if (updatesDir.exists()) {
-            updatesDir.listFiles()?.forEach { it.delete() }
-        }
+        clearCachedUpdatesInternal()
         _status.value = UpdateStatus.Idle
+    }
+
+    private fun clearCachedUpdatesInternal(): Long {
+        val updatesDir = File(context.cacheDir, "updates")
+        if (!updatesDir.exists()) return 0L
+        var reclaimed = 0L
+        updatesDir.listFiles()?.forEach { file ->
+            val len = file.length()
+            if (file.deleteRecursively()) {
+                reclaimed += len
+            }
+        }
+        return reclaimed
+    }
+
+    /**
+     * Deletes previously installed update APKs (versionCode <= currentVersionCode),
+     * corrupted/foreign APKs, and expired partial downloads so repeated auto-updates never bloat storage.
+     */
+    fun cleanupStaleUpdatesOnStartup(
+        stalePartMaxAgeMillis: Long = TimeUnit.DAYS.toMillis(2),
+    ): Long {
+        val updatesDir = File(context.cacheDir, "updates")
+        if (!updatesDir.exists()) return 0L
+        val now = System.currentTimeMillis()
+        var reclaimed = 0L
+        val validPendingApks = mutableListOf<Pair<File, Int>>()
+
+        updatesDir.listFiles()?.forEach { file ->
+            if (!file.isFile) {
+                val size = file.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+                if (file.deleteRecursively()) reclaimed += size
+                return@forEach
+            }
+            val nameLower = file.name.lowercase(Locale.ROOT)
+            val len = file.length()
+            val age = now - file.lastModified()
+            when {
+                nameLower.endsWith(".part") -> {
+                    if (age > stalePartMaxAgeMillis || len <= 0L) {
+                        if (file.delete()) reclaimed += len
+                    }
+                }
+                nameLower.endsWith(".apk") -> {
+                    val pkgInfo = runCatching {
+                        context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+                    }.getOrNull()
+                    val apkVersionCode: Int? = pkgInfo?.let { info ->
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                            info.longVersionCode.toInt()
+                        } else {
+                            @Suppress("DEPRECATION")
+                            info.versionCode
+                        }
+                    } ?: parseSemverVersionCode(file.name)
+
+                    val isForeignPackage = pkgInfo != null && pkgInfo.packageName != context.packageName
+                    val isAlreadyInstalledOrOlder = apkVersionCode != null && apkVersionCode <= currentVersionCode
+                    val isOldUnreadable = pkgInfo == null && age > TimeUnit.HOURS.toMillis(12)
+
+                    if (isForeignPackage || isAlreadyInstalledOrOlder || isOldUnreadable || len <= 0L) {
+                        if (file.delete()) reclaimed += len
+                    } else {
+                        validPendingApks.add(file to (apkVersionCode ?: 0))
+                    }
+                }
+                else -> {
+                    if (file.delete()) reclaimed += len
+                }
+            }
+        }
+
+        // Keep at most 1 newest pending update APK; prune any older staged installers
+        if (validPendingApks.size > 1) {
+            val newest = validPendingApks.maxByOrNull { it.second }?.first
+            for ((file, _) in validPendingApks) {
+                if (file != newest) {
+                    val len = file.length()
+                    if (file.delete()) reclaimed += len
+                }
+            }
+        }
+        return reclaimed
     }
 
     fun resetStatus() {

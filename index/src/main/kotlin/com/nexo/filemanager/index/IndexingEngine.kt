@@ -193,6 +193,7 @@ class IndexingEngine(
                             "${vol.rootPath.trimEnd('/')}/DCIM/.thumbnails",
                             "${vol.rootPath.trimEnd('/')}/Pictures/.thumbnails",
                             "${vol.rootPath.trimEnd('/')}/Movies/.thumbnails",
+                            "${vol.rootPath.trimEnd('/')}/.NexoTrash",
                         )).distinct()
 
                         coroutineScope {
@@ -312,6 +313,9 @@ class IndexingEngine(
 
                 val completedAt = System.currentTimeMillis()
                 database.saveIndexCheckpoint("last_completed_at", completedAt.toString())
+                if (!useBulkMode && scanGeneration.get() == myGen) {
+                    runCatching { database.compactIfBloated() }
+                }
                 val finalCount = database.countTotalIndexedEntries()
                 completedCleanly = true
                 if (scanGeneration.get() == myGen) {

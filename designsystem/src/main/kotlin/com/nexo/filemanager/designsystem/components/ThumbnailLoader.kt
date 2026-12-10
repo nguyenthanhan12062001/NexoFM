@@ -46,8 +46,18 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 
 object NexoThumbnailCache {
+    private const val THUMB_DIR_NAME = "nexo_thumbs"
+    private const val MAX_DISK_CACHE_BYTES = 36L * 1024L * 1024L
+    private const val TARGET_DISK_CACHE_BYTES = 24L * 1024L * 1024L
+    private const val MAX_DISK_CACHE_FILES = 1_000
+    private const val TARGET_DISK_CACHE_FILES = 750
+    private const val PRUNE_INTERVAL_MS = 60_000L
+
     private val memoryCache = object : LruCache<String, ImageBitmap>(180) {}
     internal val decodeSemaphore = Semaphore(3)
+    @Volatile
+    private var lastPruneAttemptMs: Long = 0L
+    private val pruneLock = Any()
 
     fun keyFor(entry: FileEntry): String =
         "${entry.path}|${entry.sizeBytes}|${entry.modifiedAtMillis}"
@@ -58,11 +68,63 @@ object NexoThumbnailCache {
         memoryCache.put(key, bitmap)
     }
 
+    internal fun diskDir(context: Context): File =
+        File(context.cacheDir, THUMB_DIR_NAME).apply { if (!exists()) mkdirs() }
+
     internal fun diskFileFor(context: Context, cacheKey: String, isPng: Boolean): File {
-        val dir = File(context.cacheDir, "nexo_thumbs").apply { if (!exists()) mkdirs() }
+        val dir = diskDir(context)
         val digest = MessageDigest.getInstance("SHA-1").digest(cacheKey.toByteArray())
         val hex = digest.joinToString("") { "%02x".format(it) }
         return File(dir, "$hex.${if (isPng) "png" else "jpg"}")
+    }
+
+    fun pruneDiskCacheIfNeeded(context: Context, force: Boolean = false): Long {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastPruneAttemptMs < PRUNE_INTERVAL_MS) return 0L
+        synchronized(pruneLock) {
+            if (!force && System.currentTimeMillis() - lastPruneAttemptMs < PRUNE_INTERVAL_MS) return 0L
+            lastPruneAttemptMs = System.currentTimeMillis()
+            val dir = File(context.cacheDir, THUMB_DIR_NAME)
+            if (!dir.exists()) return 0L
+            val files = dir.listFiles()?.filter { it.isFile } ?: return 0L
+            var totalBytes = 0L
+            for (f in files) {
+                totalBytes += f.length()
+            }
+            if (files.size <= MAX_DISK_CACHE_FILES && totalBytes <= MAX_DISK_CACHE_BYTES) {
+                return 0L
+            }
+            val sortedOldestFirst = files.sortedBy { it.lastModified() }
+            var remainingFiles = files.size
+            var remainingBytes = totalBytes
+            var reclaimed = 0L
+            for (candidate in sortedOldestFirst) {
+                if (remainingFiles <= TARGET_DISK_CACHE_FILES && remainingBytes <= TARGET_DISK_CACHE_BYTES) {
+                    break
+                }
+                val len = candidate.length()
+                if (candidate.delete()) {
+                    remainingFiles--
+                    remainingBytes = (remainingBytes - len).coerceAtLeast(0L)
+                    reclaimed += len
+                }
+            }
+            return reclaimed
+        }
+    }
+
+    fun clearDiskCache(context: Context): Long {
+        memoryCache.evictAll()
+        val dir = File(context.cacheDir, THUMB_DIR_NAME)
+        if (!dir.exists()) return 0L
+        var reclaimed = 0L
+        dir.listFiles()?.forEach { file ->
+            val len = file.length()
+            if (file.deleteRecursively()) {
+                reclaimed += len
+            }
+        }
+        return reclaimed
     }
 }
 
@@ -191,6 +253,10 @@ private fun CustomThumbnailRenderer(
                 if (diskFile.exists() && diskFile.length() > 0L) {
                     val cached = runCatching { BitmapFactory.decodeFile(diskFile.absolutePath) }.getOrNull()
                     if (cached != null) {
+                        val now = System.currentTimeMillis()
+                        if (now - diskFile.lastModified() > 600_000L) {
+                            runCatching { diskFile.setLastModified(now) }
+                        }
                         return@withContext cached.asImageBitmap()
                     }
                 }
@@ -200,8 +266,9 @@ private fun CustomThumbnailRenderer(
                 runCatching {
                     FileOutputStream(diskFile).use { fos ->
                         val fmt = if (preferPng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
-                        raw.compress(fmt, if (preferPng) 100 else 82, fos)
+                        raw.compress(fmt, if (preferPng) 92 else 80, fos)
                     }
+                    NexoThumbnailCache.pruneDiskCacheIfNeeded(context)
                 }
                 raw.asImageBitmap()
             }

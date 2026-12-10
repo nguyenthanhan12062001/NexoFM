@@ -694,4 +694,5 @@
     <string name="viewer_reset_zoom">Reset zoom</string>
     <string name="viewer_seek_back_10">Rewind 10s</string>
     <string name="viewer_seek_fwd_10">Forward 10s</string>
+    <string name="msg_cache_cleared">Cleared %1$s of cached data</string>
 </resources>

@@ -24,7 +24,10 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.example.prefs.NexoAppPreferences
 import com.example.prefs.NexoPreferencesRepository
 import com.example.prefs.NexoSecurityManager
+import coil.imageLoader
+import com.nexo.filemanager.core.format.ByteSizeFormatter
 import com.nexo.filemanager.core.format.FileClassifier
+import com.nexo.filemanager.designsystem.components.NexoThumbnailCache
 import com.nexo.filemanager.core.model.ArchiveEntry
 import com.nexo.filemanager.core.model.BatchRenamePreviewItem
 import com.nexo.filemanager.core.model.BrowseTabUi
@@ -313,6 +316,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     private var lastTrashedUndoItems: List<TrashEntry> = emptyList()
     private var pendingInstallApk: File? = null
     private var hasAutoCheckedUpdates: Boolean = false
+    private var hasRunStorageHygiene: Boolean = false
     private var checkUpdateJob: Job? = null
     private var loadDirectoryJob: Job? = null
     private var isDownloadingUpdate: Boolean = false
@@ -616,11 +620,92 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                         startBackgroundIndex(rebuild = false, volumes = vols)
                     }
                 }
+                if (!hasRunStorageHygiene) {
+                    hasRunStorageHygiene = true
+                    runStartupStorageHygiene()
+                }
                 if (!hasAutoCheckedUpdates) {
                     hasAutoCheckedUpdates = true
                     val channel = runCatching { prefsRepo.preferences.first().updateChannel }
                         .getOrDefault(appPrefs.value.updateChannel)
                     autoUpdater.checkForUpdate(channel, silent = true)
+                }
+            }
+        }
+    }
+
+    private suspend fun runStartupStorageHygiene() {
+        runCatching { autoUpdater.cleanupStaleUpdatesOnStartup() }
+        runCatching { NexoThumbnailCache.pruneDiskCacheIfNeeded(context, force = true) }
+        runCatching {
+            archiveManager.clearPreviewCache(
+                maxAgeMillis = TimeUnit.HOURS.toMillis(12),
+                maxTotalBytes = 24L * 1024L * 1024L,
+            )
+        }
+        runCatching { pruneTempIntentAndStagingFiles(maxAgeMillis = TimeUnit.HOURS.toMillis(24)) }
+        runCatching { reconcileOrphanedTrashFiles() }
+        runCatching { database.compactIfBloated() }
+    }
+
+    private fun pruneTempIntentAndStagingFiles(maxAgeMillis: Long): Long {
+        var reclaimed = 0L
+        val now = System.currentTimeMillis()
+        val intentDir = File(context.cacheDir, "nexo_intent_files")
+        if (intentDir.exists()) {
+            val files = intentDir.listFiles()?.toList().orEmpty()
+            var remaining = files.map { it to it.length() }.toMutableList()
+            if (maxAgeMillis <= 0L) {
+                for ((f, len) in remaining) {
+                    if (f.deleteRecursively()) reclaimed += len
+                }
+                remaining.clear()
+            } else {
+                val kept = mutableListOf<Pair<File, Long>>()
+                for ((f, len) in remaining) {
+                    if (now - f.lastModified() > maxAgeMillis) {
+                        if (f.deleteRecursively()) reclaimed += len
+                    } else {
+                        kept.add(f to len)
+                    }
+                }
+                remaining = kept
+                var total = remaining.sumOf { it.second }
+                val cap = 24L * 1024L * 1024L
+                if (total > cap) {
+                    for ((f, len) in remaining.sortedBy { it.first.lastModified() }) {
+                        if (total <= cap) break
+                        if (f.deleteRecursively()) {
+                            total = (total - len).coerceAtLeast(0L)
+                            reclaimed += len
+                        }
+                    }
+                }
+            }
+        }
+        context.cacheDir.listFiles()?.forEach { file ->
+            val name = file.name
+            if (file.isFile && name.startsWith("nexo_") && name.endsWith(".tmp")) {
+                if (maxAgeMillis <= 0L || now - file.lastModified() > TimeUnit.HOURS.toMillis(1)) {
+                    val len = file.length()
+                    if (file.delete()) reclaimed += len
+                }
+            }
+        }
+        return reclaimed
+    }
+
+    private suspend fun reconcileOrphanedTrashFiles() {
+        val activePaths = runCatching {
+            database.getTrashEntries().map { File(it.trashPath).absolutePath }.toSet()
+        }.getOrNull() ?: return
+        val cutoffMillis = System.currentTimeMillis() - TimeUnit.HOURS.toMillis(1)
+        for (dir in fileOps.allTrashDirectories()) {
+            dir.listFiles()?.forEach { item ->
+                if (item.name == ".nomedia") return@forEach
+                val abs = item.absolutePath
+                if (abs !in activePaths && item.lastModified() < cutoffMillis) {
+                    runCatching { item.deleteRecursively() }
                 }
             }
         }
@@ -2111,10 +2196,58 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { prefsRepo.resetOnboardingAndDiscovery() }
     }
 
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
+    fun clearAppCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            var freedBytes = 0L
+            cacheEngine.clearAll()
+            freedBytes += runCatching { NexoThumbnailCache.clearDiskCache(context) }.getOrDefault(0L)
+            freedBytes += runCatching {
+                archiveManager.clearPreviewCache(maxAgeMillis = 0L, maxTotalBytes = 0L)
+            }.getOrDefault(0L)
+            freedBytes += runCatching { pruneTempIntentAndStagingFiles(maxAgeMillis = 0L) }.getOrDefault(0L)
+            val updatesDir = File(context.cacheDir, "updates")
+            if (updatesDir.exists()) {
+                val updatesSize = updatesDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+                autoUpdater.clearCachedUpdates()
+                freedBytes += updatesSize
+            }
+            val coilDiskDir = File(context.cacheDir, NexoApplication.COIL_DISK_CACHE_DIR)
+            val coilBefore = if (coilDiskDir.exists()) {
+                coilDiskDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+            } else 0L
+            runCatching {
+                val loader = context.imageLoader
+                loader.memoryCache?.clear()
+                loader.diskCache?.clear()
+            }
+            if (coilDiskDir.exists()) {
+                runCatching { coilDiskDir.listFiles()?.forEach { it.deleteRecursively() } }
+            }
+            freedBytes += coilBefore
+            runCatching { database.compactDatabase(forceVacuum = false) }
+            val formatted = ByteSizeFormatter.format(freedBytes)
+            _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_cache_cleared, formatted)))
+        }
+    }
+
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
     fun wipeAllAppData() {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { database.clearAllIndexData() }
             cacheEngine.clearAll()
+            runCatching { NexoThumbnailCache.clearDiskCache(context) }
+            runCatching { archiveManager.clearPreviewCache(maxAgeMillis = 0L, maxTotalBytes = 0L) }
+            runCatching { pruneTempIntentAndStagingFiles(maxAgeMillis = 0L) }
+            runCatching { autoUpdater.clearCachedUpdates() }
+            runCatching {
+                val loader = context.imageLoader
+                loader.memoryCache?.clear()
+                loader.diskCache?.clear()
+            }
+            fileOps.allTrashDirectories().forEach { dir ->
+                runCatching { dir.deleteRecursively() }
+            }
             fileOps.trashRootDir.deleteRecursively()
             fileOps.externalTrashRootDir?.deleteRecursively()
             prefsRepo.clearAll()

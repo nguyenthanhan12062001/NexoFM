@@ -46,6 +46,28 @@ class FileOperationsExecutor(
     val externalTrashRootDir: File?
         get() = context.getExternalFilesDir(".nexo_trash")?.apply { mkdirs() }
 
+    private fun sharedTrashDirFor(sourcePath: String): File? {
+        val primaryRoot = "/storage/emulated/0"
+        if (!sourcePath.startsWith("$primaryRoot/")) return null
+        val rootDir = File(primaryRoot)
+        if (!rootDir.exists() || !rootDir.canWrite()) return null
+        val trashDir = File(rootDir, ".NexoTrash")
+        if (!trashDir.exists() && !trashDir.mkdirs()) return null
+        val nomedia = File(trashDir, ".nomedia")
+        if (!nomedia.exists()) {
+            runCatching { nomedia.createNewFile() }
+        }
+        return trashDir
+    }
+
+    fun allTrashDirectories(): List<File> {
+        val dirs = mutableListOf<File>()
+        File("/storage/emulated/0/.NexoTrash").takeIf { it.exists() && it.isDirectory }?.let(dirs::add)
+        File(context.filesDir, ".nexo_trash").takeIf { it.exists() && it.isDirectory }?.let(dirs::add)
+        context.getExternalFilesDir(".nexo_trash")?.takeIf { it.exists() && it.isDirectory }?.let(dirs::add)
+        return dirs.distinctBy { it.absolutePath }
+    }
+
     private fun canUseShizuku(): Boolean =
         isShizukuEnabled() && shizukuManager?.state?.value?.isGranted == true
 
@@ -195,7 +217,8 @@ class FileOperationsExecutor(
             }
 
             val src = File(srcPath)
-            val trashTarget = File(trashRootDir, "${stamp}_${idx}_${src.name}")
+            val destinationTrashDir = sharedTrashDirFor(srcPath) ?: trashRootDir
+            val trashTarget = File(destinationTrashDir, "${stamp}_${idx}_${src.name}")
 
             // 1. Direct filesystem path move/copy+delete
             if (src.exists()) {

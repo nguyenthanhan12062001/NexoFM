@@ -616,5 +616,45 @@ class IndexingOptimizationTest {
             db.close()
         }
     }
+
+    @Test
+    fun `clearAllIndexData and compactDatabase truncate wal and shrink database size`() = runBlocking {
+        val dbFile = File(tempFolder.root, "compact_test.db")
+        val db = NexoIndexDatabase(dbFile.absolutePath, AndroidSQLiteDriver())
+        try {
+            val batch = (1..2_500).map { i ->
+                FileEntry(
+                    volumeId = "internal",
+                    parentPath = "/storage/emulated/0/BulkFolder",
+                    name = "long_sample_media_filename_item_${i}_alpha_beta_gamma.bin",
+                    path = "/storage/emulated/0/BulkFolder/long_sample_media_filename_item_${i}_alpha_beta_gamma.bin",
+                    extension = "bin",
+                    sizeBytes = 1024L * i,
+                    modifiedAtMillis = 1765000000000L + i,
+                    isDirectory = false,
+                    isHidden = false,
+                    category = FileCategory.OTHER,
+                    mimeType = "application/octet-stream",
+                )
+            }
+            db.upsertEntriesBatch(batch)
+            val populatedTotalBytes = dbFile.length() + File("${dbFile.absolutePath}-wal").length()
+
+            db.clearAllIndexData(keepBulkModePrepared = false)
+            val afterClearTotalBytes = dbFile.length() + File("${dbFile.absolutePath}-wal").length()
+            assertTrue(
+                "Expected compacted DB+WAL ($afterClearTotalBytes) to be smaller than populated ($populatedTotalBytes)",
+                afterClearTotalBytes < populatedTotalBytes,
+            )
+            assertEquals(0L, File("${dbFile.absolutePath}-wal").length())
+
+            for (i in 1..70) {
+                db.addSearchHistory("query_$i")
+            }
+            assertEquals(50, db.getSearchHistory(limit = 100).size)
+        } finally {
+            db.close()
+        }
+    }
 }
 

@@ -338,6 +338,14 @@ class NexoIndexDatabase(
     }
 
     private fun initializeSchemaInternal(runIntegrityCheck: Boolean) {
+        val isEmptyNewDb = runCatching {
+            connection.prepare("SELECT COUNT(*) FROM sqlite_master WHERE type='table';").use { stmt ->
+                stmt.step() && stmt.getLong(0) == 0L
+            }
+        }.getOrDefault(false)
+        if (isEmptyNewDb && !isMemoryDb) {
+            runCatching { connection.execSQL("PRAGMA auto_vacuum = INCREMENTAL;") }
+        }
         configureConnectionPragmas(connection, readOnly = false)
 
         connection.execSQL(
@@ -615,6 +623,21 @@ class NexoIndexDatabase(
         }
 
         if (!isMemoryDb) {
+            val currentAutoVacuum = runCatching {
+                connection.prepare("PRAGMA auto_vacuum;").use { stmt ->
+                    if (stmt.step()) stmt.getLong(0) else 0L
+                }
+            }.getOrDefault(0L)
+            if (currentAutoVacuum != 2L) {
+                runCatching {
+                    runCatching { readConnection.close() }
+                    connection.execSQL("PRAGMA wal_checkpoint(TRUNCATE);")
+                    connection.execSQL("PRAGMA auto_vacuum = INCREMENTAL;")
+                    connection.execSQL("VACUUM;")
+                    connection.execSQL("PRAGMA wal_checkpoint(TRUNCATE);")
+                }
+                readConnection = driver.open(dbPath)
+            }
             configureConnectionPragmas(readConnection, readOnly = true)
         }
     }
@@ -764,6 +787,17 @@ class NexoIndexDatabase(
                 connection.execSQL(
                     "INSERT INTO index_state(key, value) VALUES ('bulk_in_progress', '0') ON CONFLICT(key) DO UPDATE SET value = '0';"
                 )
+                runCatching {
+                    connection.execSQL(
+                        """
+                        DELETE FROM dir_mtimes
+                        WHERE volume_id IN (SELECT DISTINCT volume_id FROM entries)
+                          AND path NOT IN (SELECT path FROM entries WHERE is_dir = 1)
+                          AND path NOT IN (SELECT DISTINCT parent_path FROM entries);
+                        """.trimIndent()
+                    )
+                }
+                compactDatabaseLocked(forceVacuum = false)
             } catch (t: Throwable) {
                 if (isCorruptionError(t)) {
                     rebuildFreshDatabaseFileSync(preserveUserTables = true)
@@ -1380,6 +1414,11 @@ class NexoIndexDatabase(
             stmt.bindLong(2, System.currentTimeMillis())
             stmt.step()
         }
+        runCatching {
+            conn.execSQL(
+                "DELETE FROM search_history WHERE query NOT IN (SELECT query FROM search_history ORDER BY searched_at DESC LIMIT 50);"
+            )
+        }
     }
 
     suspend fun getSearchHistory(limit: Int = 12): List<String> = withReadRecovery { conn ->
@@ -1687,11 +1726,13 @@ class NexoIndexDatabase(
             fts5Available = createFtsTableIfNeeded()
             if (keepBulkModePrepared) {
                 isBulkIndexingActive = true
+                compactDatabaseLocked(forceVacuum = false)
             } else {
                 createSecondaryIndexes()
                 if (fts5Available) {
                     createFtsTriggers()
                 }
+                compactDatabaseLocked(forceVacuum = true)
             }
         } catch (t: Throwable) {
             isBulkIndexingActive = false
@@ -1700,6 +1741,58 @@ class NexoIndexDatabase(
             } else {
                 throw t
             }
+        }
+    }
+
+    /**
+     * Reclaims SQLite freelist pages and truncates the -wal file so User Data never balloons
+     * across app updates or bulk index rebuilds.
+     */
+    suspend fun compactDatabase(forceVacuum: Boolean = false) = withBothLocks {
+        compactDatabaseLocked(forceVacuum = forceVacuum)
+    }
+
+    suspend fun compactIfBloated(
+        walThresholdBytes: Long = 8L * 1024L * 1024L,
+        freelistPagesThreshold: Long = 512L,
+    ): Boolean = withBothLocks {
+        if (isMemoryDb || isBulkIndexingActive) return@withBothLocks false
+        val walSize = runCatching { File("$dbPath-wal").length() }.getOrDefault(0L)
+        val freelistPages = runCatching {
+            connection.prepare("PRAGMA freelist_count;").use { stmt ->
+                if (stmt.step()) stmt.getLong(0) else 0L
+            }
+        }.getOrDefault(0L)
+        if (walSize >= walThresholdBytes || freelistPages >= freelistPagesThreshold) {
+            compactDatabaseLocked(forceVacuum = false)
+            true
+        } else {
+            false
+        }
+    }
+
+    private fun compactDatabaseLocked(forceVacuum: Boolean) {
+        if (isMemoryDb) return
+        runCatching { readConnection.close() }
+        try {
+            runCatching { connection.execSQL("PRAGMA wal_checkpoint(TRUNCATE);") }
+            if (forceVacuum) {
+                runCatching { connection.execSQL("VACUUM;") }
+                runCatching { connection.execSQL("PRAGMA wal_checkpoint(TRUNCATE);") }
+            } else {
+                val freelistPages = runCatching {
+                    connection.prepare("PRAGMA freelist_count;").use { stmt ->
+                        if (stmt.step()) stmt.getLong(0) else 0L
+                    }
+                }.getOrDefault(0L)
+                if (freelistPages > 32L) {
+                    runCatching { connection.execSQL("PRAGMA incremental_vacuum;") }
+                    runCatching { connection.execSQL("PRAGMA wal_checkpoint(TRUNCATE);") }
+                }
+            }
+        } finally {
+            readConnection = driver.open(dbPath)
+            configureConnectionPragmas(readConnection, readOnly = true)
         }
     }
 
