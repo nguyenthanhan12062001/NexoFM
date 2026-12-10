@@ -680,4 +680,18 @@
     <string name="color_opt_red">Red</string>
     <string name="color_opt_pink">Pink</string>
     <string name="color_opt_teal">Teal</string>
+
+    <!-- Video & Image Viewer Enhancements -->
+    <string name="viewer_video_fit">Fit</string>
+    <string name="viewer_video_fill">Crop</string>
+    <string name="viewer_video_speed">Speed</string>
+    <string name="viewer_video_mute">Mute</string>
+    <string name="viewer_video_unmute">Unmute</string>
+    <string name="viewer_video_loop">Loop</string>
+    <string name="viewer_video_error">Cannot play this video natively</string>
+    <string name="viewer_image_error">Unable to load image</string>
+    <string name="viewer_rotate_image">Rotate 90°</string>
+    <string name="viewer_reset_zoom">Reset zoom</string>
+    <string name="viewer_seek_back_10">Rewind 10s</string>
+    <string name="viewer_seek_fwd_10">Forward 10s</string>
 </resources>

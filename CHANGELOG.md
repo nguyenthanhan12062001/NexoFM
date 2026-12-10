@@ -2,6 +2,10 @@
 
 _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `stable` hoàn toàn tách biệt._
 
+## 2.9.0 (Code: 20902) — 2026-12-10
+- **Kênh:** `stable` · **Tag:** `v2.9.0`
+- Overhauled video player with TextureView aspect-ratio fix, rotation-aware sizing, Fit/Crop toggle, ±10s double-tap seek, 0.5x–2x speed, mute/loop, pinch zoom, and auto-hiding controls; upgraded image gallery with conflict-free zoom/swipe, prefetching, 90° rotation, EXIF details, and fullscreen chrome.
+
 ## 2.8.0 (Code: 20802) — 2026-12-10
 - **Kênh:** `stable` · **Tag:** `v2.8.0`
 - Fixed cold-start auto-reindexing race, excluded video/OS thumbnail caches from image search & category, enabled direct file viewing/actions in Search, fixed Search status bar insets & keyboard auto-popup, re-tap Browse to return root, Home storage distribution donut chart, APK-as-ZIP browsing, Properties size cleanup, Trash Restore All / Clear All, and toolbar/folder color pickers.

@@ -1,35 +1,55 @@
 package com.nexo.filemanager.feature.browse
 
 import android.graphics.Bitmap
+import android.graphics.SurfaceTexture
 import android.graphics.pdf.PdfRenderer
 import android.media.ExifInterface
+import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
+import android.media.PlaybackParams
 import android.net.Uri
 import android.os.ParcelFileDescriptor
-import android.view.SurfaceHolder
-import android.view.SurfaceView
+import android.view.Surface
+import android.view.TextureView
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -37,18 +57,29 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.BrokenImage
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FitScreen
+import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,6 +92,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -77,12 +109,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -96,12 +131,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import coil.imageLoader
 import coil.request.ImageRequest
 import coil.size.Precision
 import coil.size.Scale
@@ -113,10 +150,14 @@ import com.nexo.filemanager.core.model.KeyStoreInspectResult
 import com.nexo.filemanager.designsystem.R
 import com.nexo.filemanager.designsystem.theme.JetBrainsMono
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -155,115 +196,184 @@ fun RichFileViewerDialog(
     var showFindBar by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf("") }
 
+    var activeMediaEntry by remember(entry.path) { mutableStateOf(entry) }
+    var showMediaChrome by remember(entry.path) { mutableStateOf(true) }
+
     Dialog(
         onDismissRequest = onClose,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
-        Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .systemBarsPadding(),
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = LocalNexoSurfaces.current.panelBase),
-                    navigationIcon = {
-                        IconButton(onClick = onClose, modifier = Modifier.minimumInteractiveComponentSize()) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                        }
-                    },
-                    title = {
-                        Column {
-                            Text(
-                                text = entry.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = if (isDirty) stringResource(R.string.viewer_unsaved_changes) else ByteSizeFormatter.format(entry.sizeBytes),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isDirty) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    actions = {
-                        if (isText && !isKeyStore) {
-                            IconButton(onClick = { showFindBar = !showFindBar }) {
-                                Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.nav_search))
-                            }
-                            if (isDirty) {
-                                IconButton(
-                                    onClick = {
-                                        onSaveText(entry, editableText, selectedCharset)
-                                        isDirty = false
-                                    },
-                                    modifier = Modifier.testTag("viewer_save_button"),
-                                ) {
-                                    Icon(Icons.Rounded.Save, contentDescription = stringResource(R.string.action_save), tint = MaterialTheme.colorScheme.primary)
-                                }
-                            }
-                        }
-                        if (!isImage && !isPdf && !isAudio && !isVideo) {
-                            IconButton(
-                                onClick = {
-                                    showHex = !showHex
-                                    if (showHex && hexContent == null) {
-                                        onLoadHex(entry)
-                                    }
-                                },
-                                modifier = Modifier.testTag("viewer_hex_toggle"),
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Code,
-                                    contentDescription = stringResource(R.string.viewer_hex),
-                                    tint = if (showHex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        IconButton(onClick = { onShare(entry) }) {
-                            Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.action_share))
-                        }
-                        IconButton(onClick = { onOpenWithSystem(entry) }) {
-                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = stringResource(R.string.browse_open_with))
-                        }
-                    },
-                )
-            },
-        ) { innerPadding ->
-            Column(
+        if (isImage || isVideo) {
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .background(Color.Black),
             ) {
-                when {
-                    showHex -> {
-                        HexDumpViewerPane(hexText = hexContent.orEmpty())
-                    }
-                    isKeyStore -> {
-                        KeyStoreInspectorPane(
-                            entry = entry,
-                            result = keyStoreResult,
-                            onUnlock = { pwd -> onInspectKeyStore(entry, pwd) },
-                            onCopy = onCopyText,
-                        )
-                    }
-                    isImage -> {
-                        ImageGalleryViewerPane(
-                            initialEntry = entry,
-                            images = siblingImages.ifEmpty { listOf(entry) },
-                        )
-                    }
-                    isPdf -> {
-                        PdfDocumentViewerPane(entry = entry)
-                    }
-                    isAudio -> {
-                        AudioMiniPlayerPane(entry = entry)
-                    }
-                    isVideo -> {
-                        VideoMiniPlayerPane(entry = entry)
-                    }
-                    isText -> {
+                if (isImage) {
+                    ImageGalleryViewerPane(
+                        initialEntry = entry,
+                        images = siblingImages.ifEmpty { listOf(entry) },
+                        showChrome = showMediaChrome,
+                        onToggleChrome = { showMediaChrome = !showMediaChrome },
+                        onCurrentImageChanged = { current -> activeMediaEntry = current },
+                        onOpenWithSystem = onOpenWithSystem,
+                    )
+                } else {
+                    VideoMiniPlayerPane(
+                        entry = entry,
+                        showChrome = showMediaChrome,
+                        onToggleChrome = { showMediaChrome = !showMediaChrome },
+                        onSetChromeVisible = { visible -> showMediaChrome = visible },
+                        onOpenWithSystem = onOpenWithSystem,
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = showMediaChrome,
+                    enter = fadeIn() + slideInVertically { -it / 2 },
+                    exit = fadeOut() + slideOutVertically { -it / 2 },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                ) {
+                    TopAppBar(
+                        windowInsets = WindowInsets.statusBars,
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = Color.Black.copy(alpha = 0.62f),
+                            titleContentColor = Color.White,
+                            navigationIconContentColor = Color.White,
+                            actionIconContentColor = Color.White,
+                        ),
+                        navigationIcon = {
+                            IconButton(onClick = onClose, modifier = Modifier.minimumInteractiveComponentSize()) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                            }
+                        },
+                        title = {
+                            Column {
+                                Text(
+                                    text = activeMediaEntry.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = ByteSizeFormatter.format(activeMediaEntry.sizeBytes),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.78f),
+                                )
+                            }
+                        },
+                        actions = {
+                            IconButton(onClick = { onShare(activeMediaEntry) }) {
+                                Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.action_share))
+                            }
+                            IconButton(onClick = { onOpenWithSystem(activeMediaEntry) }) {
+                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = stringResource(R.string.browse_open_with))
+                            }
+                        },
+                    )
+                }
+            }
+        } else {
+            Scaffold(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .systemBarsPadding(),
+                containerColor = MaterialTheme.colorScheme.background,
+                topBar = {
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = LocalNexoSurfaces.current.panelBase),
+                        navigationIcon = {
+                            IconButton(onClick = onClose, modifier = Modifier.minimumInteractiveComponentSize()) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                            }
+                        },
+                        title = {
+                            Column {
+                                Text(
+                                    text = entry.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = if (isDirty) stringResource(R.string.viewer_unsaved_changes) else ByteSizeFormatter.format(entry.sizeBytes),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isDirty) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                        actions = {
+                            if (isText && !isKeyStore) {
+                                IconButton(onClick = { showFindBar = !showFindBar }) {
+                                    Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.nav_search))
+                                }
+                                if (isDirty) {
+                                    IconButton(
+                                        onClick = {
+                                            onSaveText(entry, editableText, selectedCharset)
+                                            isDirty = false
+                                        },
+                                        modifier = Modifier.testTag("viewer_save_button"),
+                                    ) {
+                                        Icon(Icons.Rounded.Save, contentDescription = stringResource(R.string.action_save), tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                            if (!isPdf && !isAudio) {
+                                IconButton(
+                                    onClick = {
+                                        showHex = !showHex
+                                        if (showHex && hexContent == null) {
+                                            onLoadHex(entry)
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("viewer_hex_toggle"),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Code,
+                                        contentDescription = stringResource(R.string.viewer_hex),
+                                        tint = if (showHex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            IconButton(onClick = { onShare(entry) }) {
+                                Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.action_share))
+                            }
+                            IconButton(onClick = { onOpenWithSystem(entry) }) {
+                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = stringResource(R.string.browse_open_with))
+                            }
+                        },
+                    )
+                },
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                ) {
+                    when {
+                        showHex -> {
+                            HexDumpViewerPane(hexText = hexContent.orEmpty())
+                        }
+                        isKeyStore -> {
+                            KeyStoreInspectorPane(
+                                entry = entry,
+                                result = keyStoreResult,
+                                onUnlock = { pwd -> onInspectKeyStore(entry, pwd) },
+                                onCopy = onCopyText,
+                            )
+                        }
+                        isPdf -> {
+                            PdfDocumentViewerPane(entry = entry)
+                        }
+                        isAudio -> {
+                            AudioMiniPlayerPane(entry = entry)
+                        }
+                        isText -> {
                         if (isMarkdown) {
                             Row(
                                 modifier = Modifier
@@ -351,6 +461,7 @@ fun RichFileViewerDialog(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -656,6 +767,10 @@ private fun HexDumpViewerPane(hexText: String) {
 private fun ImageGalleryViewerPane(
     initialEntry: FileEntry,
     images: List<FileEntry>,
+    showChrome: Boolean,
+    onToggleChrome: () -> Unit,
+    onCurrentImageChanged: (FileEntry) -> Unit,
+    onOpenWithSystem: (FileEntry) -> Unit,
 ) {
     val context = LocalContext.current
     val startIdx = remember(initialEntry.path, images) {
@@ -663,101 +778,285 @@ private fun ImageGalleryViewerPane(
     }
     val pagerState = rememberPagerState(initialPage = startIdx, pageCount = { images.size })
     var showExif by remember { mutableStateOf(false) }
+    var activeScale by remember(pagerState.currentPage) { mutableFloatStateOf(1f) }
+    var activeRotation by remember(pagerState.currentPage) { mutableFloatStateOf(0f) }
+    var resetSignal by remember { mutableIntStateOf(0) }
+    var rotateSignal by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(pagerState.currentPage, images) {
+        activeScale = 1f
+        activeRotation = 0f
+        images.getOrNull(pagerState.currentPage)?.let(onCurrentImageChanged)
+
+        // Preload adjacent gallery images in background for zero-spinner swiping
+        listOf(pagerState.currentPage - 1, pagerState.currentPage + 1)
+            .filter { it in images.indices }
+            .forEach { adjIdx ->
+                val adj = images[adjIdx]
+                val req = ImageRequest.Builder(context)
+                    .data(if (adj.isSafUri) adj.path else File(adj.path))
+                    .memoryCacheKey("viewer_${adj.path}_${adj.sizeBytes}_${adj.modifiedAtMillis}")
+                    .size(2048, 2048)
+                    .precision(Precision.INEXACT)
+                    .scale(Scale.FIT)
+                    .allowHardware(true)
+                    .build()
+                context.imageLoader.enqueue(req)
+            }
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+        HorizontalPager(
+            state = pagerState,
+            userScrollEnabled = activeScale <= 1.02f,
+            beyondViewportPageCount = 1,
+            modifier = Modifier.fillMaxSize(),
+        ) { page ->
             val img = images[page]
             var scale by remember(img.path) { mutableFloatStateOf(1f) }
             var offsetX by remember(img.path) { mutableFloatStateOf(0f) }
             var offsetY by remember(img.path) { mutableFloatStateOf(0f) }
+            var rotationDeg by remember(img.path) { mutableFloatStateOf(0f) }
+            var containerSize by remember(img.path) { mutableStateOf(IntSize.Zero) }
             var isLoading by remember(img.path) { mutableStateOf(true) }
+            var isError by remember(img.path) { mutableStateOf(false) }
+
+            val animatedRotation by animateFloatAsState(
+                targetValue = rotationDeg,
+                label = "imageRotation",
+            )
+
+            LaunchedEffect(pagerState.currentPage) {
+                if (pagerState.currentPage != page) {
+                    scale = 1f
+                    offsetX = 0f
+                    offsetY = 0f
+                    rotationDeg = 0f
+                }
+            }
+
+            LaunchedEffect(resetSignal) {
+                if (pagerState.currentPage == page && resetSignal > 0) {
+                    scale = 1f
+                    offsetX = 0f
+                    offsetY = 0f
+                    rotationDeg = 0f
+                    activeScale = 1f
+                    activeRotation = 0f
+                }
+            }
+
+            LaunchedEffect(rotateSignal) {
+                if (pagerState.currentPage == page && rotateSignal > 0) {
+                    rotationDeg += 90f
+                    activeRotation = rotationDeg
+                }
+            }
 
             val imageRequest = remember(img.path, img.modifiedAtMillis, img.sizeBytes) {
                 ImageRequest.Builder(context)
                     .data(if (img.isSafUri) img.path else File(img.path))
                     .memoryCacheKey("viewer_${img.path}_${img.sizeBytes}_${img.modifiedAtMillis}")
-                    .size(1920, 1920)
+                    .size(2400, 2400)
                     .precision(Precision.INEXACT)
                     .scale(Scale.FIT)
+                    .allowHardware(true)
                     .crossfade(false)
                     .build()
             }
 
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                AsyncImage(
-                    model = imageRequest,
-                    contentDescription = img.name,
-                    contentScale = ContentScale.Fit,
-                    onSuccess = { isLoading = false },
-                    onError = { isLoading = false },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(img.path) {
-                            detectTapGestures(
-                                onDoubleTap = {
-                                    if (scale > 1.2f) {
-                                        scale = 1f
-                                        offsetX = 0f
-                                        offsetY = 0f
-                                    } else {
-                                        scale = 2.5f
-                                    }
-                                },
-                            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clipToBounds()
+                    .onSizeChanged { containerSize = it },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isError) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(24.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.BrokenImage,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.7f),
+                            modifier = Modifier.size(56.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.viewer_image_error),
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        OutlinedButton(onClick = { onOpenWithSystem(img) }) {
+                            Text(stringResource(R.string.browse_open_with), color = Color.White)
                         }
-                        .pointerInput(img.path) {
-                            detectTransformGestures { _, pan, zoom, _ ->
-                                val newScale = (scale * zoom).coerceIn(1f, 5f)
-                                scale = newScale
-                                if (newScale > 1f) {
-                                    offsetX += pan.x
-                                    offsetY += pan.y
-                                } else {
-                                    offsetX = 0f
-                                    offsetY = 0f
+                    }
+                } else {
+                    AsyncImage(
+                        model = imageRequest,
+                        contentDescription = img.name,
+                        contentScale = ContentScale.Fit,
+                        onSuccess = {
+                            isLoading = false
+                            isError = false
+                        },
+                        onError = {
+                            isLoading = false
+                            isError = true
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(img.path) {
+                                detectTapGestures(
+                                    onTap = { onToggleChrome() },
+                                    onDoubleTap = { tapOffset ->
+                                        if (scale > 1.2f) {
+                                            scale = 1f
+                                            offsetX = 0f
+                                            offsetY = 0f
+                                        } else {
+                                            val targetScale = 2.5f
+                                            scale = targetScale
+                                            val cx = containerSize.width / 2f
+                                            val cy = containerSize.height / 2f
+                                            val maxOx = ((targetScale - 1f) * containerSize.width / 2f).coerceAtLeast(0f)
+                                            val maxOy = ((targetScale - 1f) * containerSize.height / 2f).coerceAtLeast(0f)
+                                            offsetX = ((cx - tapOffset.x) * (targetScale - 1f)).coerceIn(-maxOx, maxOx)
+                                            offsetY = ((cy - tapOffset.y) * (targetScale - 1f)).coerceIn(-maxOy, maxOy)
+                                        }
+                                        if (pagerState.currentPage == page) {
+                                            activeScale = scale
+                                        }
+                                    },
+                                )
+                            }
+                            .pointerInput(img.path) {
+                                // Only intercept pan/zoom when pinch-zooming or already zoomed in,
+                                // letting single-finger horizontal swipes pass cleanly to HorizontalPager.
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    do {
+                                        val event = awaitPointerEvent()
+                                        val pressedCount = event.changes.count { it.pressed }
+                                        val isPinching = pressedCount >= 2
+                                        if (isPinching || scale > 1.02f) {
+                                            val zoom = event.calculateZoom()
+                                            val pan = event.calculatePan()
+                                            val newScale = (scale * zoom).coerceIn(1f, 5f)
+                                            scale = newScale
+                                            if (pagerState.currentPage == page) {
+                                                activeScale = newScale
+                                            }
+                                            if (newScale > 1.02f) {
+                                                val maxOx = ((newScale - 1f) * containerSize.width / 2f).coerceAtLeast(0f)
+                                                val maxOy = ((newScale - 1f) * containerSize.height / 2f).coerceAtLeast(0f)
+                                                offsetX = (offsetX + pan.x).coerceIn(-maxOx, maxOx)
+                                                offsetY = (offsetY + pan.y).coerceIn(-maxOy, maxOy)
+                                            } else {
+                                                offsetX = 0f
+                                                offsetY = 0f
+                                            }
+                                            if (isPinching || scale > 1.02f) {
+                                                event.changes.forEach { change ->
+                                                    if (change.positionChanged()) change.consume()
+                                                }
+                                            }
+                                        }
+                                    } while (event.changes.any { it.pressed })
                                 }
                             }
-                        }
-                        .graphicsLayer(
-                            scaleX = scale,
-                            scaleY = scale,
-                            translationX = offsetX,
-                            translationY = offsetY,
-                        ),
-                )
-                if (isLoading) {
-                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.5.dp)
+                            .graphicsLayer(
+                                scaleX = scale,
+                                scaleY = scale,
+                                translationX = offsetX,
+                                translationY = offsetY,
+                                rotationZ = animatedRotation,
+                            ),
+                    )
+                    if (isLoading) {
+                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.5.dp)
+                    }
                 }
             }
         }
 
         val currentImg = images[pagerState.currentPage]
-        Surface(
-            color = Color.Black.copy(alpha = 0.65f),
-            shape = MaterialTheme.shapes.medium,
+        AnimatedVisibility(
+            visible = showChrome,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(16.dp),
+                .navigationBarsPadding(),
         ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "${currentImg.name} (${pagerState.currentPage + 1}/${images.size})",
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = { showExif = !showExif }) {
-                        Icon(Icons.Rounded.Info, contentDescription = stringResource(R.string.viewer_exif_title), tint = Color.White)
+            Surface(
+                color = Color.Black.copy(alpha = 0.7f),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${pagerState.currentPage + 1} / ${images.size}",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = currentImg.name,
+                                color = Color.White.copy(alpha = 0.8f),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (activeScale > 1.02f || abs(activeRotation % 360f) > 0.5f) {
+                            IconButton(
+                                onClick = { resetSignal++ },
+                                modifier = Modifier.minimumInteractiveComponentSize(),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.ZoomOutMap,
+                                    contentDescription = stringResource(R.string.viewer_reset_zoom),
+                                    tint = Color.White,
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { rotateSignal++ },
+                            modifier = Modifier.minimumInteractiveComponentSize(),
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.RotateRight,
+                                contentDescription = stringResource(R.string.viewer_rotate_image),
+                                tint = Color.White,
+                            )
+                        }
+                        IconButton(
+                            onClick = { showExif = !showExif },
+                            modifier = Modifier.minimumInteractiveComponentSize(),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Info,
+                                contentDescription = stringResource(R.string.viewer_exif_title),
+                                tint = if (showExif) MaterialTheme.colorScheme.primary else Color.White,
+                            )
+                        }
                     }
-                }
-                if (showExif && !currentImg.isSafUri) {
-                    val exifSummary = remember(currentImg.path) { readExifSummary(currentImg.path) }
-                    Text(
-                        text = exifSummary,
-                        color = Color.White.copy(alpha = 0.85f),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
+                    if (showExif && !currentImg.isSafUri) {
+                        val exifSummary = remember(currentImg.path) { readExifSummary(currentImg.path) }
+                        Text(
+                            text = exifSummary,
+                            color = Color.White.copy(alpha = 0.88f),
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
             }
         }
@@ -769,8 +1068,10 @@ private fun readExifSummary(path: String): String = runCatching {
     val w = exif.getAttribute(ExifInterface.TAG_IMAGE_WIDTH) ?: "?"
     val h = exif.getAttribute(ExifInterface.TAG_IMAGE_LENGTH) ?: "?"
     val model = exif.getAttribute(ExifInterface.TAG_MODEL) ?: "-"
+    val aperture = exif.getAttribute(ExifInterface.TAG_F_NUMBER)?.let { "f/$it" }
+    val iso = exif.getAttribute(ExifInterface.TAG_ISO_SPEED_RATINGS)?.let { "ISO $it" }
     val date = exif.getAttribute(ExifInterface.TAG_DATETIME) ?: "-"
-    "${w}×${h} · $model · $date"
+    listOfNotNull("${w}×${h}", model, aperture, iso, date).joinToString(" · ")
 }.getOrDefault("EXIF unavailable")
 
 @Composable
@@ -858,89 +1159,9 @@ private fun AudioMiniPlayerPane(entry: FileEntry) {
     var isPrepared by remember(entry.path) { mutableStateOf(false) }
     var durationMs by remember(entry.path) { mutableIntStateOf(1) }
     var positionMs by remember(entry.path) { mutableIntStateOf(0) }
-    val player = remember(entry.path) { MediaPlayer() }
-
-    DisposableEffect(entry.path) {
-        runCatching {
-            if (entry.isSafUri) player.setDataSource(context, Uri.parse(entry.path))
-            else player.setDataSource(entry.path)
-            player.setOnPreparedListener { mp ->
-                isPrepared = true
-                durationMs = mp.duration.coerceAtLeast(1)
-                mp.start()
-                isPlaying = true
-            }
-            player.setOnCompletionListener { isPlaying = false }
-            player.prepareAsync()
-        }
-        onDispose {
-            runCatching { if (player.isPlaying) player.stop() }
-            runCatching { player.release() }
-        }
-    }
-
-    LaunchedEffect(isPlaying, isPrepared) {
-        while (isPlaying && isPrepared) {
-            positionMs = runCatching { player.currentPosition }.getOrDefault(0)
-            delay(250L)
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(entry.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(16.dp))
-        Slider(
-            value = positionMs.toFloat(),
-            onValueChange = {
-                positionMs = it.toInt()
-                if (isPrepared) runCatching { player.seekTo(positionMs) }
-            },
-            valueRange = 0f..durationMs.toFloat(),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(formatMillis(positionMs), style = MaterialTheme.typography.labelSmall)
-            Text(formatMillis(durationMs), style = MaterialTheme.typography.labelSmall)
-        }
-        Spacer(Modifier.height(16.dp))
-        Button(
-            enabled = isPrepared,
-            onClick = {
-                if (isPlaying) {
-                    runCatching { player.pause() }
-                    isPlaying = false
-                } else {
-                    runCatching { player.start() }
-                    isPlaying = true
-                }
-            },
-        ) {
-            Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(if (isPlaying) R.string.viewer_audio_pause else R.string.viewer_audio_play))
-        }
-    }
-}
-
-@Composable
-private fun VideoMiniPlayerPane(entry: FileEntry) {
-    val context = LocalContext.current
-    var isPrepared by remember(entry.path) { mutableStateOf(false) }
-    var isPlaying by remember(entry.path) { mutableStateOf(false) }
-    var durationMs by remember(entry.path) { mutableIntStateOf(1) }
-    var positionMs by remember(entry.path) { mutableIntStateOf(0) }
-    var videoWidth by remember(entry.path) { mutableIntStateOf(16) }
-    var videoHeight by remember(entry.path) { mutableIntStateOf(9) }
-    var showControls by remember { mutableStateOf(true) }
+    var isScrubbing by remember(entry.path) { mutableStateOf(false) }
+    var scrubMs by remember(entry.path) { mutableIntStateOf(0) }
+    var playbackSpeed by remember(entry.path) { mutableFloatStateOf(1f) }
     val player = remember(entry.path) { MediaPlayer() }
 
     DisposableEffect(entry.path) {
@@ -948,12 +1169,6 @@ private fun VideoMiniPlayerPane(entry: FileEntry) {
         runCatching {
             if (entry.isSafUri) player.setDataSource(context, Uri.parse(entry.path))
             else player.setDataSource(entry.path)
-            player.setOnVideoSizeChangedListener { _, w, h ->
-                if (w > 0 && h > 0) {
-                    videoWidth = w
-                    videoHeight = h
-                }
-            }
             player.setOnPreparedListener { mp ->
                 if (!disposed) {
                     isPrepared = true
@@ -962,132 +1177,625 @@ private fun VideoMiniPlayerPane(entry: FileEntry) {
                     isPlaying = true
                 }
             }
-            player.setOnCompletionListener {
-                isPlaying = false
-                showControls = true
-            }
+            player.setOnCompletionListener { isPlaying = false }
             player.prepareAsync()
         }
         onDispose {
             disposed = true
-            runCatching { player.setDisplay(null) }
             runCatching { if (player.isPlaying) player.stop() }
             runCatching { player.release() }
         }
     }
 
-    LaunchedEffect(isPlaying, isPrepared) {
+    LaunchedEffect(isPlaying, isPrepared, isScrubbing) {
         while (isPlaying && isPrepared) {
-            positionMs = runCatching { player.currentPosition }.getOrDefault(0)
+            if (!isScrubbing) {
+                positionMs = runCatching { player.currentPosition }.getOrDefault(0)
+            }
             delay(250L)
         }
     }
+
+    val displayedPos = if (isScrubbing) scrubMs else positionMs
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = entry.name,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(16.dp))
+        Slider(
+            value = displayedPos.toFloat().coerceIn(0f, durationMs.toFloat()),
+            onValueChange = {
+                isScrubbing = true
+                scrubMs = it.toInt()
+            },
+            onValueChangeFinished = {
+                positionMs = scrubMs
+                if (isPrepared) runCatching { player.seekTo(scrubMs) }
+                isScrubbing = false
+            },
+            valueRange = 0f..durationMs.toFloat(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(formatMillis(displayedPos), style = MaterialTheme.typography.labelSmall)
+            Text(formatMillis(durationMs), style = MaterialTheme.typography.labelSmall)
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                enabled = isPrepared,
+                onClick = {
+                    val target = (positionMs - 10_000).coerceAtLeast(0)
+                    positionMs = target
+                    runCatching { player.seekTo(target) }
+                },
+                modifier = Modifier.minimumInteractiveComponentSize(),
+            ) {
+                Icon(Icons.Rounded.Replay10, contentDescription = stringResource(R.string.viewer_seek_back_10))
+            }
+            Button(
+                enabled = isPrepared,
+                onClick = {
+                    if (isPlaying) {
+                        runCatching { player.pause() }
+                        isPlaying = false
+                    } else {
+                        runCatching { player.start() }
+                        isPlaying = true
+                    }
+                },
+            ) {
+                Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(if (isPlaying) R.string.viewer_audio_pause else R.string.viewer_audio_play))
+            }
+            IconButton(
+                enabled = isPrepared,
+                onClick = {
+                    val target = (positionMs + 10_000).coerceAtMost(durationMs)
+                    positionMs = target
+                    runCatching { player.seekTo(target) }
+                },
+                modifier = Modifier.minimumInteractiveComponentSize(),
+            ) {
+                Icon(Icons.Rounded.Forward10, contentDescription = stringResource(R.string.viewer_seek_fwd_10))
+            }
+            OutlinedButton(
+                enabled = isPrepared,
+                onClick = {
+                    val nextSpeed = nextPlaybackSpeed(playbackSpeed)
+                    playbackSpeed = nextSpeed
+                    runCatching {
+                        player.playbackParams = PlaybackParams().setSpeed(nextSpeed)
+                        if (!isPlaying) {
+                            player.pause()
+                        }
+                    }
+                },
+            ) {
+                Text(formatSpeedLabel(playbackSpeed))
+            }
+        }
+    }
+}
+
+private enum class VideoScaleMode {
+    FIT,
+    FILL,
+}
+
+@Composable
+private fun VideoMiniPlayerPane(
+    entry: FileEntry,
+    showChrome: Boolean,
+    onToggleChrome: () -> Unit,
+    onSetChromeVisible: (Boolean) -> Unit,
+    onOpenWithSystem: (FileEntry) -> Unit,
+) {
+    val context = LocalContext.current
+    var isPrepared by remember(entry.path) { mutableStateOf(false) }
+    var isPlaying by remember(entry.path) { mutableStateOf(false) }
+    var hasError by remember(entry.path) { mutableStateOf(false) }
+    var durationMs by remember(entry.path) { mutableIntStateOf(1) }
+    var positionMs by remember(entry.path) { mutableIntStateOf(0) }
+    var isScrubbing by remember(entry.path) { mutableStateOf(false) }
+    var scrubMs by remember(entry.path) { mutableIntStateOf(0) }
+    var videoWidth by remember(entry.path) { mutableIntStateOf(16) }
+    var videoHeight by remember(entry.path) { mutableIntStateOf(9) }
+    var metaRawWidth by remember(entry.path) { mutableIntStateOf(0) }
+    var metaRawHeight by remember(entry.path) { mutableIntStateOf(0) }
+    var metaRotation by remember(entry.path) { mutableIntStateOf(0) }
+    var scaleMode by remember(entry.path) { mutableStateOf(VideoScaleMode.FIT) }
+    var isMuted by remember(entry.path) { mutableStateOf(false) }
+    var isLooping by remember(entry.path) { mutableStateOf(false) }
+    var playbackSpeed by remember(entry.path) { mutableFloatStateOf(1f) }
+    var videoZoom by remember(entry.path) { mutableFloatStateOf(1f) }
+    var videoPanX by remember(entry.path) { mutableFloatStateOf(0f) }
+    var videoPanY by remember(entry.path) { mutableFloatStateOf(0f) }
+    var containerSize by remember(entry.path) { mutableStateOf(IntSize.Zero) }
+    var seekBadgeText by remember { mutableStateOf<String?>(null) }
+    var activeSurface by remember(entry.path) { mutableStateOf<Surface?>(null) }
+    val player = remember(entry.path) { MediaPlayer() }
+
+    // Read accurate container aspect ratio & rotation before playback starts
+    LaunchedEffect(entry.path) {
+        val meta = withContext(Dispatchers.IO) {
+            runCatching {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    if (entry.isSafUri) retriever.setDataSource(context, Uri.parse(entry.path))
+                    else retriever.setDataSource(entry.path)
+                    val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+                    val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+                    val rot = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+                    Triple(w, h, rot)
+                } finally {
+                    runCatching { retriever.release() }
+                }
+            }.getOrNull()
+        }
+        if (meta != null && meta.first > 0 && meta.second > 0) {
+            val (rawW, rawH, rot) = meta
+            metaRawWidth = rawW
+            metaRawHeight = rawH
+            metaRotation = rot
+            val isSwapped = rot == 90 || rot == 270
+            videoWidth = if (isSwapped) rawH else rawW
+            videoHeight = if (isSwapped) rawW else rawH
+        }
+    }
+
+    DisposableEffect(entry.path) {
+        var disposed = false
+        runCatching {
+            if (entry.isSafUri) player.setDataSource(context, Uri.parse(entry.path))
+            else player.setDataSource(entry.path)
+            player.setOnVideoSizeChangedListener { _, w, h ->
+                if (w > 0 && h > 0 && !disposed) {
+                    val shouldSwap = (metaRotation == 90 || metaRotation == 270) &&
+                        metaRawWidth > 0 && metaRawHeight > 0 &&
+                        w == metaRawWidth && h == metaRawHeight && w != h
+                    videoWidth = if (shouldSwap) h else w
+                    videoHeight = if (shouldSwap) w else h
+                }
+            }
+            player.setOnPreparedListener { mp ->
+                if (!disposed) {
+                    runCatching { mp.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT) }
+                    isPrepared = true
+                    hasError = false
+                    durationMs = mp.duration.coerceAtLeast(1)
+                    mp.isLooping = isLooping
+                    if (isMuted) mp.setVolume(0f, 0f)
+                    mp.start()
+                    isPlaying = true
+                }
+            }
+            player.setOnCompletionListener {
+                if (!disposed && !isLooping) {
+                    isPlaying = false
+                    onSetChromeVisible(true)
+                }
+            }
+            player.setOnErrorListener { _, _, _ ->
+                if (!disposed) {
+                    hasError = true
+                    isPrepared = true
+                    isPlaying = false
+                    onSetChromeVisible(true)
+                }
+                true
+            }
+            player.prepareAsync()
+        }.onFailure {
+            hasError = true
+            isPrepared = true
+        }
+        onDispose {
+            disposed = true
+            runCatching { player.setSurface(null) }
+            runCatching { activeSurface?.release() }
+            activeSurface = null
+            runCatching { if (player.isPlaying) player.stop() }
+            runCatching { player.release() }
+        }
+    }
+
+    LaunchedEffect(isPlaying, isPrepared, isScrubbing) {
+        while (isPlaying && isPrepared) {
+            if (!isScrubbing) {
+                positionMs = runCatching { player.currentPosition }.getOrDefault(0)
+            }
+            delay(200L)
+        }
+    }
+
+    // Auto-hide controls cleanly while watching
+    LaunchedEffect(showChrome, isPlaying, isPrepared, isScrubbing, hasError) {
+        if (showChrome && isPlaying && isPrepared && !isScrubbing && !hasError) {
+            delay(3_500L)
+            onSetChromeVisible(false)
+        }
+    }
+
+    LaunchedEffect(seekBadgeText) {
+        if (seekBadgeText != null) {
+            delay(750L)
+            seekBadgeText = null
+        }
+    }
+
+    val displayedPos = if (isScrubbing) scrubMs else positionMs
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .pointerInput(Unit) {
-                detectTapGestures(onTap = { showControls = !showControls })
+            .onSizeChanged { containerSize = it }
+            .pointerInput(entry.path, durationMs, isPrepared) {
+                detectTapGestures(
+                    onTap = { onToggleChrome() },
+                    onDoubleTap = { offset ->
+                        if (!isPrepared || hasError) return@detectTapGestures
+                        val width = containerSize.width.toFloat().coerceAtLeast(1f)
+                        when {
+                            offset.x < width * 0.35f -> {
+                                val next = (positionMs - 10_000).coerceAtLeast(0)
+                                positionMs = next
+                                runCatching { player.seekTo(next) }
+                                seekBadgeText = "-10s"
+                            }
+                            offset.x > width * 0.65f -> {
+                                val next = (positionMs + 10_000).coerceAtMost(durationMs)
+                                positionMs = next
+                                runCatching { player.seekTo(next) }
+                                seekBadgeText = "+10s"
+                            }
+                            else -> {
+                                if (isPlaying) {
+                                    runCatching { player.pause() }
+                                    isPlaying = false
+                                    onSetChromeVisible(true)
+                                } else {
+                                    runCatching { player.start() }
+                                    isPlaying = true
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+            .pointerInput(entry.path) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val pressedCount = event.changes.count { it.pressed }
+                        if (pressedCount >= 2 || videoZoom > 1.02f) {
+                            val zoom = event.calculateZoom()
+                            val pan = event.calculatePan()
+                            val nextZoom = (videoZoom * zoom).coerceIn(1f, 4f)
+                            videoZoom = nextZoom
+                            if (nextZoom > 1.02f) {
+                                val maxOx = ((nextZoom - 1f) * containerSize.width / 2f).coerceAtLeast(0f)
+                                val maxOy = ((nextZoom - 1f) * containerSize.height / 2f).coerceAtLeast(0f)
+                                videoPanX = (videoPanX + pan.x).coerceIn(-maxOx, maxOx)
+                                videoPanY = (videoPanY + pan.y).coerceIn(-maxOy, maxOy)
+                            } else {
+                                videoPanX = 0f
+                                videoPanY = 0f
+                            }
+                            if (pressedCount >= 2 || videoZoom > 1.02f) {
+                                event.changes.forEach { change ->
+                                    if (change.positionChanged()) change.consume()
+                                }
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
             },
         contentAlignment = Alignment.Center,
     ) {
-        AndroidView(
-            factory = { ctx ->
-                SurfaceView(ctx).apply {
-                    holder.addCallback(object : SurfaceHolder.Callback {
-                        override fun surfaceCreated(holder: SurfaceHolder) {
-                            runCatching { player.setDisplay(holder) }
-                        }
-
-                        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
-
-                        override fun surfaceDestroyed(holder: SurfaceHolder) {
-                            runCatching { player.setDisplay(null) }
-                        }
-                    })
+        if (hasError) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(24.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.BrokenImage,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.72f),
+                    modifier = Modifier.size(56.dp),
+                )
+                Text(
+                    text = stringResource(R.string.viewer_video_error),
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Button(onClick = { onOpenWithSystem(entry) }) {
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.browse_open_with))
                 }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (videoWidth > 0 && videoHeight > 0) {
-                        Modifier
-                    } else Modifier
-                ),
-            update = { surfaceView ->
-                val parent = surfaceView.parent as? android.view.View
-                val pw = parent?.width ?: 0
-                val ph = parent?.height ?: 0
-                if (pw > 0 && ph > 0 && videoWidth > 0 && videoHeight > 0) {
-                    val videoRatio = videoWidth.toFloat() / videoHeight.toFloat()
-                    val parentRatio = pw.toFloat() / ph.toFloat()
-                    val lp = surfaceView.layoutParams
-                    if (videoRatio > parentRatio) {
-                        lp.width = pw
-                        lp.height = (pw / videoRatio).toInt().coerceAtLeast(1)
-                    } else {
-                        lp.height = ph
-                        lp.width = (ph * videoRatio).toInt().coerceAtLeast(1)
-                    }
-                    surfaceView.layoutParams = lp
+            }
+        } else {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clipToBounds(),
+                contentAlignment = Alignment.Center,
+            ) {
+                val safeW = videoWidth.coerceAtLeast(1)
+                val safeH = videoHeight.coerceAtLeast(1)
+                val videoRatio = (safeW.toFloat() / safeH.toFloat()).coerceIn(0.1f, 10f)
+                val boxRatio = if (maxHeight > 0.dp) maxWidth.value / maxHeight.value else 1f
+                val fillByWidth = when (scaleMode) {
+                    VideoScaleMode.FIT -> videoRatio >= boxRatio
+                    VideoScaleMode.FILL -> videoRatio < boxRatio
                 }
-            },
-        )
+                val aspectModifier = if (fillByWidth) {
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(videoRatio)
+                } else {
+                    Modifier
+                        .fillMaxHeight()
+                        .aspectRatio(videoRatio)
+                }
+
+                AndroidView(
+                    factory = { ctx ->
+                        TextureView(ctx).apply {
+                            isOpaque = true
+                            surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                                override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
+                                    val surface = Surface(st)
+                                    activeSurface?.release()
+                                    activeSurface = surface
+                                    runCatching { player.setSurface(surface) }
+                                }
+
+                                override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) = Unit
+
+                                override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                                    runCatching { player.setSurface(null) }
+                                    runCatching { activeSurface?.release() }
+                                    activeSurface = null
+                                    return true
+                                }
+
+                                override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
+                            }
+                        }
+                    },
+                    modifier = aspectModifier.graphicsLayer(
+                        scaleX = videoZoom,
+                        scaleY = videoZoom,
+                        translationX = videoPanX,
+                        translationY = videoPanY,
+                    ),
+                )
+            }
+        }
 
         if (!isPrepared) {
             CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp)
         }
 
-        if (showControls && isPrepared) {
+        seekBadgeText?.let { badge ->
             Surface(
-                color = Color.Black.copy(alpha = 0.65f),
-                shape = MaterialTheme.shapes.medium,
+                color = Color.Black.copy(alpha = 0.72f),
+                shape = RoundedCornerShape(20.dp),
+            ) {
+                Text(
+                    text = badge,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showChrome && isPrepared && !hasError,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding(),
+        ) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.74f),
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = {
-                                if (isPlaying) {
-                                    runCatching { player.pause() }
-                                    isPlaying = false
-                                } else {
-                                    runCatching { player.start() }
-                                    isPlaying = true
-                                }
-                            },
-                            modifier = Modifier.minimumInteractiveComponentSize(),
-                        ) {
-                            Icon(
-                                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = stringResource(
-                                    if (isPlaying) R.string.viewer_audio_pause else R.string.viewer_audio_play
-                                ),
-                                tint = Color.White,
-                            )
-                        }
+                        Text(
+                            text = formatMillis(displayedPos),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                        )
                         Slider(
-                            value = positionMs.toFloat(),
+                            value = displayedPos.toFloat().coerceIn(0f, durationMs.toFloat()),
                             onValueChange = {
-                                positionMs = it.toInt()
-                                runCatching { player.seekTo(positionMs) }
+                                isScrubbing = true
+                                scrubMs = it.toInt()
+                            },
+                            onValueChangeFinished = {
+                                positionMs = scrubMs
+                                runCatching { player.seekTo(scrubMs) }
+                                isScrubbing = false
                             },
                             valueRange = 0f..durationMs.toFloat(),
-                            modifier = Modifier.weight(1f),
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.28f),
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 8.dp),
+                        )
+                        Text(
+                            text = formatMillis(durationMs),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
                         )
                     }
+
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(formatMillis(positionMs), style = MaterialTheme.typography.labelSmall, color = Color.White)
-                        Text(formatMillis(durationMs), style = MaterialTheme.typography.labelSmall, color = Color.White)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    val next = (positionMs - 10_000).coerceAtLeast(0)
+                                    positionMs = next
+                                    runCatching { player.seekTo(next) }
+                                    seekBadgeText = "-10s"
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize(),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Replay10,
+                                    contentDescription = stringResource(R.string.viewer_seek_back_10),
+                                    tint = Color.White,
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (isPlaying) {
+                                        runCatching { player.pause() }
+                                        isPlaying = false
+                                    } else {
+                                        runCatching { player.start() }
+                                        isPlaying = true
+                                    }
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize(),
+                            ) {
+                                Icon(
+                                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = stringResource(
+                                        if (isPlaying) R.string.viewer_audio_pause else R.string.viewer_audio_play
+                                    ),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(30.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    val next = (positionMs + 10_000).coerceAtMost(durationMs)
+                                    positionMs = next
+                                    runCatching { player.seekTo(next) }
+                                    seekBadgeText = "+10s"
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize(),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Forward10,
+                                    contentDescription = stringResource(R.string.viewer_seek_fwd_10),
+                                    tint = Color.White,
+                                )
+                            }
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    isMuted = !isMuted
+                                    val vol = if (isMuted) 0f else 1f
+                                    runCatching { player.setVolume(vol, vol) }
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize(),
+                            ) {
+                                Icon(
+                                    imageVector = if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                                    contentDescription = stringResource(
+                                        if (isMuted) R.string.viewer_video_unmute else R.string.viewer_video_mute
+                                    ),
+                                    tint = if (isMuted) MaterialTheme.colorScheme.error else Color.White,
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    isLooping = !isLooping
+                                    runCatching { player.isLooping = isLooping }
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize(),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Repeat,
+                                    contentDescription = stringResource(R.string.viewer_video_loop),
+                                    tint = if (isLooping) MaterialTheme.colorScheme.primary else Color.White,
+                                )
+                            }
+                            Surface(
+                                onClick = {
+                                    val nextSpeed = nextPlaybackSpeed(playbackSpeed)
+                                    playbackSpeed = nextSpeed
+                                    runCatching {
+                                        player.playbackParams = PlaybackParams().setSpeed(nextSpeed)
+                                        if (!isPlaying) {
+                                            player.pause()
+                                        }
+                                    }
+                                },
+                                color = Color.White.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.padding(end = 4.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Speed, contentDescription = stringResource(R.string.viewer_video_speed), tint = Color.White, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(formatSpeedLabel(playbackSpeed), style = MaterialTheme.typography.labelSmall, color = Color.White)
+                                }
+                            }
+                            IconButton(
+                                onClick = {
+                                    videoZoom = 1f
+                                    videoPanX = 0f
+                                    videoPanY = 0f
+                                    scaleMode = if (scaleMode == VideoScaleMode.FIT) VideoScaleMode.FILL else VideoScaleMode.FIT
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize(),
+                            ) {
+                                Icon(
+                                    imageVector = if (scaleMode == VideoScaleMode.FIT) Icons.Rounded.CropFree else Icons.Rounded.FitScreen,
+                                    contentDescription = stringResource(
+                                        if (scaleMode == VideoScaleMode.FIT) R.string.viewer_video_fill else R.string.viewer_video_fit
+                                    ),
+                                    tint = if (scaleMode == VideoScaleMode.FILL) MaterialTheme.colorScheme.primary else Color.White,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1095,9 +1803,31 @@ private fun VideoMiniPlayerPane(entry: FileEntry) {
     }
 }
 
+private fun nextPlaybackSpeed(current: Float): Float = when {
+    current < 0.7f -> 0.75f
+    current < 0.9f -> 1.0f
+    current < 1.2f -> 1.25f
+    current < 1.4f -> 1.5f
+    current < 1.9f -> 2.0f
+    else -> 0.5f
+}
+
+private fun formatSpeedLabel(speed: Float): String {
+    return if (speed == 1.0f || speed == 2.0f) {
+        "${speed.toInt()}x"
+    } else {
+        String.format(Locale.US, "%.2gx", speed)
+    }
+}
+
 private fun formatMillis(ms: Int): String {
     val totalSec = (ms / 1000).coerceAtLeast(0)
-    val min = totalSec / 60
+    val hrs = totalSec / 3600
+    val min = (totalSec % 3600) / 60
     val sec = totalSec % 60
-    return "%02d:%02d".format(min, sec)
+    return if (hrs > 0) {
+        "%d:%02d:%02d".format(hrs, min, sec)
+    } else {
+        "%02d:%02d".format(min, sec)
+    }
 }

@@ -3,31 +3,31 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "2.8.0",
-    "versionCode": 20802,
+    "versionName": "2.9.0",
+    "versionCode": 20902,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-10",
-    "tag": "v2.8.0",
+    "tag": "v2.9.0",
     "status": "released",
-    "apkName": "nexo-file-stable-2.8.0.apk",
+    "apkName": "nexo-file-stable-2.9.0.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 2.8.0: Sửa triệt để lỗi tự lập chỉ mục khi mở lại app; loại bỏ ảnh thumbnail video/cache khỏi tìm kiếm ảnh; xem & thao tác tệp trực tiếp từ Tìm kiếm (ảnh, video, tài liệu, ZIP, APK); sửa tràn thanh trạng thái & tắt tự mở bàn phím ở Tìm kiếm; nhấn lại tab Tệp quay về thư mục gốc; gộp Truy cập nhanh vào bộ lọc Tìm kiếm; bỏ Nguồn lưu trữ trùng lặp trên Trang chủ; nhấn Tổng quan bộ nhớ mở biểu đồ phần trăm loại tệp; hỗ trợ mở APK như ZIP kiểu ZArchiver; sửa trùng lặp dung lượng ở Thuộc tính thư mục; thêm Khôi phục tất cả & Xóa tất cả trong Thùng rác; tùy chỉnh màu chủ đạo nút/toolbar và màu thư mục.",
-      "en": "Release 2.8.0: Fixed automatic re-indexing race on every cold start; excluded video/OS thumbnail caches from image search and image category; added direct media/document/archive preview & context actions in Search; fixed Search status bar insets & disabled auto-keyboard popup; re-tapping Browse tab resets to source root; merged Quick Access into Search filters and removed duplicate Home storage sources; tapping Storage Overview opens a category percentage donut chart; added ZArchiver-style open-APK-as-ZIP option; fixed duplicate folder size line in Properties; added Restore All & Clear All in Trash; added toolbar/accent and folder icon color pickers."
+      "vi": "Phiên bản 2.9.0: Tối ưu toàn diện trình phát video (sửa triệt để lỗi kéo giãn tỷ lệ bằng TextureView + MediaMetadataRetriever theo góc xoay, chế độ Vừa khung/Lấp đầy, chạm đúp tua ±10 giây, chọn tốc độ 0.5x–2x, tắt tiếng, lặp lại, tự ẩn thanh điều khiển, phóng to chụm ngón & xử lý lỗi) và trình xem ảnh (vuốt trang mượt không xung đột khi phóng to, nạp trước ảnh kế tiếp, xoay 90°, đặt lại zoom, EXIF chi tiết, chế độ toàn màn hình chạm để ẩn/hiện thanh công cụ).",
+      "en": "Release 2.9.0: Major Video Player overhaul (fixed vertical aspect-ratio stretching using TextureView + rotation-aware MediaMetadataRetriever sizing, Fit/Crop scale modes, double-tap ±10s seek, 0.5x–2x playback speed, mute/loop toggles, pinch-to-zoom, smooth scrubbing, auto-hiding immersive controls, error fallback) and Image Gallery Viewer upgrade (conflict-free pager swipe & clamped pinch/double-tap zoom, background adjacent-page prefetch, 90° rotation, reset zoom, detailed EXIF & tap-to-toggle fullscreen chrome)."
     }
   },
   "beta": {
-    "versionName": "2.9.0-beta.1",
-    "versionCode": 20901,
+    "versionName": "2.10.0-beta.1",
+    "versionCode": 21001,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-10",
-    "tag": "v2.9.0-beta.1",
+    "tag": "v2.10.0-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-2.9.0-beta.1.apk",
+    "apkName": "nexo-file-beta-2.10.0-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 2.9.0-beta.1: Đồng bộ toàn bộ cải tiến v2.8.0 (sửa tự lập chỉ mục lúc khởi động, lọc thumbnail tìm kiếm, xem trực tiếp từ Tìm kiếm, biểu đồ bộ nhớ Trang chủ, mở APK dạng ZIP, Khôi phục/Xóa tất cả Thùng rác, tùy biến màu chủ đạo & thư mục).",
-      "en": "Beta 2.9.0-beta.1: Includes all v2.8.0 UX, search, storage distribution chart, APK-as-ZIP, Trash batch actions, accent/folder theming, and startup index stability fixes."
+      "vi": "Bản thử nghiệm 2.10.0-beta.1: Đồng bộ toàn bộ nâng cấp trình phát video chuẩn tỷ lệ, điều khiển tua/tốc độ/lấp đầy khung hình và trình xem ảnh mượt mà v2.9.0.",
+      "en": "Beta 2.10.0-beta.1: Includes all v2.9.0 video aspect-ratio fix, playback speed/seek/scale controls, and smooth image gallery upgrades."
     }
   },
   "history": [
@@ -270,6 +270,22 @@
       "releaseDate": "2026-12-10",
       "tag": "v2.9.0-beta.1",
       "notes": "Beta 2.9.0-beta.1 syncing all v2.8.0 search, storage chart, APK-as-ZIP, Trash batch actions, color theming, and startup indexing stability fixes."
+    },
+    {
+      "channel": "stable",
+      "versionName": "2.9.0",
+      "versionCode": 20902,
+      "releaseDate": "2026-12-10",
+      "tag": "v2.9.0",
+      "notes": "Overhauled video player with TextureView aspect-ratio fix, rotation-aware sizing, Fit/Crop toggle, ±10s double-tap seek, 0.5x–2x speed, mute/loop, pinch zoom, and auto-hiding controls; upgraded image gallery with conflict-free zoom/swipe, prefetching, 90° rotation, EXIF details, and fullscreen chrome."
+    },
+    {
+      "channel": "beta",
+      "versionName": "2.10.0-beta.1",
+      "versionCode": 21001,
+      "releaseDate": "2026-12-10",
+      "tag": "v2.10.0-beta.1",
+      "notes": "Beta 2.10.0-beta.1 syncing all v2.9.0 video player aspect-ratio fixes and image gallery optimizations."
     }
   ]
 }

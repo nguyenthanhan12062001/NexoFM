@@ -507,4 +507,18 @@
     <string name="color_opt_red">Đỏ</string>
     <string name="color_opt_pink">Hồng</string>
     <string name="color_opt_teal">Xanh cổ vịt</string>
+
+    <!-- Video & Image Viewer Enhancements -->
+    <string name="viewer_video_fit">Vừa khung</string>
+    <string name="viewer_video_fill">Lấp đầy</string>
+    <string name="viewer_video_speed">Tốc độ</string>
+    <string name="viewer_video_mute">Tắt tiếng</string>
+    <string name="viewer_video_unmute">Bật tiếng</string>
+    <string name="viewer_video_loop">Lặp lại</string>
+    <string name="viewer_video_error">Không thể phát trực tiếp định dạng video này</string>
+    <string name="viewer_image_error">Không thể hiển thị ảnh này</string>
+    <string name="viewer_rotate_image">Xoay 90°</string>
+    <string name="viewer_reset_zoom">Đặt lại thu phóng</string>
+    <string name="viewer_seek_back_10">Tua lùi 10 giây</string>
+    <string name="viewer_seek_fwd_10">Tua tới 10 giây</string>
 </resources>
