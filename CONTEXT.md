@@ -6,8 +6,8 @@
 - **Tên ứng dụng:** Nexo File (`applicationId = "com.nexo.filemanager.an"`, `namespace = "com.example"`)
 - **Tác giả:** Nguyen Thanh An (`thanhann224@gmail.com`) · Repo: `nguyenthanhan12062001/NexoFM`
 - **Phiên bản hiện tại (`version.json`):**
-  - `stable`: **2.7.0** (`versionCode = 20705`)
-  - `beta`: **2.8.0-beta.1** (`versionCode = 20801`)
+  - `stable`: **2.8.0** (`versionCode = 20802`)
+  - `beta`: **2.9.0-beta.1** (`versionCode = 20901`)
   - *Lưu ý:* `app/build.gradle.kts` đọc `versionName`/`versionCode` từ `version.json`. Khi nâng version chạy `./gradlew validateVersionHistory generateChangelog` để đồng bộ `CHANGELOG.md` và `CHANGELOG_BETA.md`.
 
 ## 2. Kiến trúc Module & Công nghệ
@@ -56,8 +56,8 @@
 10. **Khôi phục tất cả & Xóa tất cả trong Thùng rác:** Thêm nút **Khôi phục tất cả** (`restoreAllTrash`) và **Xóa tất cả** (`clearAllTrash` có hộp thoại xác nhận) trong `TrashDetailPage`.
 11. **Tùy chỉnh màu chủ đạo (Accent) & màu thư mục (ZArchiver-style):** Thêm bộ chọn swatches cho màu nút/toolbar (`toolbarColor`) và màu icon thư mục (`folderColor`) trong `SettingsSubPages.kt`, lưu qua `NexoPreferences` và áp dụng trực tiếp trong `NexoTheme.kt`.
 
-## 5. Lưu ý & Vấn đề cần theo dõi
-- **Vấn đề tự động lập chỉ mục mới khi khởi động lại app:** Cần kiểm tra lại điều kiện kiểm tra checkpoint/database initialization trong `IndexingEngine` hoặc `MainActivity` để tránh việc app tự động trigger quét/lập chỉ mục mới mỗi lần đóng mở ứng dụng khi dữ liệu đã có sẵn trong SQLite DB.
+## 5. Khắc phục bổ sung (v2.8.0)
+- **Tự động lập chỉ mục khi khởi động lại app:** Đã sửa race condition trong `NexoMainViewModel.refreshEnvironmentAndIndex()` bằng cách chờ `dbInitJob.join()` trước khi kiểm tra `countTotalIndexedEntries() == 0L && last_completed_at == 0L` kèm cờ `hasEvaluatedInitialAutoIndex` để không quét lại trên các lần mở app sau.
 
 ## 6. Quy ước & Kiểm thử
 - Không dùng mock data; giữ nguyên `signingConfigs` trong `app/build.gradle.kts` và `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API` trong `metadata.json`.

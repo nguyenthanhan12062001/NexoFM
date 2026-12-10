@@ -188,6 +188,7 @@ data class BrowseUiState(
     val pinnedFolders: List<Pair<String, String>> = emptyList(),
     val activeArchiveForViewing: Pair<String, List<com.nexo.filemanager.core.model.ArchiveEntry>>? = null,
     val isLoadingArchive: Boolean = false,
+    val pendingArchiveActionEntry: FileEntry? = null,
     val activeConflict: ConflictPromptUi? = null,
 
     // Power features: Rich Viewer, Archive Password, Tabs, Dual-Pane, Deep Properties & Vault
@@ -254,6 +255,7 @@ fun BrowseScreen(
     onCompressSelected: (name: String, format: String, destDir: String, password: String?) -> Unit = { _, _, _, _ -> },
     onExtractArchive: (archivePath: String, destDir: String) -> Unit = { _, _ -> },
     onBrowseArchiveContents: (FileEntry) -> Unit = {},
+    onPromptArchiveOrApk: (FileEntry) -> Unit = { onBrowseArchiveContents(it) },
     onOpenArchiveEntry: (archivePath: String, entry: com.nexo.filemanager.core.model.ArchiveEntry) -> Unit = { _, _ -> },
     onExtractAllFromArchive: (archivePath: String) -> Unit = {},
     onDismissArchiveViewer: () -> Unit = {},
@@ -306,9 +308,7 @@ fun BrowseScreen(
     var pendingTransferMode by remember { mutableStateOf<String?>(null) }
     var showCompressDialog by remember { mutableStateOf(false) }
     var showBatchRenameDialog by remember { mutableStateOf(false) }
-    var extractTarget by remember { mutableStateOf<FileEntry?>(null) }
     var showInteractivePasteDialog by remember { mutableStateOf(false) }
-    var pendingExtractDestination by remember { mutableStateOf<String?>(null) }
 
     var renderedLimit by remember(state.currentPath) { mutableIntStateOf(500) }
     val displayedEntries = remember(state.entries, renderedLimit) {
@@ -364,16 +364,10 @@ fun BrowseScreen(
         }
     }
 
-    BackHandler(enabled = state.activeArchiveForViewing != null) {
-        onDismissArchiveViewer()
-    }
-    BackHandler(enabled = state.previewEntry != null) {
-        onDismissPreview()
-    }
     BackHandler(enabled = isSelectionMode) {
         onClearSelection()
     }
-    BackHandler(enabled = !isSelectionMode && state.previewEntry == null && state.activeArchiveForViewing == null && canNavigateUp) {
+    BackHandler(enabled = !isSelectionMode && state.previewEntry == null && state.activeArchiveForViewing == null && state.pendingArchiveActionEntry == null && canNavigateUp) {
         if (state.backButtonBehavior == "Storage Root" || state.backButtonBehavior == "Root") {
             val root = state.volumes.firstOrNull()?.rootPath ?: "/storage/emulated/0"
             if (state.currentPath.trimEnd('/') != root.trimEnd('/')) {
@@ -1091,22 +1085,11 @@ fun BrowseScreen(
                                             musicArtwork = state.musicArtwork,
                                             apkIcons = state.apkIcons,
                                         )
-                                        val isArchiveFile = !entry.isDirectory && (
-                                            entry.category == FileCategory.ARCHIVES ||
-                                                entry.extension.lowercase() in listOf("zip", "7z", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "rar")
-                                            )
                                         val handleEntryClick: () -> Unit = {
-                                            when {
-                                                isSelectionMode -> onToggleSelect(entry.path)
-                                                entry.isDirectory -> onEntryClick(entry)
-                                                isArchiveFile -> {
-                                                    if (state.openFilesDirectlyFromArchive) {
-                                                        onBrowseArchiveContents(entry)
-                                                    } else {
-                                                        extractTarget = entry
-                                                    }
-                                                }
-                                                else -> onEntryClick(entry)
+                                            if (isSelectionMode) {
+                                                onToggleSelect(entry.path)
+                                            } else {
+                                                onEntryClick(entry)
                                             }
                                         }
                                         if (state.viewMode == ViewMode.COLUMNS) {
@@ -1192,24 +1175,13 @@ fun BrowseScreen(
                                             musicArtwork = state.musicArtwork,
                                             apkIcons = state.apkIcons,
                                         )
-                                        val isArchiveFile = !entry.isDirectory && (
-                                            entry.category == FileCategory.ARCHIVES ||
-                                                entry.extension.lowercase() in listOf("zip", "7z", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "rar")
-                                            )
                                         NexoFileRow(
                                             model = rowModel,
                                             onClick = {
-                                                when {
-                                                    isSelectionMode -> onToggleSelect(entry.path)
-                                                    entry.isDirectory -> onEntryClick(entry)
-                                                    isArchiveFile -> {
-                                                        if (state.openFilesDirectlyFromArchive) {
-                                                            onBrowseArchiveContents(entry)
-                                                        } else {
-                                                            extractTarget = entry
-                                                        }
-                                                    }
-                                                    else -> onEntryClick(entry)
+                                                if (isSelectionMode) {
+                                                    onToggleSelect(entry.path)
+                                                } else {
+                                                    onEntryClick(entry)
                                                 }
                                             },
                                             onLongClick = { onToggleSelect(entry.path) },
@@ -1319,35 +1291,11 @@ fun BrowseScreen(
         }
     }
 
-    state.previewEntry?.let { previewTarget ->
-        val siblingImages = remember(state.entries, previewTarget.path) {
-            state.entries.filter { it.category == FileCategory.IMAGES }
-        }
-        val isMarkdown = previewTarget.extension.lowercase() in setOf("md", "markdown")
-        RichFileViewerDialog(
-            entry = previewTarget,
-            siblingImages = siblingImages,
-            initialText = state.previewTextContent,
-            hexContent = state.previewHexContent,
-            keyStoreResult = state.previewKeyStoreResult,
-            selectedCharset = state.previewCharset,
-            isMarkdownMode = isMarkdown,
-            isEditMode = state.previewOpenInEditMode,
-            onChangeCharset = onChangePreviewCharset,
-            onSaveText = onSaveEditedText,
-            onInspectKeyStore = onInspectKeyStore,
-            onLoadHex = onLoadHexPreview,
-            onCopyText = onCopyPathToClipboard,
-            onOpenWithSystem = onOpenWithSystem,
-            onShare = onShareSingle,
-            onClose = onDismissPreview,
-        )
-    }
-
     contextMenuTarget?.let { target ->
+        val extLower = target.extension.lowercase()
         val isArch = !target.isDirectory && (
             target.category == FileCategory.ARCHIVES ||
-                target.extension.lowercase() in setOf("zip", "7z", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "rar")
+                extLower in setOf("zip", "7z", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "rar", "apk", "apks", "xapk")
             )
         EntryContextMenuSheet(
             entry = target,
@@ -1367,7 +1315,13 @@ fun BrowseScreen(
             onExtract = if (isArch) {
                 {
                     contextMenuTarget = null
-                    extractTarget = target
+                    onPromptArchiveOrApk(target)
+                }
+            } else null,
+            onBrowseAsZip = if (isArch) {
+                {
+                    contextMenuTarget = null
+                    onBrowseArchiveContents(target)
                 }
             } else null,
             onRename = { renameTarget = target },
@@ -1416,76 +1370,7 @@ fun BrowseScreen(
         )
     }
 
-    state.pendingPasswordArchivePath?.let { archPath ->
-        ArchivePasswordPromptDialog(
-            archiveName = archPath.substringAfterLast('/'),
-            onDismiss = onDismissArchivePasswordPrompt,
-            onSubmit = onSubmitArchivePassword,
-        )
-    }
 
-    extractTarget?.let { target ->
-        ExtractActionDialog(
-            archiveEntry = target,
-            onDismiss = { extractTarget = null },
-            onExtractHere = {
-                onExtractArchive(target.path, state.currentPath)
-                extractTarget = null
-            },
-            onExtractTo = {
-                pendingExtractDestination = target.path
-                extractTarget = null
-            },
-            onBrowseContents = {
-                onBrowseArchiveContents(target)
-                extractTarget = null
-            }
-        )
-    }
-
-    pendingExtractDestination?.let { archPath ->
-        DestinationPickerDialog(
-            title = stringResource(R.string.dialog_pick_extract_dir),
-            currentPath = state.currentPath,
-            recentDestinations = state.recentDestinations,
-            onDismiss = { pendingExtractDestination = null },
-            onBrowseAndPaste = {
-                onExtractArchive(archPath, state.currentPath)
-                pendingExtractDestination = null
-            },
-            onSelectDestination = { dest ->
-                onExtractArchive(archPath, dest)
-                pendingExtractDestination = null
-            }
-        )
-    }
-
-    state.activeArchiveForViewing?.let { (archivePath, entries) ->
-        ArchiveBrowserSheet(
-            archivePath = archivePath,
-            archiveName = archivePath.substringAfterLast('/'),
-            entries = entries,
-            isLoading = state.isLoadingArchive,
-            currentBrowsePath = state.currentPath,
-            recentDestinations = state.recentDestinations,
-            clipboardCount = state.clipboard?.count ?: 0,
-            onDismiss = onDismissArchiveViewer,
-            onOpenEntry = { entry -> onOpenArchiveEntry(archivePath, entry) },
-            onExtractAll = { onExtractAllFromArchive(archivePath) },
-            onExtractSelected = { selectedPaths, stripPrefix, destDir, removeAfter ->
-                onExtractSelectedFromArchive(archivePath, selectedPaths, stripPrefix, destDir, removeAfter)
-            },
-            onDeleteZipEntries = { selectedPaths ->
-                onDeleteZipEntries(archivePath, selectedPaths)
-            },
-            onCopyOrMoveInsideZip = { selectedPaths, sourceSubPath, targetFolderInZip, isMove ->
-                onCopyOrMoveInsideZip(archivePath, selectedPaths, sourceSubPath, targetFolderInZip, isMove)
-            },
-            onPasteClipboardIntoZip = { targetFolderInZip ->
-                onPasteClipboardIntoZip(archivePath, targetFolderInZip)
-            },
-        )
-    }
 
     state.folderDiffSnapshot?.let { diff ->
         FolderDiffDialog(
@@ -1583,20 +1468,6 @@ fun BrowseScreen(
                 showBatchRenameDialog = false
                 onBatchRename(items)
             },
-        )
-    }
-
-    state.deepPropertiesTarget?.let { target ->
-        DeepPropertiesDialog(
-            target = target,
-            deepProps = state.deepProperties,
-            isInVault = target.path in state.vaultPaths,
-            onComputeChecksums = onComputeChecksums,
-            onApplyChmod = onApplyChmod,
-            onCopyText = onCopyPathToClipboard,
-            onPinHomeShortcut = onPinHomeShortcut,
-            onToggleVault = onToggleVault,
-            onDismiss = onDismissDeepProperties,
         )
     }
 

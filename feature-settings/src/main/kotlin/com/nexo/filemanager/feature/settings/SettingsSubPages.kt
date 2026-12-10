@@ -1,6 +1,7 @@
 package com.nexo.filemanager.feature.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -24,12 +25,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Security
@@ -406,6 +409,67 @@ internal fun InterfaceDetailPage(
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_dynamic_color)) },
                     trailingContent = { Switch(checked = state.dynamicColor, onCheckedChange = onToggleDynamicColor) },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_toolbar_color)) },
+                    supportingContent = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(R.string.settings_toolbar_color_sub),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            ColorSwatchRow(
+                                options = listOf(
+                                    "Default" to Color(0xFF14E0D0),
+                                    "Cyan" to Color(0xFF00BCD4),
+                                    "Blue" to Color(0xFF2563EB),
+                                    "Green" to Color(0xFF16A34A),
+                                    "Amber" to Color(0xFFD97706),
+                                    "Orange" to Color(0xFFEA580C),
+                                    "Purple" to Color(0xFF7C3AED),
+                                    "Red" to Color(0xFFDC2626),
+                                    "Pink" to Color(0xFFDB2777),
+                                    "Teal" to Color(0xFF0D9488),
+                                ),
+                                selectedKey = state.toolbarColor,
+                                onSelect = onSetToolbarColor,
+                                testTagPrefix = "toolbar_color",
+                                isFolderSwatch = false,
+                            )
+                        }
+                    },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_folder_color)) },
+                    supportingContent = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(R.string.settings_folder_color_sub),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            ColorSwatchRow(
+                                options = listOf(
+                                    "Default" to Color(0xFFF6BD41),
+                                    "Cyan" to Color(0xFF22D3EE),
+                                    "Blue" to Color(0xFF60A5FA),
+                                    "Green" to Color(0xFF4ADE80),
+                                    "Amber" to Color(0xFFFBBF24),
+                                    "Orange" to Color(0xFFFB923C),
+                                    "Purple" to Color(0xFFA78BFA),
+                                    "Red" to Color(0xFFF87171),
+                                    "Teal" to Color(0xFF2DD4BF),
+                                ),
+                                selectedKey = state.folderColor,
+                                onSelect = onSetFolderColor,
+                                testTagPrefix = "folder_color",
+                                isFolderSwatch = true,
+                            )
+                        }
+                    },
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
@@ -1055,7 +1119,10 @@ internal fun TrashDetailPage(
     onChangeRetentionDays: (Int) -> Unit = {},
     onRestore: (TrashEntry) -> Unit,
     onDeleteForever: (TrashEntry) -> Unit,
+    onRestoreAll: () -> Unit = {},
+    onClearAll: () -> Unit = {},
 ) {
+    var showClearConfirmDialog by remember { mutableStateOf(false) }
     val retentionOptions = listOf(
         7 to R.string.trash_retention_7d,
         14 to R.string.trash_retention_14d,
@@ -1097,6 +1164,38 @@ internal fun TrashDetailPage(
                                 modifier = Modifier.testTag("trash_retention_$days"),
                             )
                         }
+                    }
+                }
+            }
+        }
+        if (entries.isNotEmpty()) {
+            item(key = "trash_batch_actions") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onRestoreAll,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("trash_restore_all_button"),
+                    ) {
+                        Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.trash_restore_all), maxLines = 1)
+                    }
+                    Button(
+                        onClick = { showClearConfirmDialog = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("trash_clear_all_button"),
+                    ) {
+                        Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.trash_clear_all), maxLines = 1)
                     }
                 }
             }
@@ -1155,6 +1254,30 @@ internal fun TrashDetailPage(
                 }
             }
         }
+    }
+
+    if (showClearConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirmDialog = false },
+            title = { Text(stringResource(R.string.trash_clear_confirm_title)) },
+            text = { Text(stringResource(R.string.trash_clear_confirm_msg, entries.size)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showClearConfirmDialog = false
+                        onClearAll()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                ) {
+                    Text(stringResource(R.string.trash_clear_all))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirmDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 }
 
@@ -1464,4 +1587,79 @@ internal fun viewModeLabel(mode: String): String = when (mode.uppercase()) {
     "GRID" -> stringResource(R.string.browse_view_grid)
     "COLUMNS" -> stringResource(R.string.browse_view_columns)
     else -> stringResource(R.string.browse_view_list)
+}
+
+@Composable
+private fun ColorSwatchRow(
+    options: List<Pair<String, Color>>,
+    selectedKey: String,
+    onSelect: (String) -> Unit,
+    testTagPrefix: String,
+    isFolderSwatch: Boolean,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        options.forEach { (key, color) ->
+            val selected = selectedKey.equals(key, ignoreCase = true)
+            val label = colorOptionLabel(key)
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable { onSelect(key) }
+                    .testTag("${testTagPrefix}_${key.lowercase()}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(if (isFolderSwatch) color.copy(alpha = 0.2f) else color)
+                        .then(
+                            if (selected) {
+                                Modifier.border(2.5.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                            } else {
+                                Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                            }
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isFolderSwatch) {
+                        Icon(
+                            imageVector = Icons.Rounded.Folder,
+                            contentDescription = label,
+                            tint = color,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    } else if (selected) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = label,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun colorOptionLabel(key: String): String = when (key) {
+    "Cyan" -> stringResource(R.string.color_opt_cyan)
+    "Blue" -> stringResource(R.string.color_opt_blue)
+    "Green" -> stringResource(R.string.color_opt_green)
+    "Amber" -> stringResource(R.string.color_opt_amber)
+    "Orange" -> stringResource(R.string.color_opt_orange)
+    "Purple" -> stringResource(R.string.color_opt_purple)
+    "Red" -> stringResource(R.string.color_opt_red)
+    "Pink" -> stringResource(R.string.color_opt_pink)
+    "Teal" -> stringResource(R.string.color_opt_teal)
+    else -> stringResource(R.string.color_opt_default)
 }

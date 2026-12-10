@@ -233,6 +233,8 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     private var lastEnvRefreshAtMillis: Long = 0L
     @Volatile
     private var lastFgNotificationKey: String = ""
+    @Volatile
+    private var hasEvaluatedInitialAutoIndex: Boolean = false
 
     val shizukuStatus: StateFlow<ShizukuStatusSnapshot> = combine(
         shizukuManager.state,
@@ -594,7 +596,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             loadDirectory(_browseState.value.currentPath, forceDiskRefresh = forceActiveDirRefresh)
 
             // Run DB initialization, home queries, and trash retention cleanup concurrently
-            launch(Dispatchers.IO) {
+            val dbInitJob = launch(Dispatchers.IO) {
                 runCatching { indexingEngine.refreshProgressFromDb() }
                 runCatching { refreshHomeLists() }
                 runCatching { purgeExpiredTrash() }
@@ -603,8 +605,16 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             // Defer background auto-index and silent update check so cold startup & first folder paint get 100% CPU/IO priority
             launch(Dispatchers.IO) {
                 delay(1_500L)
-                if (_hasPermission.value && indexingEngine.progress.value.indexedCount == 0L && !indexingEngine.progress.value.isScanning) {
-                    startBackgroundIndex(rebuild = false, volumes = vols)
+                dbInitJob.join()
+                if (_hasPermission.value && !hasEvaluatedInitialAutoIndex) {
+                    hasEvaluatedInitialAutoIndex = true
+                    val existingCount = runCatching { database.countTotalIndexedEntries() }.getOrDefault(0L)
+                    val lastCompleted = runCatching {
+                        database.getIndexCheckpoint("last_completed_at")?.toLongOrNull() ?: 0L
+                    }.getOrDefault(0L)
+                    if (existingCount == 0L && lastCompleted == 0L && !indexingEngine.progress.value.isScanning) {
+                        startBackgroundIndex(rebuild = false, volumes = vols)
+                    }
                 }
                 if (!hasAutoCheckedUpdates) {
                     hasAutoCheckedUpdates = true
@@ -614,6 +624,17 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                 }
             }
         }
+    }
+
+    fun navigateToSourceRoot() {
+        val primaryRoot = _volumes.value.firstOrNull()?.rootPath ?: "/storage/emulated/0"
+        val preferredSource = appPrefs.value.sourceDirectory
+        val targetRoot = if (preferredSource.isNotBlank() && File(preferredSource).exists()) {
+            preferredSource
+        } else {
+            primaryRoot
+        }
+        loadDirectory(targetRoot)
     }
 
     private suspend fun purgeExpiredTrash() {
@@ -854,8 +875,21 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             return
         }
 
-        val openAction = appPrefs.value.fileOpenAction
         val ext = entry.extension.lowercase()
+        if (archiveManager.isApkPackage(entry.path)) {
+            promptArchiveOrApkAction(entry)
+            return
+        }
+        if (archiveManager.isArchive(entry.path)) {
+            if (appPrefs.value.openFilesDirectlyFromArchive) {
+                browseArchiveContents(entry)
+            } else {
+                promptArchiveOrApkAction(entry)
+            }
+            return
+        }
+
+        val openAction = appPrefs.value.fileOpenAction
         if (openAction == "System") {
             viewModelScope.launch(Dispatchers.IO) { runCatching { database.recordOpenStat(entry.path) } }
             openWithSystem(entry)
@@ -999,6 +1033,14 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun promptArchiveOrApkAction(entry: FileEntry) {
+        _browseState.update { it.copy(pendingArchiveActionEntry = entry) }
+    }
+
+    fun dismissArchiveActionPrompt() {
+        _browseState.update { it.copy(pendingArchiveActionEntry = null) }
+    }
+
     fun changeViewMode(mode: ViewMode) {
         viewModelScope.launch(Dispatchers.IO) {
             val state = _browseState.value
@@ -1133,6 +1175,9 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                 cacheEngine.invalidateDirectory(entry.parentPath)
                 clearSelection()
                 loadDirectory(entry.parentPath, forceDiskRefresh = true)
+                if (_searchState.value.query.isNotBlank()) {
+                    executeSearch(_searchState.value.query, _searchState.value.scope)
+                }
             }.onFailure {
                 _events.tryEmit(MainUiEvent.Snackbar(it.message ?: str(DesignR.string.msg_rename_failed)))
             }
@@ -1280,6 +1325,9 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                 cacheEngine.invalidateDirectory(activeDir)
             }
             loadDirectory(activeDir, forceDiskRefresh = true)
+            if (_searchState.value.query.isNotBlank()) {
+                executeSearch(_searchState.value.query, _searchState.value.scope)
+            }
 
             when {
                 outcome.trashedPairs.isNotEmpty() && outcome.failedErrors.isEmpty() -> {
@@ -1353,10 +1401,16 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     }
 
     // Archive Operations
-    fun compressSelected(name: String, format: String, destDir: String, password: String? = null) {
-        val selected = _browseState.value.selectedPaths.toList()
+    fun compressSelected(
+        name: String,
+        format: String,
+        destDir: String,
+        password: String? = null,
+        explicitSources: List<String>? = null,
+    ) {
+        val selected = explicitSources ?: _browseState.value.selectedPaths.toList()
         if (selected.isEmpty()) return
-        clearSelection()
+        if (explicitSources == null) clearSelection()
         val fmtUpper = format.uppercase(Locale.ROOT)
         val archiveExt = when {
             fmtUpper.contains("7Z") -> ".7z"
@@ -1805,7 +1859,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             it.copy(
                 scope = SearchScope.CURRENT_WITH_SUBFOLDERS,
                 currentFolderName = folderName,
-                autoFocusOnEnter = true,
+                autoFocusOnEnter = false,
             )
         }
         executeSearch(_searchState.value.query, SearchScope.CURRENT_WITH_SUBFOLDERS)
@@ -1916,6 +1970,39 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             fileOps.permanentlyDelete(item.trashPath)
             runCatching { database.deleteTrashRow(item.id) }
             refreshHomeLists()
+        }
+    }
+
+    fun restoreAllTrash() {
+        val items = _trash.value
+        if (items.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            var restored = 0
+            items.forEach { item ->
+                if (fileOps.restoreFromTrash(item.trashPath, item.originalPath)) {
+                    runCatching { database.deleteTrashRow(item.id) }
+                    File(item.originalPath).parent?.let { cacheEngine.invalidateDirectory(it) }
+                    restored++
+                }
+            }
+            refreshHomeLists()
+            loadDirectory(_browseState.value.currentPath, forceDiskRefresh = true)
+            _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_trash_restored_all, restored)))
+        }
+    }
+
+    fun clearAllTrash() {
+        val items = _trash.value
+        if (items.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val total = items.size
+            items.forEach { item ->
+                runCatching { fileOps.permanentlyDelete(item.trashPath) }
+            }
+            runCatching { database.clearAllTrash() }
+            _trash.value = emptyList()
+            refreshHomeLists()
+            _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_trash_cleared_all, total)))
         }
     }
 

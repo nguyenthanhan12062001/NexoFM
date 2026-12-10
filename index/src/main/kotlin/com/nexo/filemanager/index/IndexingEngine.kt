@@ -262,6 +262,7 @@ class IndexingEngine(
                                         if (isThumbnailArtifactPath(block.parentPath, item.name)) {
                                             continue
                                         }
+                                        val isHiddenEffective = item.isHidden || hasHiddenSegment(block.parentPath, vol.rootPath)
                                         val ext = FileClassifier.extractExtension(item.name, item.isDirectory)
                                         val (category, mimeType) = FileClassifier.classifyAndMimeNormalized(ext, item.isDirectory)
                                         entriesBatch.add(
@@ -274,7 +275,7 @@ class IndexingEngine(
                                                 sizeBytes = item.sizeBytes,
                                                 modifiedAtMillis = item.modifiedAtMillis,
                                                 isDirectory = item.isDirectory,
-                                                isHidden = item.isHidden,
+                                                isHidden = isHiddenEffective,
                                                 category = category,
                                                 mimeType = mimeType,
                                                 isSafUri = false,
@@ -423,6 +424,7 @@ class IndexingEngine(
                     val ext = FileClassifier.extractExtension(name, isDirectory = false)
                     val (category, guessedMime) = FileClassifier.classifyAndMimeNormalized(ext, isDirectory = false)
 
+                    val isHiddenEffective = name.startsWith(".") || hasHiddenSegment(parentPath, volume.rootPath)
                     batch.add(
                         FileEntry(
                             volumeId = volume.id,
@@ -433,7 +435,7 @@ class IndexingEngine(
                             sizeBytes = size,
                             modifiedAtMillis = mtimeMillis,
                             isDirectory = false,
-                            isHidden = name.startsWith("."),
+                            isHidden = isHiddenEffective,
                             category = category,
                             mimeType = rawMime?.takeIf { it.isNotBlank() } ?: guessedMime,
                             isSafUri = false,
@@ -534,13 +536,36 @@ class IndexingEngine(
         watchedDirPath = null
     }
 
+    private fun hasHiddenSegment(parentPath: String, volumeRoot: String): Boolean {
+        val cleanRoot = volumeRoot.trimEnd('/')
+        val relative = if (parentPath.startsWith(cleanRoot)) {
+            parentPath.removePrefix(cleanRoot)
+        } else {
+            parentPath
+        }
+        return relative.split('/').any { it.startsWith('.') }
+    }
+
     private fun isThumbnailArtifactPath(parentPath: String, name: String): Boolean {
         val lowerParent = parentPath.lowercase()
         val lowerName = name.lowercase()
-        return lowerParent.contains("/.thumbnails") ||
+        val segments = lowerParent.split('/').filter { it.isNotEmpty() }
+        val hasThumbDir = segments.any { seg ->
+            seg == ".thumbnails" ||
+                seg == ".thumbs" ||
+                seg == "thumbnails" ||
+                seg == "thumbcache" ||
+                seg.startsWith(".thumb") ||
+                seg.contains("video_thumb") ||
+                seg.contains("videothumb") ||
+                (seg.startsWith(".") && (seg.contains("thumb") || seg.contains("cache")))
+        }
+        return hasThumbDir ||
+            lowerParent.contains("/.thumbnails") ||
             lowerParent.contains("/thumbnails/.cache") ||
-            lowerName.startsWith(".thumbdata") ||
-            lowerName.startsWith(".thumb_") ||
-            lowerName == ".thumbnails"
+            lowerParent.contains("/.cache/") ||
+            lowerName.startsWith(".thumb") ||
+            lowerName.startsWith("thumbdata") ||
+            lowerName == ".nomedia"
     }
 }

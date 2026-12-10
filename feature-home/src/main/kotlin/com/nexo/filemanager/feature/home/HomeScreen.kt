@@ -1,6 +1,7 @@
 package com.nexo.filemanager.feature.home
 
 import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -8,8 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,8 +22,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Analytics
@@ -32,30 +33,27 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -63,11 +61,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,6 +74,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -97,10 +96,10 @@ import com.nexo.filemanager.designsystem.R
 import com.nexo.filemanager.designsystem.components.FeatureDiscoveryCoachmark
 import com.nexo.filemanager.designsystem.components.FileRowUiModel
 import com.nexo.filemanager.designsystem.components.NexoBrandMark
-import com.nexo.filemanager.designsystem.components.NexoFileBadgeIcon
 import com.nexo.filemanager.designsystem.components.NexoFileRow
 import com.nexo.filemanager.designsystem.components.NexoSectionHeader
 import com.nexo.filemanager.designsystem.components.NexoWorkspacePanel
+import com.nexo.filemanager.designsystem.theme.LocalNexoCategories
 import com.nexo.filemanager.designsystem.theme.LocalNexoSpacing
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.NexoTheme
@@ -121,7 +120,7 @@ data class HomeUiState(
     val isWifiShareRunning: Boolean = false,
 )
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     state: HomeUiState,
@@ -145,11 +144,14 @@ fun HomeScreen(
     onOpenLanClients: () -> Unit = {},
     onOpenAppManager: () -> Unit = {},
     onOpenVault: () -> Unit = {},
+    categoryBreakdown: Map<FileCategory, Long> = emptyMap(),
+    totalAnalyzedBytes: Long = 0L,
+    isAnalyzingBreakdown: Boolean = false,
+    onLoadStorageBreakdown: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val spacing = LocalNexoSpacing.current
-    val surfaces = LocalNexoSurfaces.current
-    var showSecondaryCategories by rememberSaveable { mutableStateOf(false) }
+    var showStorageChartSheet by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier,
@@ -294,133 +296,17 @@ fun HomeScreen(
                 }
             }
 
-            // 1. Storage Overview Hero (Ring Gauge + Used/Free + Trend Sparkline)
+            // 1. Storage Overview Hero (Ring Gauge + Used/Free + Category Breakdown Chart trigger)
             item(key = "storage_overview_hero") {
                 StorageOverviewHero(
                     volumes = state.volumes,
+                    shizukuStatus = state.shizukuStatus,
+                    onRequestShizuku = onRequestShizuku,
                     onClickPrimary = {
-                        state.volumes.firstOrNull()?.let(onOpenVolume)
+                        onLoadStorageBreakdown()
+                        showStorageChartSheet = true
                     },
                 )
-            }
-
-            // 2. Storage Sources
-            item(key = "storage_sources") {
-                NexoWorkspacePanel {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        NexoSectionHeader(
-                            title = stringResource(R.string.home_storage_sources),
-                            trailing = {
-                                if (state.shizukuStatus.status != ShizukuAccessStatus.NOT_INSTALLED) {
-                                    AssistChip(
-                                        onClick = onRequestShizuku,
-                                        label = {
-                                            Text(
-                                                text = if (state.shizukuStatus.isActive) {
-                                                    stringResource(R.string.home_shizuku_active)
-                                                } else {
-                                                    stringResource(R.string.home_shizuku_setup)
-                                                },
-                                                style = MaterialTheme.typography.labelSmall,
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Security,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(15.dp),
-                                                tint = if (state.shizukuStatus.isActive) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
-                                            )
-                                        },
-                                        modifier = Modifier.testTag("home_shizuku_chip"),
-                                    )
-                                }
-                            },
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        state.volumes.forEachIndexed { idx, vol ->
-                            StorageSourceRow(
-                                volume = vol,
-                                onClick = { onOpenVolume(vol) },
-                            )
-                            if (idx < state.volumes.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(vertical = 10.dp),
-                                    thickness = 0.5.dp,
-                                    color = surfaces.subtleBorder.copy(alpha = 0.6f),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 3. Quick Access (4-column icon grid + expandable extra categories)
-            item(key = "quick_access") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    NexoSectionHeader(
-                        title = stringResource(R.string.home_categories),
-                        trailing = {
-                            IconButton(
-                                onClick = { showSecondaryCategories = !showSecondaryCategories },
-                                modifier = Modifier.minimumInteractiveComponentSize(),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                    contentDescription = stringResource(R.string.home_see_all),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        },
-                    )
-                    val primaryCategories = listOf(
-                        FileCategory.DOWNLOADS to stringResource(R.string.cat_downloads),
-                        FileCategory.IMAGES to stringResource(R.string.cat_images),
-                        FileCategory.VIDEOS to stringResource(R.string.cat_videos),
-                        FileCategory.AUDIO to stringResource(R.string.cat_audio),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        primaryCategories.forEach { (cat, label) ->
-                            QuickAccessTile(
-                                category = cat,
-                                label = label,
-                                onClick = { onOpenCategory(cat) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("cat_chip_${cat.name}"),
-                            )
-                        }
-                    }
-
-                    val secondaryCategories = listOf(
-                        FileCategory.DOCUMENTS to stringResource(R.string.cat_documents),
-                        FileCategory.ARCHIVES to stringResource(R.string.cat_archives),
-                        FileCategory.APK to stringResource(R.string.cat_apk),
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        secondaryCategories.forEach { (cat, label) ->
-                            FilterChip(
-                                selected = false,
-                                onClick = { onOpenCategory(cat) },
-                                label = { Text(label) },
-                                leadingIcon = {
-                                    NexoFileBadgeIcon(category = cat, contentDescription = null, boxSize = 22.dp)
-                                },
-                                modifier = Modifier.testTag("cat_chip_${cat.name}"),
-                            )
-                        }
-                    }
-                }
             }
 
             // 3.5 Power Tools Strip
@@ -558,11 +444,31 @@ fun HomeScreen(
             }
         }
     }
+
+    if (showStorageChartSheet) {
+        StorageDistributionSheet(
+            volumes = state.volumes,
+            categoryBreakdown = categoryBreakdown,
+            totalAnalyzedBytes = totalAnalyzedBytes,
+            isAnalyzing = isAnalyzingBreakdown,
+            onBrowseStorage = {
+                showStorageChartSheet = false
+                state.volumes.firstOrNull()?.let(onOpenVolume)
+            },
+            onOpenAnalyzer = {
+                showStorageChartSheet = false
+                onOpenStorageAnalyzer()
+            },
+            onDismiss = { showStorageChartSheet = false },
+        )
+    }
 }
 
 @Composable
 private fun StorageOverviewHero(
     volumes: List<StorageVolumeInfo>,
+    shizukuStatus: ShizukuStatusSnapshot,
+    onRequestShizuku: () -> Unit,
     onClickPrimary: () -> Unit,
 ) {
     val surfaces = LocalNexoSurfaces.current
@@ -584,7 +490,8 @@ private fun StorageOverviewHero(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
-            .clickable(enabled = volumes.isNotEmpty(), onClick = onClickPrimary),
+            .clickable(enabled = volumes.isNotEmpty(), onClick = onClickPrimary)
+            .testTag("storage_overview_card"),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -640,13 +547,48 @@ private fun StorageOverviewHero(
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = stringResource(R.string.home_storage_overview),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_storage_overview),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (shizukuStatus.status != ShizukuAccessStatus.NOT_INSTALLED) {
+                            AssistChip(
+                                onClick = onRequestShizuku,
+                                label = {
+                                    Text(
+                                        text = if (shizukuStatus.isActive) {
+                                            stringResource(R.string.home_shizuku_active)
+                                        } else {
+                                            stringResource(R.string.home_shizuku_setup)
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Security,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp),
+                                        tint = if (shizukuStatus.isActive) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                },
+                                modifier = Modifier.testTag("home_shizuku_chip"),
+                            )
+                        }
+                    }
                     Column {
                         Text(
                             text = if (hasVolumes) ByteSizeFormatter.format(usedBytes) else "--",
@@ -676,7 +618,7 @@ private fun StorageOverviewHero(
 
             Spacer(Modifier.height(14.dp))
 
-            // Subtle storage activity curve / distribution bar matching workspace identity
+            // Subtle storage activity curve matching workspace identity
             val primaryColor = MaterialTheme.colorScheme.primary
             Canvas(
                 modifier = Modifier
@@ -718,109 +660,201 @@ private fun StorageOverviewHero(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun StorageSourceRow(
-    volume: StorageVolumeInfo,
-    onClick: () -> Unit,
+private fun StorageDistributionSheet(
+    volumes: List<StorageVolumeInfo>,
+    categoryBreakdown: Map<FileCategory, Long>,
+    totalAnalyzedBytes: Long,
+    isAnalyzing: Boolean,
+    onBrowseStorage: () -> Unit,
+    onOpenAnalyzer: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
+    BackHandler(onBack = onDismiss)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val categoriesPalette = LocalNexoCategories.current
     val surfaces = LocalNexoSurfaces.current
-    val icon = when (volume.type) {
-        StorageSourceType.INTERNAL -> Icons.Rounded.Smartphone
-        StorageSourceType.SD_CARD -> Icons.Rounded.SdStorage
-        StorageSourceType.USB_OTG -> Icons.Rounded.Usb
-        StorageSourceType.SAF -> Icons.Rounded.Folder
-    }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp)
-            .testTag("volume_card_${volume.id}"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
+    val totalVolBytes = volumes.sumOf { it.totalBytes }.coerceAtLeast(1L)
+    val availableBytes = volumes.sumOf { it.availableBytes }.coerceAtLeast(0L)
+    val usedBytes = (totalVolBytes - availableBytes).coerceAtLeast(0L)
+    val baselineBytes = totalAnalyzedBytes.coerceAtLeast(1L)
+
+    val orderedCategories = listOf(
+        FileCategory.IMAGES to Pair(stringResource(R.string.cat_images), categoriesPalette.imageTint),
+        FileCategory.VIDEOS to Pair(stringResource(R.string.cat_videos), categoriesPalette.videoTint),
+        FileCategory.AUDIO to Pair(stringResource(R.string.cat_audio), categoriesPalette.audioTint),
+        FileCategory.DOCUMENTS to Pair(stringResource(R.string.cat_documents), categoriesPalette.docTint),
+        FileCategory.ARCHIVES to Pair(stringResource(R.string.cat_archives), categoriesPalette.archiveTint),
+        FileCategory.APK to Pair(stringResource(R.string.cat_apk), categoriesPalette.apkTint),
+        FileCategory.OTHER to Pair(stringResource(R.string.sort_type), Color(0xFF94A3B8)),
+    )
+
+    val slices = orderedCategories.mapNotNull { (cat, labelAndColor) ->
+        val bytes = categoryBreakdown[cat] ?: 0L
+        if (bytes <= 0L) null else Triple(labelAndColor.first, labelAndColor.second, bytes)
+    }.sortedByDescending { it.third }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
             modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(surfaces.panelElevated),
-            contentAlignment = Alignment.Center,
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+                .testTag("storage_distribution_sheet"),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Icon(
-                icon,
-                contentDescription = volume.label,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.home_storage_overview),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = stringResource(R.string.home_storage_chart_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.minimumInteractiveComponentSize()) {
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close))
+                }
+            }
+
+            if (isAnalyzing && slices.isEmpty()) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            } else if (slices.isEmpty()) {
                 Text(
-                    text = volume.label,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = if (volume.totalBytes > 0L) ByteSizeFormatter.format(volume.totalBytes) else volume.rootPath,
-                    style = MaterialTheme.typography.labelMedium,
+                    text = stringResource(R.string.home_no_index_chart_hint),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-            Spacer(Modifier.height(6.dp))
-            LinearProgressIndicator(
-                progress = { volume.usageFraction },
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = surfaces.subtleBorder,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(5.dp)
-                    .clip(RoundedCornerShape(3.dp)),
-            )
-        }
-    }
-}
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Box(
+                        modifier = Modifier.size(136.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val strokeWidth = 18.dp.toPx()
+                            val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
+                            val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
+                            drawArc(
+                                color = surfaces.subtleBorder,
+                                startAngle = 0f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                style = Stroke(width = strokeWidth),
+                            )
+                            var startAngle = -90f
+                            slices.forEach { (_, color, bytes) ->
+                                val sweep = (bytes.toDouble() / baselineBytes.toDouble()).toFloat() * 360f
+                                if (sweep > 0.5f) {
+                                    drawArc(
+                                        color = color,
+                                        startAngle = startAngle,
+                                        sweepAngle = sweep,
+                                        useCenter = false,
+                                        topLeft = topLeft,
+                                        size = arcSize,
+                                        style = Stroke(width = strokeWidth),
+                                    )
+                                    startAngle += sweep
+                                }
+                            }
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = ByteSizeFormatter.format(totalAnalyzedBytes),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "/ ${ByteSizeFormatter.format(usedBytes)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
 
-@Composable
-private fun QuickAccessTile(
-    category: FileCategory,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val surfaces = LocalNexoSurfaces.current
-    Surface(
-        modifier = modifier
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.medium,
-        color = surfaces.panelBase,
-        border = BorderStroke(1.dp, surfaces.subtleBorder.copy(alpha = 0.7f)),
-    ) {
-        Column(
-            modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            NexoFileBadgeIcon(
-                category = category,
-                contentDescription = label,
-                boxSize = 40.dp,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        slices.forEach { (label, color, bytes) ->
+                            val pct = ((bytes.toDouble() / baselineBytes.toDouble()) * 100.0)
+                                .coerceIn(0.0, 100.0)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(color),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = String.format("%.1f%% · %s", pct, ByteSizeFormatter.format(bytes)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onBrowseStorage,
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .testTag("chart_browse_storage_button"),
+                ) {
+                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.home_browse_storage), maxLines = 1)
+                }
+                Button(
+                    onClick = onOpenAnalyzer,
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .testTag("chart_open_analyzer_button"),
+                ) {
+                    Icon(Icons.Rounded.Analytics, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.home_open_full_analyzer), maxLines = 1)
+                }
+            }
         }
     }
 }

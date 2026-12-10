@@ -477,4 +477,34 @@
     <string name="notif_channel_tasks_name">Tác vụ tệp &amp; Nén</string>
     <string name="notif_channel_tasks_desc">Thông báo tiến trình sao chép, di chuyển, nén và tải xuống</string>
     <string name="notif_tasks_summary">%1$d tác vụ đang chạy · %2$s</string>
+
+    <!-- APK as ZIP, Folder Properties, Search Context, Trash Batch, Chart & Theme Pickers -->
+    <string name="prop_recursive_stats">Nội dung: %1$d tệp, %2$d thư mục</string>
+    <string name="apk_install_open">Cài đặt APK</string>
+    <string name="apk_view_as_zip">Xem nội dung như ZIP</string>
+    <string name="search_open_parent">Mở thư mục chứa</string>
+    <string name="trash_restore_all">Khôi phục tất cả</string>
+    <string name="trash_clear_all">Xóa tất cả</string>
+    <string name="trash_clear_confirm_title">Dọn sạch Thùng rác?</string>
+    <string name="trash_clear_confirm_msg">Xóa vĩnh viễn toàn bộ %1$d mục trong Thùng rác? Thao tác này không thể hoàn tác.</string>
+    <string name="msg_trash_restored_all">Đã khôi phục %1$d mục từ Thùng rác</string>
+    <string name="msg_trash_cleared_all">Đã xóa sạch %1$d mục khỏi Thùng rác</string>
+    <string name="home_storage_chart_desc">Biểu đồ tỷ lệ dung lượng theo từng loại tệp</string>
+    <string name="home_browse_storage">Duyệt tệp</string>
+    <string name="home_open_full_analyzer">Phân tích chi tiết</string>
+    <string name="home_no_index_chart_hint">Đang tính toán phân bố dung lượng…</string>
+    <string name="settings_toolbar_color">Màu chủ đạo &amp; thanh công cụ</string>
+    <string name="settings_toolbar_color_sub">Màu chủ đạo cho nút chính, thanh chọn và điểm nhấn</string>
+    <string name="settings_folder_color">Màu biểu tượng thư mục</string>
+    <string name="settings_folder_color_sub">Màu biểu tượng thư mục trong danh sách tệp</string>
+    <string name="color_opt_default">Mặc định</string>
+    <string name="color_opt_cyan">Xanh ngọc</string>
+    <string name="color_opt_blue">Xanh dương</string>
+    <string name="color_opt_green">Xanh lá</string>
+    <string name="color_opt_amber">Hổ phách</string>
+    <string name="color_opt_orange">Cam</string>
+    <string name="color_opt_purple">Tím</string>
+    <string name="color_opt_red">Đỏ</string>
+    <string name="color_opt_pink">Hồng</string>
+    <string name="color_opt_teal">Xanh cổ vịt</string>
 </resources>

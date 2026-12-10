@@ -80,7 +80,7 @@ private data class ZipDisplayNode(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-internal fun ArchiveBrowserSheet(
+fun ArchiveBrowserSheet(
     archivePath: String,
     archiveName: String,
     entries: List<ArchiveEntry>,

@@ -2,6 +2,10 @@
 
 _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `stable` hoàn toàn tách biệt._
 
+## 2.8.0 (Code: 20802) — 2026-12-10
+- **Kênh:** `stable` · **Tag:** `v2.8.0`
+- Fixed cold-start auto-reindexing race, excluded video/OS thumbnail caches from image search & category, enabled direct file viewing/actions in Search, fixed Search status bar insets & keyboard auto-popup, re-tap Browse to return root, Home storage distribution donut chart, APK-as-ZIP browsing, Properties size cleanup, Trash Restore All / Clear All, and toolbar/folder color pickers.
+
 ## 2.7.0 (Code: 20705) — 2026-12-10
 - **Kênh:** `stable` · **Tag:** `v2.7.0`
 - Major startup & media viewer speed optimization, interactive ZIP management, SQLite-backed Storage Analyzer with chart & smart duplicate rules, thumbnail disk cache, file color tags, inline folder sizes, dual-pane diff, scheduled Trash auto-cleanup, and foreground task notifications.

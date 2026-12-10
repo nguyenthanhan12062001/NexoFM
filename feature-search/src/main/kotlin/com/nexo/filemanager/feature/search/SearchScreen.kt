@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -88,7 +89,7 @@ data class SearchUiState(
     val history: List<String> = emptyList(),
     val isIndexScanning: Boolean = false,
     val showDiscoveryCoachmark: Boolean = false,
-    val autoFocusOnEnter: Boolean = true,
+    val autoFocusOnEnter: Boolean = false,
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -102,6 +103,7 @@ fun SearchScreen(
     onOpenEntry: (FileEntry) -> Unit,
     onOpenContainingFolder: (FileEntry) -> Unit,
     onDismissCoachmark: () -> Unit,
+    onMoreAction: (FileEntry) -> Unit = onOpenContainingFolder,
     modifier: Modifier = Modifier,
 ) {
     val surfaces = LocalNexoSurfaces.current
@@ -123,6 +125,7 @@ fun SearchScreen(
     }
 
     val quickTypeTokens = listOf(
+        "Download\\" to stringResource(R.string.cat_downloads),
         "type:image" to stringResource(R.string.cat_images),
         "type:video" to stringResource(R.string.cat_videos),
         "type:audio" to stringResource(R.string.cat_audio),
@@ -147,7 +150,7 @@ fun SearchScreen(
 
     Scaffold(
         modifier = modifier,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        contentWindowInsets = WindowInsets.statusBars,
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
         Column(
@@ -440,8 +443,8 @@ fun SearchScreen(
                                             showParentPath = true,
                                         ),
                                         onClick = { onOpenEntry(entry) },
-                                        onLongClick = { onOpenContainingFolder(entry) },
-                                        onMoreClick = { onOpenContainingFolder(entry) },
+                                        onLongClick = { onMoreAction(entry) },
+                                        onMoreClick = { onMoreAction(entry) },
                                         modifier = Modifier.testTag("open_parent_${entry.name}"),
                                     )
                                 }

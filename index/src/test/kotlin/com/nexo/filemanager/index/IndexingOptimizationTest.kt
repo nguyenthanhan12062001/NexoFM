@@ -561,5 +561,60 @@ class IndexingOptimizationTest {
         assertEquals(null, cache.getFolderStats("/storage/emulated/0/Download"))
         assertEquals(1, cache.getSearch("file|ALL_DEVICE|/")?.size)
     }
+
+    @Test
+    fun `image category and search exclude video and OS thumbnail cache images`() = runBlocking {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val root = tempFolder.newFolder("thumb_filter_root")
+        val cameraDir = File(root, "DCIM/Camera").apply { mkdirs() }
+        val hiddenThumbDir = File(root, "DCIM/.thumbnails").apply { mkdirs() }
+        val movieThumbDir = File(root, "Movies/.thumbs").apply { mkdirs() }
+        val hiddenCacheDir = File(root, "Android/media/.video_cache").apply { mkdirs() }
+        val thumbCacheDir = File(root, "Pictures/thumbnails").apply { mkdirs() }
+
+        File(cameraDir, "holiday_photo.jpg").writeBytes(ByteArray(128))
+        File(hiddenThumbDir, "1700001.jpg").writeBytes(ByteArray(64))
+        File(movieThumbDir, "clip_preview.jpg").writeBytes(ByteArray(64))
+        File(hiddenCacheDir, "vid_frame.jpg").writeBytes(ByteArray(64))
+        File(thumbCacheDir, "thumb_999.jpg").writeBytes(ByteArray(64))
+
+        val dbFile = File(tempFolder.root, "thumb_filter.db")
+        val db = NexoIndexDatabase(dbFile.absolutePath, AndroidSQLiteDriver())
+        val gateway = FileAccessGateway(context)
+        val cache = CacheEngine()
+        val orchestrator = CentralTaskOrchestrator()
+        val engine = IndexingEngine(db, gateway, cache, orchestrator, context = null)
+
+        try {
+            val vol = StorageVolumeInfo(
+                id = "thumb_vol",
+                label = "Test",
+                rootPath = root.absolutePath,
+                type = StorageSourceType.INTERNAL,
+                totalBytes = 1_000_000L,
+                availableBytes = 500_000L,
+                isAvailable = true,
+            )
+            engine.startBackgroundIndex(listOf(vol), rebuild = true)
+            var waited = 0
+            while (!engine.progress.value.isComplete && waited < 100) {
+                delay(50)
+                waited++
+            }
+            assertTrue(engine.progress.value.isComplete)
+
+            val categoryImages = db.queryByCategory(FileCategory.IMAGES, limit = 50)
+            assertEquals(listOf("holiday_photo.jpg"), categoryImages.map { it.name })
+
+            val searchImages = db.searchEntries(
+                parsed = SearchQueryParser.parse("type:image"),
+                scope = SearchScope.ALL_DEVICE,
+                currentFolderPath = root.absolutePath,
+            )
+            assertEquals(listOf("holiday_photo.jpg"), searchImages.map { it.name })
+        } finally {
+            db.close()
+        }
+    }
 }
 

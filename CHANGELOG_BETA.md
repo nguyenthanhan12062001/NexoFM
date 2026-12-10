@@ -2,6 +2,10 @@
 
 _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `beta` hoàn toàn tách biệt._
 
+## 2.9.0-beta.1 (Code: 20901) — 2026-12-10
+- **Kênh:** `beta` · **Tag:** `v2.9.0-beta.1`
+- Beta 2.9.0-beta.1 syncing all v2.8.0 search, storage chart, APK-as-ZIP, Trash batch actions, color theming, and startup indexing stability fixes.
+
 ## 2.8.0-beta.1 (Code: 20801) — 2026-12-10
 - **Kênh:** `beta` · **Tag:** `v2.8.0-beta.1`
 - Beta 2.8.0-beta.1 series including startup & viewer acceleration, interactive ZIP operations, Storage Analyzer chart/rules, color tags, folder sizes, dual-pane diff, and foreground task service.

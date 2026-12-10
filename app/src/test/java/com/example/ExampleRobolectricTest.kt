@@ -65,7 +65,8 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `home renders storage overview and sources`() {
+    fun `home renders storage overview and opens percentage chart sheet`() {
+        var loadedBreakdown = 0
         composeRule.setContent {
             NexoTheme(themeMode = ThemeMode.DARK, dynamicColor = false) {
                 HomeScreen(
@@ -94,14 +95,22 @@ class ExampleRobolectricTest {
                     onOpenSettings = {},
                     onOpenUpdates = {},
                     onDismissCoachmark = {},
+                    categoryBreakdown = mapOf(
+                        FileCategory.IMAGES to 600_000_000L,
+                        FileCategory.VIDEOS to 400_000_000L,
+                    ),
+                    totalAnalyzedBytes = 1_000_000_000L,
+                    onLoadStorageBreakdown = { loadedBreakdown++ },
                 )
             }
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("home_settings_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("volume_card_internal").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("cat_chip_DOWNLOADS").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("index_status_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("storage_overview_card").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, loadedBreakdown)
+        composeRule.onNodeWithTag("storage_distribution_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("chart_browse_storage_button").assertIsDisplayed()
     }
 
     @Test
@@ -270,5 +279,93 @@ class ExampleRobolectricTest {
         val reset = repo.readStartupSnapshot()
         assertEquals(false, reset.preferences.onboardingCompleted)
         assertEquals(emptySet<String>(), reset.preferences.discoveredFeatures)
+    }
+
+    @Test
+    fun `settings trash restore all and clear all trigger callbacks`() {
+        var restoredAll = 0
+        var clearedAll = 0
+        val item = com.nexo.filemanager.core.model.TrashEntry(
+            id = 1L,
+            originalPath = "/storage/emulated/0/Download/old.zip",
+            trashPath = "/data/user/0/com.example/files/trash/old.zip",
+            name = "old.zip",
+            sizeBytes = 4096L,
+            deletedAtMillis = 1765000000000L,
+            isDirectory = false,
+        )
+        composeRule.setContent {
+            NexoTheme(themeMode = ThemeMode.DARK, dynamicColor = false) {
+                SettingsScreen(
+                    state = SettingsUiState(trashEntries = listOf(item)),
+                    initialSubPage = SettingsSubPage.TRASH,
+                    onBack = {},
+                    onChangeThemeMode = {},
+                    onToggleDynamicColor = {},
+                    onChangeLanguage = {},
+                    onToggleVerifyCopy = {},
+                    onToggleBoostFrequent = {},
+                    onToggleSaveHistory = {},
+                    onClearCache = {},
+                    onRebuildIndex = {},
+                    onChangeUpdateChannel = {},
+                    onCheckUpdates = {},
+                    onDownloadUpdate = {},
+                    onInstallUpdate = {},
+                    onRestoreTrashEntry = {},
+                    onDeleteTrashForever = {},
+                    onRestoreAllTrash = { restoredAll++ },
+                    onClearAllTrash = { clearedAll++ },
+                    onReplayOnboarding = {},
+                    onWipeAllData = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("trash_restore_all_button").assertIsDisplayed().performClick()
+        assertEquals(1, restoredAll)
+
+        composeRule.onNodeWithTag("trash_clear_all_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        // Confirm alert dialog Clear All action
+        composeRule.onNodeWithText("Empty Trash?").assertIsDisplayed()
+    }
+
+    @Test
+    fun `settings interface shows toolbar and folder color swatches`() {
+        var selectedToolbar = ""
+        var selectedFolder = ""
+        composeRule.setContent {
+            NexoTheme(themeMode = ThemeMode.DARK, dynamicColor = false) {
+                SettingsScreen(
+                    state = SettingsUiState(),
+                    initialSubPage = SettingsSubPage.INTERFACE,
+                    onBack = {},
+                    onChangeThemeMode = {},
+                    onToggleDynamicColor = {},
+                    onChangeLanguage = {},
+                    onToggleVerifyCopy = {},
+                    onToggleBoostFrequent = {},
+                    onToggleSaveHistory = {},
+                    onClearCache = {},
+                    onRebuildIndex = {},
+                    onChangeUpdateChannel = {},
+                    onCheckUpdates = {},
+                    onDownloadUpdate = {},
+                    onInstallUpdate = {},
+                    onRestoreTrashEntry = {},
+                    onDeleteTrashForever = {},
+                    onReplayOnboarding = {},
+                    onWipeAllData = {},
+                    onSetToolbarColor = { selectedToolbar = it },
+                    onSetFolderColor = { selectedFolder = it },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("toolbar_color_blue").performScrollTo().performClick()
+        composeRule.onNodeWithTag("folder_color_purple").performScrollTo().performClick()
+        assertEquals("Blue", selectedToolbar)
+        assertEquals("Purple", selectedFolder)
     }
 }

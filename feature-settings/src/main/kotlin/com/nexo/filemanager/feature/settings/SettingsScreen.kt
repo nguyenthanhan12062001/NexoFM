@@ -138,7 +138,7 @@ data class SettingsUiState(
     // Interface
     val toolbarColor: String = "Default",
     val fileIconTheme: String = "Modern",
-    val folderColor: String = "Cyan",
+    val folderColor: String = "Default",
     val showFab: Boolean = true,
     val transparentAddButtons: Boolean = false,
     val listItemSize: String = "Medium",
@@ -203,6 +203,8 @@ fun SettingsScreen(
     onInstallUpdate: (File) -> Unit,
     onRestoreTrashEntry: (TrashEntry) -> Unit,
     onDeleteTrashForever: (TrashEntry) -> Unit,
+    onRestoreAllTrash: () -> Unit = {},
+    onClearAllTrash: () -> Unit = {},
     onReplayOnboarding: () -> Unit,
     onWipeAllData: () -> Unit,
     onRequestShizukuPermission: () -> Unit = {},
@@ -714,6 +716,8 @@ fun SettingsScreen(
                     onChangeRetentionDays = onSetTrashRetentionDays,
                     onRestore = onRestoreTrashEntry,
                     onDeleteForever = onDeleteTrashForever,
+                    onRestoreAll = onRestoreAllTrash,
+                    onClearAll = onClearAllTrash,
                 )
                 SettingsSubPage.ABOUT -> AboutDetailPage(
                     state = state,

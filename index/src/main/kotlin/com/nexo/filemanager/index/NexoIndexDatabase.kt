@@ -481,9 +481,11 @@ class NexoIndexDatabase(
                 """
                 SELECT 1 FROM entries
                 WHERE parent_path LIKE '%/.thumbnails%'
-                   OR parent_path LIKE '%/thumbnails/.cache%'
-                   OR name LIKE '.thumbdata%'
-                   OR name LIKE '.thumb_%'
+                   OR parent_path LIKE '%/.thumbs%'
+                   OR parent_path LIKE '%/thumbnails/%'
+                   OR parent_path LIKE '%/thumbcache%'
+                   OR parent_path LIKE '%/.thumb%'
+                   OR name LIKE '.thumb%'
                 LIMIT 1;
                 """.trimIndent()
             ).use { it.step() }
@@ -492,9 +494,11 @@ class NexoIndexDatabase(
                     """
                     DELETE FROM entries
                     WHERE parent_path LIKE '%/.thumbnails%'
-                       OR parent_path LIKE '%/thumbnails/.cache%'
-                       OR name LIKE '.thumbdata%'
-                       OR name LIKE '.thumb_%';
+                       OR parent_path LIKE '%/.thumbs%'
+                       OR parent_path LIKE '%/thumbnails/%'
+                       OR parent_path LIKE '%/thumbcache%'
+                       OR parent_path LIKE '%/.thumb%'
+                       OR name LIKE '.thumb%';
                     """.trimIndent()
                 )
             }
@@ -1036,8 +1040,9 @@ class NexoIndexDatabase(
                    e.open_count, e.tag_color
             FROM entries e
             WHERE e.category = ? AND e.is_trashed = 0 AND e.is_hidden = 0
-              AND e.parent_path NOT LIKE '%/.thumbnails%'
-              AND e.parent_path NOT LIKE '%/thumbnails/.cache%'
+              AND e.parent_path NOT LIKE '%/.%'
+              AND e.parent_path NOT LIKE '%/thumbnails/%'
+              AND e.parent_path NOT LIKE '%/thumbcache%'
               AND e.name NOT LIKE '.thumb%'
             ORDER BY e.mtime DESC
             LIMIT ?;
@@ -1060,8 +1065,9 @@ class NexoIndexDatabase(
                    e.open_count, e.tag_color
             FROM entries e
             WHERE e.is_dir = 0 AND e.is_trashed = 0 AND e.is_hidden = 0
-              AND e.parent_path NOT LIKE '%/.thumbnails%'
-              AND e.parent_path NOT LIKE '%/thumbnails/.cache%'
+              AND e.parent_path NOT LIKE '%/.%'
+              AND e.parent_path NOT LIKE '%/thumbnails/%'
+              AND e.parent_path NOT LIKE '%/thumbcache%'
               AND e.name NOT LIKE '.thumb%'
             ORDER BY e.mtime DESC
             LIMIT ?;
@@ -1102,13 +1108,17 @@ class NexoIndexDatabase(
         val conditions = mutableListOf(
             "e.is_trashed = 0",
             "e.parent_path NOT LIKE '%/.thumbnails%'",
-            "e.parent_path NOT LIKE '%/thumbnails/.cache%'",
+            "e.parent_path NOT LIKE '%/.thumbs%'",
+            "e.parent_path NOT LIKE '%/thumbnails/%'",
+            "e.parent_path NOT LIKE '%/thumbcache%'",
+            "e.parent_path NOT LIKE '%/.thumb%'",
             "e.name NOT LIKE '.thumb%'",
         )
         val searchingHidden = parsed.textTerms.any { it.startsWith(".") } ||
             parsed.folderPathFragment?.startsWith(".") == true
         if (!searchingHidden) {
             conditions.add("e.is_hidden = 0")
+            conditions.add("e.parent_path NOT LIKE '%/.%'")
         }
         val args = mutableListOf<Any>()
 

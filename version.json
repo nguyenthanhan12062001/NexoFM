@@ -3,31 +3,31 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "2.7.0",
-    "versionCode": 20705,
+    "versionName": "2.8.0",
+    "versionCode": 20802,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-10",
-    "tag": "v2.7.0",
+    "tag": "v2.8.0",
     "status": "released",
-    "apkName": "nexo-file-stable-2.7.0.apk",
+    "apkName": "nexo-file-stable-2.8.0.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 2.7.0: Tối ưu mạnh tốc độ khởi động (loại bỏ khởi tạo SQLite đồng bộ trên Main Thread, nạp Browse song song, trì hoãn tác vụ nền, cắt danh sách theo đợt 500 mục), mở xem ảnh/video tức thì (Coil tối ưu + SurfaceView prepareAsync), thao tác trực tiếp trong tệp ZIP (sao chép, di chuyển, xóa, dán), Storage Analyzer đọc nhanh từ SQLite + biểu đồ dung lượng + chọn lọc file trùng thông minh, cache thumbnail ra ổ đĩa, gắn nhãn màu tệp, hiển thị dung lượng thư mục trực tiếp, so sánh 2 cửa sổ, tự dọn Thùng rác và thông báo tiến trình nền.",
-      "en": "Release 2.7.0: Major cold-startup speedup (lazy IO SQLite init, parallel Browse loading, deferred background work, 500-item incremental list slicing), instant image/video viewer (bounded Coil + SurfaceView prepareAsync), interactive ZIP operations (copy, move, delete, paste inside/out), SQLite-accelerated Storage Analyzer with storage chart & smart duplicate rules, persistent thumbnail disk cache, color tags, inline folder sizes, dual-pane folder diff, scheduled Trash cleanup, and foreground task notifications."
+      "vi": "Phiên bản 2.8.0: Sửa triệt để lỗi tự lập chỉ mục khi mở lại app; loại bỏ ảnh thumbnail video/cache khỏi tìm kiếm ảnh; xem & thao tác tệp trực tiếp từ Tìm kiếm (ảnh, video, tài liệu, ZIP, APK); sửa tràn thanh trạng thái & tắt tự mở bàn phím ở Tìm kiếm; nhấn lại tab Tệp quay về thư mục gốc; gộp Truy cập nhanh vào bộ lọc Tìm kiếm; bỏ Nguồn lưu trữ trùng lặp trên Trang chủ; nhấn Tổng quan bộ nhớ mở biểu đồ phần trăm loại tệp; hỗ trợ mở APK như ZIP kiểu ZArchiver; sửa trùng lặp dung lượng ở Thuộc tính thư mục; thêm Khôi phục tất cả & Xóa tất cả trong Thùng rác; tùy chỉnh màu chủ đạo nút/toolbar và màu thư mục.",
+      "en": "Release 2.8.0: Fixed automatic re-indexing race on every cold start; excluded video/OS thumbnail caches from image search and image category; added direct media/document/archive preview & context actions in Search; fixed Search status bar insets & disabled auto-keyboard popup; re-tapping Browse tab resets to source root; merged Quick Access into Search filters and removed duplicate Home storage sources; tapping Storage Overview opens a category percentage donut chart; added ZArchiver-style open-APK-as-ZIP option; fixed duplicate folder size line in Properties; added Restore All & Clear All in Trash; added toolbar/accent and folder icon color pickers."
     }
   },
   "beta": {
-    "versionName": "2.8.0-beta.1",
-    "versionCode": 20801,
+    "versionName": "2.9.0-beta.1",
+    "versionCode": 20901,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-10",
-    "tag": "v2.8.0-beta.1",
+    "tag": "v2.9.0-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-2.8.0-beta.1.apk",
+    "apkName": "nexo-file-beta-2.9.0-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 2.8.0-beta.1: Toàn bộ tối ưu khởi động nhanh ngang ZArchiver, xem ảnh/video tức thì, chỉnh sửa ZIP trực tiếp, Storage Analyzer biểu đồ & quét trùng theo luật, gắn nhãn màu, dung lượng thư mục, so sánh Dual-Pane, tự dọn Thùng rác và ForegroundService.",
-      "en": "Beta 2.8.0-beta.1: Full ZArchiver-class cold startup & media viewer speedups, interactive ZIP operations, chart-backed Storage Analyzer with smart duplicate rules, file color tags, inline folder sizes, Dual-Pane diff, scheduled Trash cleanup, and foreground transfer notifications."
+      "vi": "Bản thử nghiệm 2.9.0-beta.1: Đồng bộ toàn bộ cải tiến v2.8.0 (sửa tự lập chỉ mục lúc khởi động, lọc thumbnail tìm kiếm, xem trực tiếp từ Tìm kiếm, biểu đồ bộ nhớ Trang chủ, mở APK dạng ZIP, Khôi phục/Xóa tất cả Thùng rác, tùy biến màu chủ đạo & thư mục).",
+      "en": "Beta 2.9.0-beta.1: Includes all v2.8.0 UX, search, storage distribution chart, APK-as-ZIP, Trash batch actions, accent/folder theming, and startup index stability fixes."
     }
   },
   "history": [
@@ -254,6 +254,22 @@
       "releaseDate": "2026-12-10",
       "tag": "v2.8.0-beta.1",
       "notes": "Beta 2.8.0-beta.1 series including startup & viewer acceleration, interactive ZIP operations, Storage Analyzer chart/rules, color tags, folder sizes, dual-pane diff, and foreground task service."
+    },
+    {
+      "channel": "stable",
+      "versionName": "2.8.0",
+      "versionCode": 20802,
+      "releaseDate": "2026-12-10",
+      "tag": "v2.8.0",
+      "notes": "Fixed cold-start auto-reindexing race, excluded video/OS thumbnail caches from image search & category, enabled direct file viewing/actions in Search, fixed Search status bar insets & keyboard auto-popup, re-tap Browse to return root, Home storage distribution donut chart, APK-as-ZIP browsing, Properties size cleanup, Trash Restore All / Clear All, and toolbar/folder color pickers."
+    },
+    {
+      "channel": "beta",
+      "versionName": "2.9.0-beta.1",
+      "versionCode": 20901,
+      "releaseDate": "2026-12-10",
+      "tag": "v2.9.0-beta.1",
+      "notes": "Beta 2.9.0-beta.1 syncing all v2.8.0 search, storage chart, APK-as-ZIP, Trash batch actions, color theming, and startup indexing stability fixes."
     }
   ]
 }

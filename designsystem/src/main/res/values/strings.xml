@@ -503,7 +503,7 @@
     <string name="action_add_vault">Move to Safe Vault</string>
     <string name="action_remove_vault">Remove from Vault</string>
 
-    <string name="prop_recursive_stats">Contents: %1$d files, %2$d folders (%3$s)</string>
+    <string name="prop_recursive_stats">Contents: %1$d files, %2$d folders</string>
     <string name="prop_posix_perms">POSIX Mode: %1$s</string>
     <string name="prop_chmod_apply">Apply Mode</string>
     <string name="prop_compute_checksums">Compute Checksums (MD5 / SHA-1 / SHA-256)</string>
@@ -651,4 +651,33 @@
     <string name="notif_channel_tasks_name">File Transfers &amp; Archives</string>
     <string name="notif_channel_tasks_desc">Progress notifications for active copy, move, archive, and download tasks</string>
     <string name="notif_tasks_summary">%1$d active task(s) · %2$s</string>
+
+    <!-- APK as ZIP, Search Context, Trash Batch, Chart & Theme Pickers -->
+    <string name="apk_install_open">Install APK</string>
+    <string name="apk_view_as_zip">View contents as ZIP</string>
+    <string name="search_open_parent">Open containing folder</string>
+    <string name="trash_restore_all">Restore all</string>
+    <string name="trash_clear_all">Clear all</string>
+    <string name="trash_clear_confirm_title">Empty Trash?</string>
+    <string name="trash_clear_confirm_msg">Permanently delete all %1$d item(s) in Trash? This cannot be undone.</string>
+    <string name="msg_trash_restored_all">Restored %1$d item(s) from Trash</string>
+    <string name="msg_trash_cleared_all">Emptied Trash (%1$d item(s))</string>
+    <string name="home_storage_chart_desc">Distribution by file category across indexed storage</string>
+    <string name="home_browse_storage">Browse files</string>
+    <string name="home_open_full_analyzer">Full analyzer</string>
+    <string name="home_no_index_chart_hint">Calculating storage breakdown…</string>
+    <string name="settings_toolbar_color">Toolbar &amp; accent color</string>
+    <string name="settings_toolbar_color_sub">Accent color for primary buttons, tabs, and highlights</string>
+    <string name="settings_folder_color">Folder icon color</string>
+    <string name="settings_folder_color_sub">Icon tint color for folders in file lists</string>
+    <string name="color_opt_default">Default</string>
+    <string name="color_opt_cyan">Cyan</string>
+    <string name="color_opt_blue">Blue</string>
+    <string name="color_opt_green">Green</string>
+    <string name="color_opt_amber">Amber</string>
+    <string name="color_opt_orange">Orange</string>
+    <string name="color_opt_purple">Purple</string>
+    <string name="color_opt_red">Red</string>
+    <string name="color_opt_pink">Pink</string>
+    <string name="color_opt_teal">Teal</string>
 </resources>

@@ -181,27 +181,36 @@ internal fun PreviewPanelContent(
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-internal fun EntryContextMenuSheet(
+fun EntryContextMenuSheet(
     entry: FileEntry,
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
+    onGoToFolder: (() -> Unit)? = null,
     onCopy: () -> Unit,
     onMove: () -> Unit,
     onRename: () -> Unit,
     onShare: () -> Unit,
     onCompress: () -> Unit = {},
     onExtract: (() -> Unit)? = null,
+    onBrowseAsZip: (() -> Unit)? = null,
     onCopyPath: () -> Unit,
-    onPinFolder: () -> Unit,
+    onPinFolder: () -> Unit = {},
     isInVault: Boolean = false,
     onPinHomeShortcut: () -> Unit = {},
     onToggleVault: () -> Unit = {},
-    onColorTag: () -> Unit = {},
+    onColorTag: (() -> Unit)? = null,
     onProperties: () -> Unit,
     onDelete: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val extLower = entry.extension.lowercase()
+    val isApkPkg = !entry.isDirectory && extLower in setOf("apk", "apks", "xapk")
+    val isArch = !entry.isDirectory && (
+        entry.category == FileCategory.ARCHIVES ||
+            extLower in listOf("zip", "7z", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "rar") ||
+            isApkPkg
+        )
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
@@ -236,13 +245,28 @@ internal fun EntryContextMenuSheet(
                 headlineContent = {
                     Text(
                         if (entry.isDirectory) stringResource(R.string.action_open_folder)
+                        else if (isApkPkg) stringResource(R.string.apk_install_open)
                         else stringResource(R.string.browse_open_with)
                     )
                 },
                 leadingContent = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
                 modifier = Modifier.clickableRow { onDismiss(); onOpen() },
             )
-            if (onExtract != null || entry.category == FileCategory.ARCHIVES || entry.extension.lowercase() in listOf("zip", "7z", "tar", "gz", "tgz", "rar")) {
+            if (onGoToFolder != null && !entry.isDirectory) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.search_open_parent)) },
+                    leadingContent = { Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickableRow { onDismiss(); onGoToFolder() },
+                )
+            }
+            if (onBrowseAsZip != null && isArch) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.apk_view_as_zip)) },
+                    leadingContent = { Icon(Icons.Rounded.FolderZip, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickableRow { onDismiss(); onBrowseAsZip() },
+                )
+            }
+            if (onExtract != null || isArch) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.action_extract)) },
                     leadingContent = { Icon(Icons.Rounded.Unarchive, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
@@ -303,24 +327,26 @@ internal fun EntryContextMenuSheet(
                 leadingContent = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
                 modifier = Modifier.clickableRow { onDismiss(); onCopyPath() },
             )
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.action_color_tag)) },
-                leadingContent = {
-                    if (entry.tagColor > 0) {
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp)
-                                .height(18.dp)
-                                .width(18.dp)
-                                .clip(CircleShape)
-                                .background(nexoTagColor(entry.tagColor)),
-                        )
-                    } else {
-                        Icon(Icons.Rounded.Palette, contentDescription = null)
-                    }
-                },
-                modifier = Modifier.clickableRow { onDismiss(); onColorTag() },
-            )
+            if (onColorTag != null) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.action_color_tag)) },
+                    leadingContent = {
+                        if (entry.tagColor > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .height(18.dp)
+                                    .width(18.dp)
+                                    .clip(CircleShape)
+                                    .background(nexoTagColor(entry.tagColor)),
+                            )
+                        } else {
+                            Icon(Icons.Rounded.Palette, contentDescription = null)
+                        }
+                    },
+                    modifier = Modifier.clickableRow { onDismiss(); onColorTag() },
+                )
+            }
             ListItem(
                 headlineContent = { Text(stringResource(R.string.action_properties)) },
                 leadingContent = { Icon(Icons.Rounded.Info, contentDescription = null) },
@@ -343,7 +369,7 @@ private fun Modifier.clickableRow(onClick: () -> Unit): Modifier =
     this.clickable(onClick = onClick)
 
 @Composable
-internal fun TextPromptDialog(
+fun TextPromptDialog(
     title: String,
     initialValue: String,
     onDismiss: () -> Unit,
@@ -473,7 +499,7 @@ internal fun CompressDialog(
 }
 
 @Composable
-internal fun ArchivePasswordPromptDialog(
+fun ArchivePasswordPromptDialog(
     archiveName: String,
     onDismiss: () -> Unit,
     onSubmit: (String) -> Unit,
@@ -525,8 +551,10 @@ internal fun ArchivePasswordPromptDialog(
 }
 
 @Composable
-internal fun ExtractActionDialog(
+fun ExtractActionDialog(
     archiveEntry: FileEntry,
+    isApkPackage: Boolean = archiveEntry.extension.lowercase() in setOf("apk", "apks", "xapk"),
+    onInstallApk: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onExtractHere: () -> Unit,
     onExtractTo: () -> Unit,
@@ -538,20 +566,32 @@ internal fun ExtractActionDialog(
         title = { Text(archiveEntry.name) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (isApkPackage && onInstallApk != null) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.apk_install_open)) },
+                        leadingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                        modifier = Modifier.clickable { onDismiss(); onInstallApk() },
+                    )
+                }
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            if (isApkPackage) stringResource(R.string.apk_view_as_zip)
+                            else stringResource(R.string.dialog_browse_contents)
+                        )
+                    },
+                    leadingContent = { Icon(Icons.Rounded.FolderZip, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { onDismiss(); onBrowseContents() },
+                )
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.dialog_extract_here)) },
-                    leadingContent = { Icon(Icons.Rounded.Unarchive, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    leadingContent = { Icon(Icons.Rounded.Unarchive, contentDescription = null) },
                     modifier = Modifier.clickable { onDismiss(); onExtractHere() },
                 )
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.dialog_extract_to)) },
                     leadingContent = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
                     modifier = Modifier.clickable { onDismiss(); onExtractTo() },
-                )
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.dialog_browse_contents)) },
-                    leadingContent = { Icon(Icons.Rounded.FolderZip, contentDescription = null) },
-                    modifier = Modifier.clickable { onDismiss(); onBrowseContents() },
                 )
             }
         },
@@ -789,7 +829,7 @@ internal fun PropertiesDialog(
 }
 
 @Composable
-internal fun DestinationPickerDialog(
+fun DestinationPickerDialog(
     title: String,
     currentPath: String,
     recentDestinations: List<String>,

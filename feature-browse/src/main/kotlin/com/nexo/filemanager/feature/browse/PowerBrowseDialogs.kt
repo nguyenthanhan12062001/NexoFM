@@ -69,7 +69,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun DeepPropertiesDialog(
+fun DeepPropertiesDialog(
     target: FileEntry,
     deepProps: DeepFileProperties,
     isInVault: Boolean,
@@ -83,6 +83,15 @@ internal fun DeepPropertiesDialog(
     BackHandler(onBack = onDismiss)
     val surfaces = LocalNexoSurfaces.current
     var expectedHash by remember(target.path) { mutableStateOf("") }
+    val resolvedSizeBytes = when {
+        target.isDirectory && !deepProps.isCalculating -> deepProps.totalBytes.coerceAtLeast(target.sizeBytes)
+        else -> target.sizeBytes
+    }
+    val sizeDisplay = if (target.isDirectory && deepProps.isCalculating) {
+        "…"
+    } else {
+        ByteSizeFormatter.format(resolvedSizeBytes)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -107,7 +116,7 @@ internal fun DeepPropertiesDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = stringResource(R.string.prop_size, ByteSizeFormatter.format(target.sizeBytes)),
+                    text = stringResource(R.string.prop_size, sizeDisplay),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text(
@@ -130,13 +139,12 @@ internal fun DeepPropertiesDialog(
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.archive_reading), style = MaterialTheme.typography.bodySmall)
                     }
-                } else {
+                } else if (target.isDirectory) {
                     Text(
                         text = stringResource(
                             R.string.prop_recursive_stats,
                             deepProps.fileCount,
                             deepProps.dirCount,
-                            ByteSizeFormatter.format(deepProps.totalBytes.coerceAtLeast(target.sizeBytes)),
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
