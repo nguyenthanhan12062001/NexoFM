@@ -253,6 +253,28 @@ static int php_android_dn_skipname(const unsigned char *comp_dn, const unsigned 
     dns_path.write_text(src.replace(needle, helper, 1), encoding="utf-8")
 PY
 
+  # Android NDK (API 21+) removed non-POSIX getdtablesize() from <unistd.h>,
+  # while ext/standard/php_fopen_wrapper.c assumes HAVE_UNISTD_H implies it.
+  if ! "${CC}" -Werror=implicit-function-declaration -x c - -c -o /dev/null <<'EOF' 2>/dev/null
+#include <unistd.h>
+int main(void) {
+  return getdtablesize();
+}
+EOF
+  then
+    echo "==> [${abi}] Replacing getdtablesize() with sysconf(_SC_OPEN_MAX) in ext/standard/php_fopen_wrapper.c"
+    python3 - <<'PY'
+from pathlib import Path
+
+fopen_path = Path("ext/standard/php_fopen_wrapper.c")
+src = fopen_path.read_text(encoding="utf-8")
+old = "dtablesize = getdtablesize();"
+new = "{ long _open_max = sysconf(_SC_OPEN_MAX); dtablesize = (_open_max > 0 && _open_max <= INT_MAX) ? (int)_open_max : INT_MAX; }"
+if old in src:
+    fopen_path.write_text(src.replace(old, new, 1), encoding="utf-8")
+PY
+  fi
+
   make -j"${NCPU}" cgi
   "${STRIP}" --strip-unneeded sapi/cgi/php-cgi
 
