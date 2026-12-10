@@ -195,6 +195,7 @@ object SearchQueryParser {
         "doc", "document", "docs" -> FileCategory.DOCUMENTS
         "archive", "zip" -> FileCategory.ARCHIVES
         "apk" -> FileCategory.APK
+        "downloads", "download" -> FileCategory.DOWNLOADS
         "folder", "dir" -> FileCategory.FOLDERS
         else -> null
     }

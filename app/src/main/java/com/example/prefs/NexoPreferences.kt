@@ -54,7 +54,7 @@ data class NexoAppPreferences(
     // 2. Interface
     val toolbarColor: String = "Default",
     val fileIconTheme: String = "Modern",
-    val folderColor: String = "Cyan",
+    val folderColor: String = "Default",
     val showFab: Boolean = true,
     val transparentAddButtons: Boolean = false,
     val listItemSize: String = "Medium",
@@ -118,6 +118,8 @@ class NexoPreferencesRepository(private val context: Context) {
         const val SOURCE_DIRECTORY = "source_directory"
         const val USE_SHIZUKU = "use_shizuku"
         const val APP_LOCK_ENABLED = "app_lock_enabled"
+        const val TOOLBAR_COLOR = "toolbar_color"
+        const val FOLDER_COLOR = "folder_color"
     }
 
     private object Keys {
@@ -224,6 +226,8 @@ class NexoPreferencesRepository(private val context: Context) {
                 useShizuku = sp.getBoolean(StartupKeys.USE_SHIZUKU, true),
                 sourceDirectory = sp.getString(StartupKeys.SOURCE_DIRECTORY, "/storage/emulated/0")
                     ?: "/storage/emulated/0",
+                toolbarColor = sp.getString(StartupKeys.TOOLBAR_COLOR, "Default") ?: "Default",
+                folderColor = sp.getString(StartupKeys.FOLDER_COLOR, "Default") ?: "Default",
                 appLockEnabled = sp.getBoolean(StartupKeys.APP_LOCK_ENABLED, false),
             ),
         )
@@ -240,6 +244,8 @@ class NexoPreferencesRepository(private val context: Context) {
             sp.getBoolean(StartupKeys.DYNAMIC_COLOR, true) != mapped.dynamicColor ||
             sp.getString(StartupKeys.LANGUAGE_TAG, "") != mapped.languageTag ||
             sp.getString(StartupKeys.SOURCE_DIRECTORY, "") != mapped.sourceDirectory ||
+            sp.getString(StartupKeys.TOOLBAR_COLOR, "") != mapped.toolbarColor ||
+            sp.getString(StartupKeys.FOLDER_COLOR, "") != mapped.folderColor ||
             sp.getBoolean(StartupKeys.USE_SHIZUKU, true) != mapped.useShizuku ||
             sp.getBoolean(StartupKeys.APP_LOCK_ENABLED, false) != mapped.appLockEnabled
         if (!needsUpdate) return
@@ -252,6 +258,8 @@ class NexoPreferencesRepository(private val context: Context) {
             .putBoolean(StartupKeys.DYNAMIC_COLOR, mapped.dynamicColor)
             .putString(StartupKeys.LANGUAGE_TAG, mapped.languageTag)
             .putString(StartupKeys.SOURCE_DIRECTORY, mapped.sourceDirectory)
+            .putString(StartupKeys.TOOLBAR_COLOR, mapped.toolbarColor)
+            .putString(StartupKeys.FOLDER_COLOR, mapped.folderColor)
             .putBoolean(StartupKeys.USE_SHIZUKU, mapped.useShizuku)
             .putBoolean(StartupKeys.APP_LOCK_ENABLED, mapped.appLockEnabled)
             .apply()
@@ -289,7 +297,7 @@ class NexoPreferencesRepository(private val context: Context) {
 
             toolbarColor = prefs[Keys.TOOLBAR_COLOR] ?: "Default",
             fileIconTheme = prefs[Keys.FILE_ICON_THEME] ?: "Modern",
-            folderColor = prefs[Keys.FOLDER_COLOR] ?: "Cyan",
+            folderColor = prefs[Keys.FOLDER_COLOR] ?: "Default",
             showFab = prefs[Keys.SHOW_FAB] ?: true,
             transparentAddButtons = prefs[Keys.TRANSPARENT_ADD_BUTTONS] ?: false,
             listItemSize = prefs[Keys.LIST_ITEM_SIZE] ?: "Medium",
@@ -415,9 +423,15 @@ class NexoPreferencesRepository(private val context: Context) {
     suspend fun setArchiveDirectory(dir: String) { context.nexoDataStore.edit { it[Keys.ARCHIVE_DIRECTORY] = dir } }
 
     // Interface Setters
-    suspend fun setToolbarColor(color: String) { context.nexoDataStore.edit { it[Keys.TOOLBAR_COLOR] = color } }
+    suspend fun setToolbarColor(color: String) {
+        startupPrefs.edit().putString(StartupKeys.TOOLBAR_COLOR, color).apply()
+        context.nexoDataStore.edit { it[Keys.TOOLBAR_COLOR] = color }
+    }
     suspend fun setFileIconTheme(theme: String) { context.nexoDataStore.edit { it[Keys.FILE_ICON_THEME] = theme } }
-    suspend fun setFolderColor(color: String) { context.nexoDataStore.edit { it[Keys.FOLDER_COLOR] = color } }
+    suspend fun setFolderColor(color: String) {
+        startupPrefs.edit().putString(StartupKeys.FOLDER_COLOR, color).apply()
+        context.nexoDataStore.edit { it[Keys.FOLDER_COLOR] = color }
+    }
     suspend fun setShowFab(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.SHOW_FAB] = enabled } }
     suspend fun setTransparentAddButtons(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.TRANSPARENT_ADD_BUTTONS] = enabled } }
     suspend fun setListItemSize(size: String) { context.nexoDataStore.edit { it[Keys.LIST_ITEM_SIZE] = size } }

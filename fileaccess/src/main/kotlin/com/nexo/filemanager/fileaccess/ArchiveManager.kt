@@ -55,6 +55,17 @@ class ArchiveManager(private val context: Context) {
             lower.endsWith(".xz")
     }
 
+    fun isApkPackage(path: String): Boolean {
+        val lower = path.lowercase(Locale.ROOT)
+        return lower.endsWith(".apk") || lower.endsWith(".apks") || lower.endsWith(".xapk")
+    }
+
+    private fun isZipContainer(lowerName: String): Boolean =
+        lowerName.endsWith(".zip") ||
+            lowerName.endsWith(".apk") ||
+            lowerName.endsWith(".apks") ||
+            lowerName.endsWith(".xapk")
+
     suspend fun listArchiveEntries(
         archivePath: String,
         password: String? = null,
@@ -66,7 +77,7 @@ class ArchiveManager(private val context: Context) {
         val charset = runCatching { Charset.forName(charsetName) }.getOrDefault(Charsets.UTF_8)
 
         val results = when {
-            lower.endsWith(".zip") -> listZipEntries(file, password, charset)
+            isZipContainer(lower) -> listZipEntries(file, password, charset)
             lower.endsWith(".7z") -> listSevenZEntries(file, password)
             lower.endsWith(".rar") -> listRarEntries(file)
             lower.endsWith(".tar") || lower.endsWith(".tar.gz") || lower.endsWith(".tgz") ||
@@ -198,7 +209,7 @@ class ArchiveManager(private val context: Context) {
         val destFile = File(tempArchiveCacheDir, "${System.currentTimeMillis()}_$safeFileName")
 
         when {
-            lower.endsWith(".zip") -> {
+            isZipContainer(lower) -> {
                 val z4j = Zip4jFile(archiveFile).apply {
                     this.charset = charset
                     if (!password.isNullOrEmpty()) setPassword(password.toCharArray())
@@ -712,7 +723,7 @@ class ArchiveManager(private val context: Context) {
         val charset = runCatching { Charset.forName(charsetName) }.getOrDefault(Charsets.UTF_8)
 
         val extracted = when {
-            lower.endsWith(".zip") -> extractZip4j(
+            isZipContainer(lower) -> extractZip4j(
                 archiveFile, destDir, canonicalDestDirPath, password, charset, onProgress, checkCancel
             )
             lower.endsWith(".7z") -> extractSevenZ(

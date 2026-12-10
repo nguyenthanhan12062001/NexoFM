@@ -475,6 +475,31 @@ class NexoIndexDatabase(
             }
         }
 
+        // Purge previously indexed OS thumbnail cache entries if present
+        runCatching {
+            val hasThumbArtifacts = connection.prepare(
+                """
+                SELECT 1 FROM entries
+                WHERE parent_path LIKE '%/.thumbnails%'
+                   OR parent_path LIKE '%/thumbnails/.cache%'
+                   OR name LIKE '.thumbdata%'
+                   OR name LIKE '.thumb_%'
+                LIMIT 1;
+                """.trimIndent()
+            ).use { it.step() }
+            if (hasThumbArtifacts) {
+                connection.execSQL(
+                    """
+                    DELETE FROM entries
+                    WHERE parent_path LIKE '%/.thumbnails%'
+                       OR parent_path LIKE '%/thumbnails/.cache%'
+                       OR name LIKE '.thumbdata%'
+                       OR name LIKE '.thumb_%';
+                    """.trimIndent()
+                )
+            }
+        }
+
         inMemoryTags.clear()
         runCatching {
             connection.prepare("SELECT path, tag_color FROM file_tags WHERE tag_color > 0;").use { stmt ->
@@ -1011,6 +1036,9 @@ class NexoIndexDatabase(
                    e.open_count, e.tag_color
             FROM entries e
             WHERE e.category = ? AND e.is_trashed = 0 AND e.is_hidden = 0
+              AND e.parent_path NOT LIKE '%/.thumbnails%'
+              AND e.parent_path NOT LIKE '%/thumbnails/.cache%'
+              AND e.name NOT LIKE '.thumb%'
             ORDER BY e.mtime DESC
             LIMIT ?;
         """.trimIndent()
@@ -1032,6 +1060,9 @@ class NexoIndexDatabase(
                    e.open_count, e.tag_color
             FROM entries e
             WHERE e.is_dir = 0 AND e.is_trashed = 0 AND e.is_hidden = 0
+              AND e.parent_path NOT LIKE '%/.thumbnails%'
+              AND e.parent_path NOT LIKE '%/thumbnails/.cache%'
+              AND e.name NOT LIKE '.thumb%'
             ORDER BY e.mtime DESC
             LIMIT ?;
         """.trimIndent()
@@ -1068,7 +1099,17 @@ class NexoIndexDatabase(
         boostFrequent: Boolean = true,
         limit: Int = 250,
     ): List<FileEntry> = withReadRecovery { conn ->
-        val conditions = mutableListOf("e.is_trashed = 0")
+        val conditions = mutableListOf(
+            "e.is_trashed = 0",
+            "e.parent_path NOT LIKE '%/.thumbnails%'",
+            "e.parent_path NOT LIKE '%/thumbnails/.cache%'",
+            "e.name NOT LIKE '.thumb%'",
+        )
+        val searchingHidden = parsed.textTerms.any { it.startsWith(".") } ||
+            parsed.folderPathFragment?.startsWith(".") == true
+        if (!searchingHidden) {
+            conditions.add("e.is_hidden = 0")
+        }
         val args = mutableListOf<Any>()
 
         when (scope) {
@@ -1391,6 +1432,10 @@ class NexoIndexDatabase(
             stmt.bindLong(1, id)
             stmt.step()
         }
+    }
+
+    suspend fun clearAllTrash() = withWriteRecovery { conn ->
+        conn.execSQL("DELETE FROM trash;")
     }
 
     suspend fun deleteExpiredTrash(cutoffMillis: Long): List<TrashEntry> = withWriteRecovery { conn ->

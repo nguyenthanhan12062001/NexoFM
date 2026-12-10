@@ -43,7 +43,25 @@
 5. **Tối ưu nền & Bộ công cụ Power User mới:**
    - Cache thumbnail ra đĩa (`ThumbnailLoader`), vô hiệu hóa `CacheEngine` có chọn lọc theo thư mục khi `FileObserver` báo đổi, cache Dual-Pane, so sánh 2 cửa sổ (`FolderDiffDialog` + copy file thiếu/khác), hiển thị dung lượng thư mục trực tiếp (`showFolderSizes`), gắn nhãn màu tệp (5 màu + lọc `tag:` trên Search), lịch tự xóa Thùng rác hết hạn (7/14/30 ngày/Không) và `TaskForegroundService` hiển thị thông báo tiến trình kèm nút Hủy cho thao tác tệp/ZIP/LAN/tải cập nhật.
 
-## 4. Quy ước & Kiểm thử
+## 4. Các tính năng & Sửa lỗi vừa hoàn thành theo yêu cầu (11 mục)
+1. **Loại trừ Thumbnail khỏi Tìm kiếm ảnh:** Lọc bỏ thư mục `/.thumbnails` và tệp `.thumb*` trong MediaStore prewarm, quét nền và các truy vấn `queryByCategory`, `queryRecentFiles`, `searchEntries`.
+2. **Xem trực tiếp tệp từ Tìm kiếm:** Đưa `RichFileViewerDialog` và các dialog xem/giải nén ZIP/APK lên `MainAppShell` (`MainActivity.kt`) giúp mở ảnh, video, audio, PDF, text, code và tệp nén ngay lập tức từ kết quả tìm kiếm mà không cần chuyển thư mục.
+3. **Cải tiến giao diện Tìm kiếm:** Thêm `WindowInsets.statusBars` tránh tràn lên thanh trạng thái, đặt `autoFocusOnEnter = false` để bàn phím không tự động bật lên khi vào tab Tìm kiếm.
+4. **Nhấn lại tab Tệp để về thư mục gốc:** Thêm xử lý khi đang ở tab Browse mà bấm lại biểu tượng tab Browse sẽ gọi `navigateToSourceRoot()` để quay về thư mục chính (`/storage/emulated/0`).
+5. **Gộp Truy cập nhanh vào Tìm kiếm:** Xóa bỏ lưới truy cập nhanh trên `HomeScreen`, tích hợp chip lọc `Downloads` và các bộ lọc loại tệp trực tiếp trong `SearchScreen`.
+6. **Thu gọn Trang chủ (Home):** Loại bỏ thẻ nguồn lưu trữ trùng lặp khỏi `HomeScreen`, giữ lại huy hiệu Shizuku gọn gàng ở TopAppBar/hero.
+7. **Biểu đồ phân bố dung lượng Bộ nhớ:** Khi nhấn vào Tổng quan bộ nhớ trên `HomeScreen`, hiển thị biểu đồ phần trăm `Canvas` và bảng thống kê chi tiết theo từng loại tệp.
+8. **Mở tệp `.apk` / `.apks` / `.xapk` như tệp ZIP (ZArchiver-style):** Cho phép cài đặt, xem nội dung như ZIP hoặc giải nén tệp APK trực tiếp qua menu ngữ cảnh và hộp thoại.
+9. **Sửa lỗi dung lượng trùng lặp trong Thuộc tính thư mục (`DeepPropertiesDialog`):** Hiển thị đúng dung lượng thực tính toán ở dòng trên (`prop_size`) và rút gọn dòng dưới (`prop_recursive_stats`) chỉ còn số lượng tệp và thư mục.
+10. **Khôi phục tất cả & Xóa tất cả trong Thùng rác:** Thêm nút **Khôi phục tất cả** (`restoreAllTrash`) và **Xóa tất cả** (`clearAllTrash` có hộp thoại xác nhận) trong `TrashDetailPage`.
+11. **Tùy chỉnh màu chủ đạo (Accent) & màu thư mục (ZArchiver-style):** Thêm bộ chọn swatches cho màu nút/toolbar (`toolbarColor`) và màu icon thư mục (`folderColor`) trong `SettingsSubPages.kt`, lưu qua `NexoPreferences` và áp dụng trực tiếp trong `NexoTheme.kt`.
+
+## 5. Lưu ý & Vấn đề cần theo dõi
+- **Vấn đề tự động lập chỉ mục mới khi khởi động lại app:** Cần kiểm tra lại điều kiện kiểm tra checkpoint/database initialization trong `IndexingEngine` hoặc `MainActivity` để tránh việc app tự động trigger quét/lập chỉ mục mới mỗi lần đóng mở ứng dụng khi dữ liệu đã có sẵn trong SQLite DB.
+
+## 6. Quy ước & Kiểm thử
 - Không dùng mock data; giữ nguyên `signingConfigs` trong `app/build.gradle.kts` và `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API` trong `metadata.json`.
 - Đã kiểm thử qua Robolectric/JUnit trên `:core`, `:index`, `:native`, `:fileaccess`, `:app` (`ArchiveInteractiveOpsTest`, `IndexingOptimizationTest`, `CoreSearchAndFormatTest`, `ExampleRobolectricTest`).
 - Bắt đầu phiên mới chỉ cần nhắc: *"Đọc `CONTEXT.md` để nắm ngữ cảnh dự án Nexo File"*.
+
+

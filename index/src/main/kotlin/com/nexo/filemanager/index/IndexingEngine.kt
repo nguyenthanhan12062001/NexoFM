@@ -189,6 +189,12 @@ class IndexingEngine(
                         val pruneDirsBatch = ArrayList<Pair<String, Set<String>>>(128)
                         var latestDirPath = vol.rootPath
 
+                        val effectiveExcluded = (excluded + listOf(
+                            "${vol.rootPath.trimEnd('/')}/DCIM/.thumbnails",
+                            "${vol.rootPath.trimEnd('/')}/Pictures/.thumbnails",
+                            "${vol.rootPath.trimEnd('/')}/Movies/.thumbnails",
+                        )).distinct()
+
                         coroutineScope {
                             val producer = launch(Dispatchers.IO) {
                                 try {
@@ -196,7 +202,7 @@ class IndexingEngine(
                                         rootPath = vol.rootPath,
                                         includeHidden = true,
                                         skipAndroidDir = true,
-                                        excludedPrefixes = excluded,
+                                        excludedPrefixes = effectiveExcluded,
                                         knownDirMtimes = knownDirMtimes,
                                         outChannel = chunkChannel,
                                         onPauseCheck = { execCtx.checkPauseOrCancel() },
@@ -235,6 +241,9 @@ class IndexingEngine(
                             for (blocks in chunkChannel) {
                                 execCtx.checkPauseOrCancel()
                                 for (block in blocks) {
+                                    if (isThumbnailArtifactPath(block.parentPath, "")) {
+                                        continue
+                                    }
                                     val parentBase = block.parentPath.trimEnd('/')
                                     val prefix = if (parentBase.isEmpty()) "/" else "$parentBase/"
                                     latestDirPath = block.parentPath
@@ -250,6 +259,9 @@ class IndexingEngine(
                                     for (item in block.entries) {
                                         val fullPath = prefix + item.name
                                         prunePaths?.add(fullPath)
+                                        if (isThumbnailArtifactPath(block.parentPath, item.name)) {
+                                            continue
+                                        }
                                         val ext = FileClassifier.extractExtension(item.name, item.isDirectory)
                                         val (category, mimeType) = FileClassifier.classifyAndMimeNormalized(ext, item.isDirectory)
                                         entriesBatch.add(
@@ -406,6 +418,7 @@ class IndexingEngine(
                     if (lastSlash <= 0 || lastSlash >= fullPath.length - 1) continue
                     val parentPath = fullPath.substring(0, lastSlash)
                     val name = fullPath.substring(lastSlash + 1)
+                    if (isThumbnailArtifactPath(parentPath, name)) continue
                     val mtimeMillis = if (modIdx >= 0) cursor.getLong(modIdx) * 1000L else 0L
                     val ext = FileClassifier.extractExtension(name, isDirectory = false)
                     val (category, guessedMime) = FileClassifier.classifyAndMimeNormalized(ext, isDirectory = false)
@@ -519,5 +532,15 @@ class IndexingEngine(
         activeObserver?.stopWatching()
         activeObserver = null
         watchedDirPath = null
+    }
+
+    private fun isThumbnailArtifactPath(parentPath: String, name: String): Boolean {
+        val lowerParent = parentPath.lowercase()
+        val lowerName = name.lowercase()
+        return lowerParent.contains("/.thumbnails") ||
+            lowerParent.contains("/thumbnails/.cache") ||
+            lowerName.startsWith(".thumbdata") ||
+            lowerName.startsWith(".thumb_") ||
+            lowerName == ".thumbnails"
     }
 }
