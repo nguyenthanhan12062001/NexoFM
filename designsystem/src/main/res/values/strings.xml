@@ -406,4 +406,175 @@
     <string name="task_rebuilding_index">Rebuilding File Index</string>
     <string name="msg_deleted_items">Deleted %1$d item(s)</string>
     <string name="msg_delete_failed">Delete failed: %1$s</string>
+
+    <!-- Quick Tools & Storage Analyzer -->
+    <string name="home_tools_section">Power Tools</string>
+    <string name="tool_storage_analyzer">Analyzer</string>
+    <string name="tool_wifi_transfer">Wi-Fi Share</string>
+    <string name="tool_lan_client">LAN / Cloud</string>
+    <string name="tool_app_manager">Apps</string>
+    <string name="tool_safe_vault">Safe Vault</string>
+
+    <string name="analyzer_title">Storage Analyzer</string>
+    <string name="analyzer_scanning">Scanning %1$s…</string>
+    <string name="analyzer_total_scanned">Total scanned: %1$s</string>
+    <string name="analyzer_tab_folders">Folders</string>
+    <string name="analyzer_tab_duplicates">Duplicates</string>
+    <string name="analyzer_tab_large">Large Files</string>
+    <string name="analyzer_tab_apk_empty">APKs &amp; Empty</string>
+    <string name="analyzer_items_meta">%1$d files · %2$d folders</string>
+    <string name="analyzer_dup_summary">%1$d groups · Reclaimable: %2$s</string>
+    <string name="analyzer_clean_duplicates">Clean Duplicates (Keep Newest)</string>
+    <string name="analyzer_clean_empty">Clean Empty Folders</string>
+    <string name="analyzer_no_duplicates">No duplicate files found</string>
+    <string name="analyzer_no_large">No files over 50 MB found</string>
+    <string name="analyzer_empty_folders_title">Empty Folders (%1$d)</string>
+    <string name="analyzer_apk_files_title">APK Installers (%1$d)</string>
+
+    <!-- Wi-Fi Share & LAN -->
+    <string name="wifi_title">Wi-Fi File Transfer</string>
+    <string name="wifi_desc">Access and upload files from any browser or FTP client on the same Wi-Fi network.</string>
+    <string name="wifi_root_dir">Shared Folder</string>
+    <string name="wifi_pin_label">Optional Access PIN</string>
+    <string name="wifi_pin_hint">Leave blank for open access</string>
+    <string name="wifi_start_server">Start Server</string>
+    <string name="wifi_stop_server">Stop Server</string>
+    <string name="wifi_http_url">Web Portal (HTTP)</string>
+    <string name="wifi_ftp_url">FTP Server</string>
+    <string name="wifi_notif_channel">Wi-Fi File Transfer</string>
+    <string name="wifi_notif_title">Wi-Fi File Server Active</string>
+    <string name="wifi_copied_url">Copied URL: %1$s</string>
+
+    <string name="lan_title">Network &amp; LAN Servers</string>
+    <string name="lan_add_server">Add Server</string>
+    <string name="lan_no_servers">No saved FTP, SFTP, WebDAV, or SMB servers</string>
+    <string name="lan_protocol">Protocol</string>
+    <string name="lan_display_name">Connection Name</string>
+    <string name="lan_host">Host / IP Address</string>
+    <string name="lan_port">Port</string>
+    <string name="lan_username">Username</string>
+    <string name="lan_password">Password</string>
+    <string name="lan_share_name">SMB Share Name</string>
+    <string name="lan_base_path">Remote Base Path</string>
+    <string name="lan_use_https">Use HTTPS</string>
+    <string name="lan_connect">Connect</string>
+    <string name="lan_download_here">Download to current folder</string>
+    <string name="lan_upload_file">Upload File</string>
+    <string name="lan_upload_hint">Local file path to upload</string>
+    <string name="msg_lan_downloaded">Downloaded %1$s</string>
+    <string name="msg_lan_uploaded">Uploaded %1$s</string>
+
+    <!-- Rich Viewers & Code Editor -->
+    <string name="viewer_markdown">Markdown</string>
+    <string name="viewer_preview">Preview</string>
+    <string name="viewer_edit_source">Edit</string>
+    <string name="viewer_hex">Hex</string>
+    <string name="viewer_keystore_title">KeyStore &amp; Certificate Inspector</string>
+    <string name="viewer_keystore_pwd">KeyStore Password</string>
+    <string name="viewer_unlock">Unlock</string>
+    <string name="viewer_aliases_count">Aliases (%1$d)</string>
+    <string name="viewer_valid_until">Valid until: %1$s</string>
+    <string name="viewer_find_hint">Find in file…</string>
+    <string name="viewer_encoding">Encoding</string>
+    <string name="viewer_file_saved">Saved %1$s</string>
+    <string name="viewer_unsaved_changes">Unsaved changes</string>
+    <string name="viewer_pdf_page">Page %1$d / %2$d</string>
+    <string name="viewer_exif_title">Image Info &amp; EXIF</string>
+    <string name="viewer_audio_play">Play</string>
+    <string name="viewer_audio_pause">Pause</string>
+
+    <!-- Archive Password & Multi-Format -->
+    <string name="archive_password_title">Archive Password</string>
+    <string name="archive_password_hint">Enter password to unlock archive</string>
+    <string name="archive_password_optional">Password (optional · AES-256 ZIP)</string>
+    <string name="archive_password_required_msg">This archive is encrypted or requires a password.</string>
+
+    <!-- Multi-Tab, Dual-Pane & Power Tools -->
+    <string name="browse_new_tab">New Tab</string>
+    <string name="browse_close_tab">Close Tab</string>
+    <string name="browse_dual_pane">Dual Pane</string>
+    <string name="browse_copy_to_other_pane">Copy to Other Pane</string>
+    <string name="browse_move_to_other_pane">Move to Other Pane</string>
+    <string name="action_new_file">New File</string>
+    <string name="action_range_select">Range Select</string>
+    <string name="action_batch_rename">Batch Rename</string>
+    <string name="action_pin_home_shortcut">Pin to Home Screen</string>
+    <string name="action_add_vault">Move to Safe Vault</string>
+    <string name="action_remove_vault">Remove from Vault</string>
+
+    <string name="prop_recursive_stats">Contents: %1$d files, %2$d folders (%3$s)</string>
+    <string name="prop_posix_perms">POSIX Mode: %1$s</string>
+    <string name="prop_chmod_apply">Apply Mode</string>
+    <string name="prop_compute_checksums">Compute Checksums (MD5 / SHA-1 / SHA-256)</string>
+    <string name="prop_verify_hash_hint">Paste expected hash to verify…</string>
+    <string name="prop_hash_match">Checksum matches!</string>
+    <string name="prop_hash_mismatch">Checksum does not match</string>
+
+    <string name="batch_rename_title">Batch Rename (%1$d items)</string>
+    <string name="batch_mode_prefix_suffix">Prefix / Suffix</string>
+    <string name="batch_mode_find_replace">Find &amp; Replace</string>
+    <string name="batch_mode_numbering">Sequential</string>
+    <string name="batch_mode_case">Letter Case</string>
+    <string name="batch_prefix">Prefix</string>
+    <string name="batch_suffix">Suffix</string>
+    <string name="batch_find">Find text</string>
+    <string name="batch_replace">Replace with</string>
+    <string name="batch_base_name">Base name</string>
+    <string name="batch_start_index">Start #</string>
+    <string name="batch_case_lower">lowercase</string>
+    <string name="batch_case_upper">UPPERCASE</string>
+    <string name="batch_case_title">Title Case</string>
+    <string name="batch_preview_conflict">Name conflict</string>
+
+    <!-- Security Lock, PIN Quick-Peek, Recovery, Vault & App Manager -->
+    <string name="security_lock_title">Nexo Lock</string>
+    <string name="security_enter_pin">Enter PIN to continue</string>
+    <string name="security_wrong_pin">Incorrect PIN</string>
+    <string name="security_biometric_prompt">Unlock Nexo File</string>
+    <string name="security_use_biometric">Use Biometrics</string>
+    <string name="security_forgot_pin">Forgot PIN?</string>
+    <string name="security_show_pin">Show PIN</string>
+    <string name="security_hide_pin">Hide PIN</string>
+    <string name="security_setup_pin_title">Configure PIN &amp; Recovery</string>
+    <string name="security_pin_hint">New PIN (4–8 digits)</string>
+    <string name="security_pin_confirm_hint">Confirm PIN</string>
+    <string name="security_pin_mismatch">PIN entries do not match</string>
+    <string name="security_pin_too_short">Enter at least 4 digits</string>
+    <string name="security_question_label">Security Question</string>
+    <string name="security_question_custom">Or type a custom question</string>
+    <string name="security_answer_label">Security Answer</string>
+    <string name="security_answer_wrong">Incorrect security answer</string>
+    <string name="security_recover_title">Recover PIN</string>
+    <string name="security_reset_pin_btn">Verify &amp; Reset PIN</string>
+    <string name="security_q_preset_1">What was the name of your first school?</string>
+    <string name="security_q_preset_2">What is your favorite city or hometown?</string>
+    <string name="security_q_preset_3">What was your childhood nickname?</string>
+    <string name="security_vault_title">Safe Vault</string>
+    <string name="security_vault_empty">No protected folders or files in Vault yet</string>
+
+    <string name="settings_security_section">Security &amp; Vault</string>
+    <string name="settings_security_desc">PIN lock, biometrics, recovery question, Vault</string>
+    <string name="settings_app_lock">App Lock on Launch</string>
+    <string name="settings_biometric_unlock">Biometric Unlock</string>
+    <string name="settings_setup_change_pin">Setup / Change PIN &amp; Question</string>
+    <string name="settings_change_question">Security Question: %1$s</string>
+    <string name="settings_disable_lock">Disable App Lock</string>
+
+    <string name="apps_title">App Manager</string>
+    <string name="apps_show_system">Show System Apps</string>
+    <string name="apps_search_hint">Filter apps…</string>
+    <string name="apps_backup_apk">Backup APK</string>
+    <string name="apps_share_apk">Share APK</string>
+    <string name="apps_open_data">Android/data</string>
+    <string name="apps_app_info">App Info</string>
+
+    <string name="msg_pin_saved">PIN &amp; security question saved</string>
+    <string name="msg_pin_disabled">App Lock disabled</string>
+    <string name="msg_shortcut_pinned">Shortcut requested on Home Screen</string>
+    <string name="msg_vault_added">Added to Safe Vault</string>
+    <string name="msg_vault_removed">Removed from Safe Vault</string>
+    <string name="msg_file_created">Created %1$s</string>
+    <string name="msg_batch_renamed">Renamed %1$d item(s)</string>
+    <string name="msg_apk_backed_up">Backed up to %1$s</string>
+    <string name="msg_chmod_done">Updated permissions to %1$s</string>
 </resources>

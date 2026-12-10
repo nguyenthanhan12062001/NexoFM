@@ -3,31 +3,31 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "2.5.0",
-    "versionCode": 20502,
+    "versionName": "2.6.0",
+    "versionCode": 20602,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-09",
-    "tag": "v2.5.0",
+    "tag": "v2.6.0",
     "status": "released",
-    "apkName": "nexo-file-stable-2.5.0.apk",
+    "apkName": "nexo-file-stable-2.6.0.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 2.5.0: Tự động phát hiện và phục hồi lỗi hỏng cơ sở dữ liệu chỉ mục SQLite, theo dõi thay đổi thư mục theo thời gian thực để tự động làm mới danh sách tệp mới, sửa triệt để thao tác xóa/chuyển vào thùng rác (hỗ trợ Shizuku và SAF), đồng thời đồng bộ đầy đủ bản dịch cho toàn bộ 10 ngôn ngữ.",
-      "en": "Release 2.5.0: Automatic SQLite index corruption detection and self-healing recovery, real-time directory FileObserver auto-refresh for newly created files, verified file deletion & Trash support across native/SAF/Shizuku, and full 10-locale localization synchronization."
+      "vi": "Phiên bản 2.6.0: Hoàn thiện toàn diện 7 nhóm tính năng nâng cao (Storage Analyzer, Rich File Viewers cho Markdown/.jks/.p12/Hex/PDF, Multi-Format Archives AES-256 ZIP/7Z/TAR/RAR4, Multi-Tab & Dual-Pane Browsing, Power Tools & Batch Rename, Wi-Fi Share & LAN/SFTP/WebDAV/SMB clients, Biometric + PIN lock với Quick-Peek & Câu hỏi bảo mật phục hồi, Safe Vault, App Manager và tích hợp OS Intents hoàn chỉnh).",
+      "en": "Release 2.6.0: Comprehensive power-user suite integration including Storage Analyzer, Rich File Viewers (.md, .jks, .p12, Hex, PDF), Multi-Format Archives (AES-256 ZIP, 7Z, TAR, RAR4), Multi-Tab & Dual-Pane Browsing, Batch Rename & Deep Properties, Wi-Fi Share & LAN (FTP, SFTP, WebDAV, SMB), Biometric + PIN Lock with Quick-Peek & Security Question Recovery, Safe Vault, App Manager, and OS Intents."
     }
   },
   "beta": {
-    "versionName": "2.6.0-beta.1",
-    "versionCode": 20601,
+    "versionName": "2.7.0-beta.1",
+    "versionCode": 20701,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-09",
-    "tag": "v2.6.0-beta.1",
+    "tag": "v2.7.0-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-2.6.0-beta.1.apk",
+    "apkName": "nexo-file-beta-2.7.0-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 2.6.0-beta.1: Tiếp tục tối ưu chỉ mục SQLite, theo dõi tệp thời gian thực và độ ổn định thao tác tệp.",
-      "en": "Beta 2.6.0-beta.1: Continued enhancements for SQLite index resilience, live file monitoring, and file operation reliability."
+      "vi": "Bản thử nghiệm 2.7.0-beta.1: Tiếp tục tối ưu hiệu năng bộ nhớ cache, tốc độ duyệt tệp đa luồng và đồng bộ giao diện cài đặt.",
+      "en": "Beta 2.7.0-beta.1: Continued performance optimizations for caching, multi-threaded directory scanning, and streamlined settings."
     }
   },
   "history": [
@@ -174,6 +174,22 @@
       "releaseDate": "2026-12-09",
       "tag": "v2.6.0-beta.1",
       "notes": "Beta 2.6.0 series building on SQLite index resilience, live file monitoring, and verified file operations."
+    },
+    {
+      "channel": "stable",
+      "versionName": "2.6.0",
+      "versionCode": 20602,
+      "releaseDate": "2026-12-09",
+      "tag": "v2.6.0",
+      "notes": "Comprehensive power-user suite: Storage Analyzer, Rich File Viewers (.md, .jks, .p12, Hex, PDF), Multi-Format Archives (AES-256 ZIP, 7Z, TAR, RAR4), Multi-Tab & Dual-Pane Browsing, Batch Rename & Deep Properties, Wi-Fi Share & LAN clients, Biometric + PIN Lock with Quick-Peek & Recovery, Safe Vault, App Manager, and OS Intents."
+    },
+    {
+      "channel": "beta",
+      "versionName": "2.7.0-beta.1",
+      "versionCode": 20701,
+      "releaseDate": "2026-12-09",
+      "tag": "v2.7.0-beta.1",
+      "notes": "Beta 2.7.0 series for caching performance and multi-threaded directory optimization."
     }
   ]
 }

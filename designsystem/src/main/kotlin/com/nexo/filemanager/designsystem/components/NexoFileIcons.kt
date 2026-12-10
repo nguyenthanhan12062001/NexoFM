@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Article
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
@@ -15,9 +16,11 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.VideoFile
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -55,9 +58,15 @@ fun entryIconAndTint(entry: FileEntry): Pair<ImageVector, Color> {
     val ext = entry.extension.lowercase()
     return when (ext) {
         "pdf" -> Icons.Rounded.PictureAsPdf to palette.pdfTint
+        "md", "markdown" -> Icons.Rounded.Article to palette.docTint
+        "jks", "keystore", "bks", "p12", "pfx" -> Icons.Rounded.Key to palette.archiveTint
+        "pem", "cer", "crt", "der", "pub", "asc" -> Icons.Rounded.VerifiedUser to palette.apkTint
         "ppt", "pptx", "odp", "key" -> Icons.Rounded.Slideshow to palette.pdfTint
-        "xls", "xlsx", "csv", "ods" -> Icons.Rounded.TableChart to palette.apkTint
-        "kt", "kts", "java", "cpp", "c", "h", "hpp", "py", "js", "ts", "json", "xml", "yaml", "yml", "html", "css", "sh", "sql" ->
+        "xls", "xlsx", "csv", "tsv", "ods" -> Icons.Rounded.TableChart to palette.apkTint
+        "kt", "kts", "java", "cpp", "cc", "cxx", "c", "h", "hpp", "py", "js", "jsx", "ts", "tsx",
+        "json", "json5", "xml", "yaml", "yml", "toml", "html", "htm", "css", "scss", "less",
+        "sh", "bash", "zsh", "bat", "ps1", "sql", "gradle", "aidl", "rs", "go", "swift", "rb",
+        "php", "lua", "dart", "vue", "ini", "conf", "cfg", "env", "properties", "pro", "rules" ->
             Icons.Rounded.Code to palette.codeTint
         else -> categoryIconAndTint(entry.category)
     }

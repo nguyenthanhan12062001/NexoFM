@@ -9,13 +9,17 @@ import android.content.res.Resources
 import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,6 +59,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -77,14 +82,22 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.example.apps.AppManagerModal
 import com.example.onboarding.OnboardingScreen
 import com.example.prefs.NexoPreferencesRepository
+import com.example.security.RecoverPinDialog
+import com.example.security.SafeVaultModal
+import com.example.security.SecurityLockOverlay
+import com.example.security.SetupPinWizardDialog
 import com.nexo.filemanager.designsystem.R as DesignR
 import com.nexo.filemanager.designsystem.components.NexoBrandMark
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.NexoTheme
 import com.nexo.filemanager.feature.browse.BrowseScreen
 import com.nexo.filemanager.feature.home.HomeScreen
+import com.nexo.filemanager.feature.home.LanClientsModal
+import com.nexo.filemanager.feature.home.StorageAnalyzerModal
+import com.nexo.filemanager.feature.home.WifiTransferDialog
 import com.nexo.filemanager.feature.search.SearchScreen
 import com.nexo.filemanager.feature.settings.SettingsScreen
 import com.nexo.filemanager.feature.settings.SettingsSubPage
@@ -102,7 +115,7 @@ sealed interface NexoRoute {
     @Serializable data class Settings(val initialPage: String = SettingsSubPage.HUB.name) : NexoRoute
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private val viewModel: NexoMainViewModel by viewModels()
 
@@ -128,6 +141,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        viewModel.handleIncomingIntent(intent)
+
         setContent {
             val prefs by viewModel.appPrefs.collectAsStateWithLifecycle()
             val homeState by viewModel.homeState.collectAsStateWithLifecycle()
@@ -136,10 +151,47 @@ class MainActivity : ComponentActivity() {
             val tasksState by viewModel.tasksState.collectAsStateWithLifecycle()
             val trashCount by viewModel.trashCount.collectAsStateWithLifecycle()
             val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
+            val isAppLocked by viewModel.isAppLocked.collectAsStateWithLifecycle()
+            val analyzerSnapshot by viewModel.analyzerSnapshot.collectAsStateWithLifecycle()
+            val wifiStatus by viewModel.wifiShareStatus.collectAsStateWithLifecycle()
+            val lanState by viewModel.lanState.collectAsStateWithLifecycle()
+            val installedApps by viewModel.installedApps.collectAsStateWithLifecycle()
+            val appsLoading by viewModel.appsLoading.collectAsStateWithLifecycle()
+            val showSystemApps by viewModel.showSystemApps.collectAsStateWithLifecycle()
 
             val scope = rememberCoroutineScope()
             val snackbarHostState = remember { SnackbarHostState() }
             val undoLabel = stringResource(DesignR.string.action_undo)
+
+            // Dialog / Modal state toggles
+            var showStorageAnalyzer by remember { mutableStateOf(false) }
+            var showWifiTransfer by remember { mutableStateOf(false) }
+            var showLanClients by remember { mutableStateOf(false) }
+            var showAppManager by remember { mutableStateOf(false) }
+            var showSafeVault by remember { mutableStateOf(false) }
+            var showSetupPinWizard by remember { mutableStateOf(false) }
+            var showRecoverPin by remember { mutableStateOf(false) }
+
+            val triggerBiometric: () -> Unit = {
+                val biometricManager = BiometricManager.from(this)
+                if (biometricManager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS) {
+                    val promptInfo = BiometricPrompt.PromptInfo.Builder()
+                        .setTitle(getString(DesignR.string.security_biometric_prompt))
+                        .setNegativeButtonText(getString(DesignR.string.action_cancel))
+                        .build()
+                    val biometricPrompt = BiometricPrompt(
+                        this,
+                        ContextCompat.getMainExecutor(this),
+                        object : BiometricPrompt.AuthenticationCallback() {
+                            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                                super.onAuthenticationSucceeded(result)
+                                viewModel.unlockWithBiometricsSucceeded()
+                            }
+                        }
+                    )
+                    biometricPrompt.authenticate(promptInfo)
+                }
+            }
 
             LaunchedEffect(Unit) {
                 viewModel.events.collect { event ->
@@ -153,6 +205,9 @@ class MainActivity : ComponentActivity() {
                             if (res == SnackbarResult.ActionPerformed && event.withUndoTrash) {
                                 viewModel.undoLastTrash()
                             }
+                        }
+                        is MainUiEvent.NavigateToBrowse -> {
+                            // Handled by nav
                         }
                     }
                 }
@@ -203,36 +258,161 @@ class MainActivity : ComponentActivity() {
                 themeMode = prefs.themeMode,
                 dynamicColor = prefs.dynamicColor,
             ) {
-                if (!prefs.onboardingCompleted) {
-                    OnboardingScreen(
-                        hasStoragePermission = homeState.hasStoragePermission,
-                        onGrantPermission = requestStoragePermission,
-                        onComplete = { viewModel.completeOnboarding() },
-                    )
-                } else {
-                    MainAppShell(
-                        homeState = homeState,
-                        browseState = browseState,
-                        searchState = searchState,
-                        tasksState = tasksState,
-                        trashCount = trashCount,
-                        settingsState = settingsState,
-                        discoveredFeatures = prefs.discoveredFeatures,
-                        snackbarHostState = snackbarHostState,
-                        onGrantStoragePermission = requestStoragePermission,
-                        onAddSafFolder = { safTreeLauncher.launch(null) },
-                        onApplyLanguage = { tag ->
-                            scope.launch {
-                                viewModel.prefsRepo.setLanguageTag(tag)
-                                applyRuntimeLocale(tag)
-                            }
-                        },
-                        onExitApp = { finish() },
-                        viewModel = viewModel,
-                    )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (!prefs.onboardingCompleted) {
+                        OnboardingScreen(
+                            hasStoragePermission = homeState.hasStoragePermission,
+                            onGrantPermission = requestStoragePermission,
+                            onComplete = { viewModel.completeOnboarding() },
+                        )
+                    } else {
+                        MainAppShell(
+                            homeState = homeState,
+                            browseState = browseState,
+                            searchState = searchState,
+                            tasksState = tasksState,
+                            trashCount = trashCount,
+                            settingsState = settingsState,
+                            discoveredFeatures = prefs.discoveredFeatures,
+                            snackbarHostState = snackbarHostState,
+                            onGrantStoragePermission = requestStoragePermission,
+                            onAddSafFolder = { safTreeLauncher.launch(null) },
+                            onApplyLanguage = { tag ->
+                                scope.launch {
+                                    viewModel.prefsRepo.setLanguageTag(tag)
+                                    applyRuntimeLocale(tag)
+                                }
+                            },
+                            onExitApp = { finish() },
+                            viewModel = viewModel,
+                            onOpenStorageAnalyzer = {
+                                viewModel.runStorageAnalysis()
+                                showStorageAnalyzer = true
+                            },
+                            onOpenWifiTransfer = { showWifiTransfer = true },
+                            onOpenLanClients = { showLanClients = true },
+                            onOpenAppManager = {
+                                viewModel.loadInstalledApps(false)
+                                showAppManager = true
+                            },
+                            onOpenVault = { showSafeVault = true },
+                            onOpenSetupPinWizard = { showSetupPinWizard = true },
+                        )
+                    }
+
+                    // Security lock overlay if app is locked on launch
+                    if (isAppLocked && prefs.appLockEnabled && prefs.pinHash.isNotBlank()) {
+                        SecurityLockOverlay(
+                            biometricEnabled = prefs.biometricUnlockEnabled,
+                            securityQuestion = prefs.securityQuestion,
+                            errorMessage = null,
+                            onSubmitPin = { pin -> viewModel.unlockWithPin(pin) },
+                            onTriggerBiometric = triggerBiometric,
+                            onRecoverPin = { ans, newPin -> viewModel.recoverPinWithAnswer(ans, newPin) },
+                        )
+                    }
+
+                    // Modals
+                    if (showStorageAnalyzer) {
+                        StorageAnalyzerModal(
+                            snapshot = analyzerSnapshot,
+                            onRescan = { viewModel.runStorageAnalysis(analyzerSnapshot.rootPath) },
+                            onOpenPath = { path ->
+                                viewModel.loadDirectory(path)
+                                showStorageAnalyzer = false
+                            },
+                            onOpenFile = { entry ->
+                                if (entry.isDirectory) {
+                                    viewModel.loadDirectory(entry.path)
+                                } else {
+                                    viewModel.openEntry(entry)
+                                }
+                                showStorageAnalyzer = false
+                            },
+                            onDeletePaths = { viewModel.deleteAnalyzerPaths(it) },
+                            onCleanAllDuplicates = { viewModel.cleanAllDuplicates() },
+                            onCleanEmptyFolders = { viewModel.cleanEmptyFolders() },
+                            onDismiss = { showStorageAnalyzer = false },
+                        )
+                    }
+
+                    if (showWifiTransfer) {
+                        WifiTransferDialog(
+                            status = wifiStatus,
+                            defaultRootDir = browseState.currentPath,
+                            onStart = { root, pin -> viewModel.startWifiShare(root, pin) },
+                            onStop = { viewModel.stopWifiShare() },
+                            onCopyUrl = { url -> viewModel.copyPathToClipboard(url) },
+                            onDismiss = { showWifiTransfer = false },
+                        )
+                    }
+
+                    if (showLanClients) {
+                        LanClientsModal(
+                            state = lanState,
+                            onAddServer = { viewModel.addLanServer(it) },
+                            onDeleteServer = { viewModel.deleteLanServer(it) },
+                            onConnectServer = { viewModel.connectLanServer(it) },
+                            onDisconnectServer = { viewModel.disconnectLanServer() },
+                            onOpenRemoteDir = { viewModel.openLanDir(it) },
+                            onNavigateRemoteUp = { viewModel.navigateLanUp() },
+                            onRefreshRemote = { viewModel.refreshLanDir() },
+                            onDownloadFile = { viewModel.downloadLanFile(it) },
+                            onUploadLocalFile = { viewModel.uploadLocalFileToLan(it) },
+                            onCreateRemoteFolder = { viewModel.createLanFolder(it) },
+                            onDeleteRemoteEntry = { viewModel.deleteLanEntry(it) },
+                            onDismiss = { showLanClients = false },
+                        )
+                    }
+
+                    if (showAppManager) {
+                        AppManagerModal(
+                            apps = installedApps,
+                            isLoading = appsLoading,
+                            showSystemApps = showSystemApps,
+                            onToggleShowSystem = { viewModel.loadInstalledApps(it) },
+                            onBackupApk = { viewModel.backupInstalledApp(it) },
+                            onShareApk = { viewModel.shareInstalledApp(it) },
+                            onOpenAppInfo = { viewModel.openAppInfo(it) },
+                            onOpenAppDataFolder = {
+                                viewModel.openAppDataFolder(it)
+                                showAppManager = false
+                            },
+                            onDismiss = { showAppManager = false },
+                        )
+                    }
+
+                    if (showSafeVault) {
+                        SafeVaultModal(
+                            vaultPaths = prefs.vaultPaths,
+                            onOpenPath = { path ->
+                                viewModel.loadDirectory(path)
+                                showSafeVault = false
+                            },
+                            onRemoveFromVault = { viewModel.removeFromVault(it) },
+                            onDismiss = { showSafeVault = false },
+                        )
+                    }
+
+                    if (showSetupPinWizard) {
+                        SetupPinWizardDialog(
+                            existingQuestion = prefs.securityQuestion,
+                            onDismiss = { showSetupPinWizard = false },
+                            onSave = { pin, q, a ->
+                                viewModel.savePinSetup(pin, q, a)
+                                showSetupPinWizard = false
+                            },
+                        )
+                    }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        viewModel.handleIncomingIntent(intent)
     }
 
     override fun onResume() {
@@ -288,6 +468,12 @@ private fun MainAppShell(
     onApplyLanguage: (String) -> Unit,
     onExitApp: () -> Unit,
     viewModel: NexoMainViewModel,
+    onOpenStorageAnalyzer: () -> Unit,
+    onOpenWifiTransfer: () -> Unit,
+    onOpenLanClients: () -> Unit,
+    onOpenAppManager: () -> Unit,
+    onOpenVault: () -> Unit,
+    onOpenSetupPinWizard: () -> Unit,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -327,7 +513,6 @@ private fun MainAppShell(
         }
     }
 
-    // Top-level Home double-back protection so users never abruptly lose workspace state
     BackHandler(enabled = isOnHome) {
         val now = System.currentTimeMillis()
         if (now - lastHomeBackMillis <= 2_000L) {
@@ -570,6 +755,11 @@ private fun MainAppShell(
                             onOpenUpdates = { navController.navigate(NexoRoute.Settings(SettingsSubPage.UPDATES.name)) },
                             onDismissCoachmark = { viewModel.markFeatureDiscovered("home") },
                             onRequestShizuku = { viewModel.requestShizukuPermission() },
+                            onOpenStorageAnalyzer = onOpenStorageAnalyzer,
+                            onOpenWifiTransfer = onOpenWifiTransfer,
+                            onOpenLanClients = onOpenLanClients,
+                            onOpenAppManager = onOpenAppManager,
+                            onOpenVault = onOpenVault,
                         )
                     }
 
@@ -614,8 +804,8 @@ private fun MainAppShell(
                             onDismissPreview = { viewModel.dismissPreview() },
                             onDismissCoachmark = { viewModel.markFeatureDiscovered("browse") },
                             onRequestShizuku = { viewModel.requestShizukuPermission() },
-                            onCompressSelected = { name, format, destDir ->
-                                viewModel.compressSelected(name, format, destDir)
+                            onCompressSelected = { name, format, destDir, password ->
+                                viewModel.compressSelected(name, format, destDir, password)
                             },
                             onExtractArchive = { archivePath, destDir ->
                                 viewModel.extractArchive(archivePath, destDir)
@@ -635,6 +825,28 @@ private fun MainAppShell(
                                     launchSingleTop = true
                                 }
                             },
+                            onNewTab = { viewModel.newBrowseTab() },
+                            onSelectTab = { viewModel.selectBrowseTab(it) },
+                            onCloseTab = { viewModel.closeBrowseTab(it) },
+                            onToggleDualPane = { viewModel.toggleDualPane() },
+                            onSetActivePane = { viewModel.setActivePane(it) },
+                            onNavigateSecondaryPath = { viewModel.loadSecondaryDirectory(it) },
+                            onCopyOrMoveToOtherPane = { viewModel.copyOrMoveToOtherPane(it) },
+                            onCreateEmptyFile = { viewModel.createEmptyFile(it) },
+                            onRangeSelect = { viewModel.rangeSelect() },
+                            onBatchRename = { viewModel.executeBatchRename(it) },
+                            onPinHomeShortcut = { viewModel.pinFolderShortcut(it) },
+                            onToggleVault = { viewModel.toggleVaultEntry(it) },
+                            onOpenDeepProperties = { viewModel.loadDeepProperties(it) },
+                            onDismissDeepProperties = { viewModel.dismissDeepProperties() },
+                            onComputeChecksums = { viewModel.computeEntryChecksums(it) },
+                            onApplyChmod = { e, m -> viewModel.applyEntryChmod(e, m) },
+                            onChangePreviewCharset = { e, c -> viewModel.changePreviewCharset(e, c) },
+                            onSaveEditedText = { e, txt, c -> viewModel.saveEditedTextFile(e, txt, c) },
+                            onInspectKeyStore = { e, pwd -> viewModel.inspectKeyStoreFile(e, pwd) },
+                            onLoadHexPreview = { viewModel.loadHexPreview(it) },
+                            onSubmitArchivePassword = { viewModel.submitArchivePassword(it) },
+                            onDismissArchivePasswordPrompt = { viewModel.dismissArchivePasswordPrompt() },
                         )
                     }
 
@@ -771,6 +983,12 @@ private fun MainAppShell(
                             onSetSevenZipMethod = { viewModel.setSevenZipMethod(it) },
                             onSetSolidCompression = { viewModel.setSolidCompression(it) },
                             onSetCombinePipelineOperations = { viewModel.setCombinePipelineOperations(it) },
+
+                            onSetAppLockEnabled = { viewModel.setAppLockEnabled(it) },
+                            onSetBiometricUnlockEnabled = { viewModel.setBiometricUnlockEnabled(it) },
+                            onOpenSetupPinWizard = onOpenSetupPinWizard,
+                            onDisableAppLock = { viewModel.disableAppLock() },
+                            onOpenSafeVault = onOpenVault,
                         )
                     }
                 }

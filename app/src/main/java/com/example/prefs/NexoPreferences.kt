@@ -9,10 +9,13 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.nexo.filemanager.core.model.LanConnectionConfig
 import com.nexo.filemanager.core.versioning.UpdateChannel
 import com.nexo.filemanager.designsystem.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 private val Context.nexoDataStore: DataStore<Preferences> by preferencesDataStore(name = "nexo_prefs")
 
@@ -82,6 +85,15 @@ data class NexoAppPreferences(
     val sevenZipMethod: String = "LZMA2",
     val solidCompression: Boolean = true,
     val combinePipelineOperations: Boolean = true,
+
+    // 5. Security, Vault & LAN
+    val appLockEnabled: Boolean = false,
+    val biometricUnlockEnabled: Boolean = false,
+    val pinHash: String = "",
+    val securityQuestion: String = "",
+    val securityAnswerHash: String = "",
+    val vaultPaths: Set<String> = emptySet(),
+    val lanConnections: List<LanConnectionConfig> = emptyList(),
 )
 
 class NexoPreferencesRepository(private val context: Context) {
@@ -152,6 +164,15 @@ class NexoPreferencesRepository(private val context: Context) {
         val SEVEN_ZIP_METHOD = stringPreferencesKey("seven_zip_method")
         val SOLID_COMPRESSION = booleanPreferencesKey("solid_compression")
         val COMBINE_PIPELINE = booleanPreferencesKey("combine_pipeline")
+
+        // Security, Vault & LAN keys
+        val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
+        val BIOMETRIC_UNLOCK_ENABLED = booleanPreferencesKey("biometric_unlock_enabled")
+        val PIN_HASH = stringPreferencesKey("pin_hash")
+        val SECURITY_QUESTION = stringPreferencesKey("security_question")
+        val SECURITY_ANSWER_HASH = stringPreferencesKey("security_answer_hash")
+        val VAULT_PATHS = stringSetPreferencesKey("vault_paths")
+        val LAN_CONNECTIONS_JSON = stringPreferencesKey("lan_connections_json")
     }
 
     val preferences: Flow<NexoAppPreferences> = context.nexoDataStore.data.map { prefs ->
@@ -220,6 +241,14 @@ class NexoPreferencesRepository(private val context: Context) {
             sevenZipMethod = prefs[Keys.SEVEN_ZIP_METHOD] ?: "LZMA2",
             solidCompression = prefs[Keys.SOLID_COMPRESSION] ?: true,
             combinePipelineOperations = prefs[Keys.COMBINE_PIPELINE] ?: true,
+
+            appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
+            biometricUnlockEnabled = prefs[Keys.BIOMETRIC_UNLOCK_ENABLED] ?: false,
+            pinHash = prefs[Keys.PIN_HASH] ?: "",
+            securityQuestion = prefs[Keys.SECURITY_QUESTION] ?: "",
+            securityAnswerHash = prefs[Keys.SECURITY_ANSWER_HASH] ?: "",
+            vaultPaths = prefs[Keys.VAULT_PATHS] ?: emptySet(),
+            lanConnections = decodeLanConnections(prefs[Keys.LAN_CONNECTIONS_JSON].orEmpty()),
         )
     }
 
@@ -311,6 +340,62 @@ class NexoPreferencesRepository(private val context: Context) {
     suspend fun setSolidCompression(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.SOLID_COMPRESSION] = enabled } }
     suspend fun setCombinePipelineOperations(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.COMBINE_PIPELINE] = enabled } }
 
+    // Security, Vault & LAN Setters
+    suspend fun setAppLockEnabled(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.APP_LOCK_ENABLED] = enabled } }
+    suspend fun setBiometricUnlockEnabled(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.BIOMETRIC_UNLOCK_ENABLED] = enabled } }
+    suspend fun savePinCredentials(
+        pinHash: String,
+        securityQuestion: String,
+        securityAnswerHash: String,
+        enableAppLock: Boolean = true,
+    ) {
+        context.nexoDataStore.edit {
+            it[Keys.PIN_HASH] = pinHash
+            it[Keys.SECURITY_QUESTION] = securityQuestion
+            it[Keys.SECURITY_ANSWER_HASH] = securityAnswerHash
+            it[Keys.APP_LOCK_ENABLED] = enableAppLock
+        }
+    }
+    suspend fun updatePinOnly(pinHash: String) {
+        context.nexoDataStore.edit { it[Keys.PIN_HASH] = pinHash }
+    }
+    suspend fun updateSecurityQuestion(question: String, answerHash: String) {
+        context.nexoDataStore.edit {
+            it[Keys.SECURITY_QUESTION] = question
+            it[Keys.SECURITY_ANSWER_HASH] = answerHash
+        }
+    }
+    suspend fun clearPinCredentials() {
+        context.nexoDataStore.edit {
+            it[Keys.APP_LOCK_ENABLED] = false
+            it[Keys.BIOMETRIC_UNLOCK_ENABLED] = false
+            it.remove(Keys.PIN_HASH)
+            it.remove(Keys.SECURITY_QUESTION)
+            it.remove(Keys.SECURITY_ANSWER_HASH)
+        }
+    }
+    suspend fun addVaultPath(path: String) {
+        context.nexoDataStore.edit { prefs ->
+            val current = prefs[Keys.VAULT_PATHS] ?: emptySet()
+            prefs[Keys.VAULT_PATHS] = current + path
+        }
+    }
+    suspend fun removeVaultPath(path: String) {
+        context.nexoDataStore.edit { prefs ->
+            val current = prefs[Keys.VAULT_PATHS] ?: emptySet()
+            prefs[Keys.VAULT_PATHS] = current - path
+        }
+    }
+    suspend fun saveLanConnections(list: List<LanConnectionConfig>) {
+        val encoded = runCatching { jsonCodec.encodeToString(list) }.getOrDefault("[]")
+        context.nexoDataStore.edit { it[Keys.LAN_CONNECTIONS_JSON] = encoded }
+    }
+
+    private fun decodeLanConnections(raw: String): List<LanConnectionConfig> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching { jsonCodec.decodeFromString<List<LanConnectionConfig>>(raw) }.getOrDefault(emptyList())
+    }
+
     suspend fun clearAll() {
         context.getSharedPreferences(LOCALE_PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
@@ -322,5 +407,6 @@ class NexoPreferencesRepository(private val context: Context) {
     companion object {
         const val LOCALE_PREFS_NAME = "nexo_locale_sync"
         const val LOCALE_PREF_KEY = "language_tag"
+        private val jsonCodec = Json { ignoreUnknownKeys = true }
     }
 }

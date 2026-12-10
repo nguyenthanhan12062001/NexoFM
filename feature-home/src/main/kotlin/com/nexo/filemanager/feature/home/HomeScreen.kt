@@ -27,10 +27,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Analytics
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
@@ -42,6 +46,7 @@ import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -113,6 +118,7 @@ data class HomeUiState(
     val updateBannerText: String? = null,
     val showDiscoveryCoachmark: Boolean = false,
     val shizukuStatus: ShizukuStatusSnapshot = ShizukuStatusSnapshot(),
+    val isWifiShareRunning: Boolean = false,
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -134,6 +140,11 @@ fun HomeScreen(
     onRequestShizuku: () -> Unit = {},
     onOpenContainingFolder: (FileEntry) -> Unit = { onOpenPath(it.parentPath) },
     onSeeAllRecent: () -> Unit = { onOpenCategory(FileCategory.DOWNLOADS) },
+    onOpenStorageAnalyzer: () -> Unit = {},
+    onOpenWifiTransfer: () -> Unit = {},
+    onOpenLanClients: () -> Unit = {},
+    onOpenAppManager: () -> Unit = {},
+    onOpenVault: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val spacing = LocalNexoSpacing.current
@@ -406,6 +417,60 @@ fun HomeScreen(
                                     NexoFileBadgeIcon(category = cat, contentDescription = null, boxSize = 22.dp)
                                 },
                                 modifier = Modifier.testTag("cat_chip_${cat.name}"),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3.5 Power Tools Strip
+            item(key = "power_tools_strip") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NexoSectionHeader(title = stringResource(R.string.home_tools_section))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        item(key = "tool_analyzer") {
+                            PowerToolChipCard(
+                                icon = Icons.Rounded.Analytics,
+                                label = stringResource(R.string.tool_storage_analyzer),
+                                active = false,
+                                onClick = onOpenStorageAnalyzer,
+                                testTag = "home_tool_analyzer",
+                            )
+                        }
+                        item(key = "tool_wifi") {
+                            PowerToolChipCard(
+                                icon = Icons.Rounded.WifiTethering,
+                                label = stringResource(R.string.tool_wifi_transfer),
+                                active = state.isWifiShareRunning,
+                                onClick = onOpenWifiTransfer,
+                                testTag = "home_tool_wifi",
+                            )
+                        }
+                        item(key = "tool_lan") {
+                            PowerToolChipCard(
+                                icon = Icons.Rounded.Lan,
+                                label = stringResource(R.string.tool_lan_client),
+                                active = false,
+                                onClick = onOpenLanClients,
+                                testTag = "home_tool_lan",
+                            )
+                        }
+                        item(key = "tool_apps") {
+                            PowerToolChipCard(
+                                icon = Icons.Rounded.Apps,
+                                label = stringResource(R.string.tool_app_manager),
+                                active = false,
+                                onClick = onOpenAppManager,
+                                testTag = "home_tool_apps",
+                            )
+                        }
+                        item(key = "tool_vault") {
+                            PowerToolChipCard(
+                                icon = Icons.Rounded.Lock,
+                                label = stringResource(R.string.tool_safe_vault),
+                                active = false,
+                                onClick = onOpenVault,
+                                testTag = "home_tool_vault",
                             )
                         }
                     }
@@ -755,6 +820,49 @@ private fun QuickAccessTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PowerToolChipCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    val surfaces = LocalNexoSurfaces.current
+    Surface(
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        shape = MaterialTheme.shapes.medium,
+        color = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else surfaces.panelElevated,
+        border = BorderStroke(
+            1.dp,
+            if (active) MaterialTheme.colorScheme.primary else surfaces.subtleBorder.copy(alpha = 0.8f),
+        ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
             )
         }
     }

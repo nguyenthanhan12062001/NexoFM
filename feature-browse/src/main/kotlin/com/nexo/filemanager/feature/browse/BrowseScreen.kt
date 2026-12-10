@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
@@ -40,18 +41,24 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.LinearScale
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Splitscreen
 import androidx.compose.material.icons.rounded.ViewColumn
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -64,7 +71,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -73,7 +79,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -93,8 +98,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.nexo.filemanager.core.model.BatchRenamePreviewItem
+import com.nexo.filemanager.core.model.BrowseTabUi
+import com.nexo.filemanager.core.model.DeepFileProperties
 import com.nexo.filemanager.core.model.FileCategory
 import com.nexo.filemanager.core.model.FileEntry
+import com.nexo.filemanager.core.model.KeyStoreInspectResult
 import com.nexo.filemanager.core.model.ShizukuStatusSnapshot
 import com.nexo.filemanager.core.model.SortDirection
 import com.nexo.filemanager.core.model.SortField
@@ -176,6 +185,23 @@ data class BrowseUiState(
     val activeArchiveForViewing: Pair<String, List<com.nexo.filemanager.core.model.ArchiveEntry>>? = null,
     val isLoadingArchive: Boolean = false,
     val activeConflict: ConflictPromptUi? = null,
+
+    // Power features: Rich Viewer, Archive Password, Tabs, Dual-Pane, Deep Properties & Vault
+    val previewHexContent: String? = null,
+    val previewKeyStoreResult: KeyStoreInspectResult? = null,
+    val previewCharset: String = "UTF-8",
+    val previewOpenInEditMode: Boolean = false,
+    val pendingPasswordArchivePath: String? = null,
+    val pendingPasswordAction: String? = null,
+    val tabs: List<BrowseTabUi> = emptyList(),
+    val activeTabId: String = "",
+    val dualPaneEnabled: Boolean = false,
+    val activePane: Int = 0,
+    val secondaryPath: String = "/storage/emulated/0/Download",
+    val secondaryEntries: List<FileEntry> = emptyList(),
+    val deepPropertiesTarget: FileEntry? = null,
+    val deepProperties: DeepFileProperties = DeepFileProperties(),
+    val vaultPaths: Set<String> = emptySet(),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -219,13 +245,35 @@ fun BrowseScreen(
     onCancelClipboard: () -> Unit = {},
     onDeleteSingle: (FileEntry) -> Unit = {},
     onShareSingle: (FileEntry) -> Unit = {},
-    onCompressSelected: (name: String, format: String, destDir: String) -> Unit = { _, _, _ -> },
+    onCompressSelected: (name: String, format: String, destDir: String, password: String?) -> Unit = { _, _, _, _ -> },
     onExtractArchive: (archivePath: String, destDir: String) -> Unit = { _, _ -> },
     onBrowseArchiveContents: (FileEntry) -> Unit = {},
     onOpenArchiveEntry: (archivePath: String, entry: com.nexo.filemanager.core.model.ArchiveEntry) -> Unit = { _, _ -> },
     onExtractAllFromArchive: (archivePath: String) -> Unit = {},
     onDismissArchiveViewer: () -> Unit = {},
     onResolveConflict: (resolution: com.nexo.filemanager.orchestrator.FileErrorResolution, applyToAll: Boolean) -> Unit = { _, _ -> },
+    onNewTab: () -> Unit = {},
+    onSelectTab: (String) -> Unit = {},
+    onCloseTab: (String) -> Unit = {},
+    onToggleDualPane: () -> Unit = {},
+    onSetActivePane: (Int) -> Unit = {},
+    onNavigateSecondaryPath: (String) -> Unit = {},
+    onCopyOrMoveToOtherPane: (move: Boolean) -> Unit = {},
+    onCreateEmptyFile: (String) -> Unit = {},
+    onRangeSelect: () -> Unit = {},
+    onBatchRename: (List<BatchRenamePreviewItem>) -> Unit = {},
+    onPinHomeShortcut: (FileEntry) -> Unit = {},
+    onToggleVault: (FileEntry) -> Unit = {},
+    onOpenDeepProperties: (FileEntry) -> Unit = {},
+    onDismissDeepProperties: () -> Unit = {},
+    onComputeChecksums: (FileEntry) -> Unit = {},
+    onApplyChmod: (FileEntry, Int) -> Unit = { _, _ -> },
+    onChangePreviewCharset: (FileEntry, String) -> Unit = { _, _ -> },
+    onSaveEditedText: (FileEntry, String, String) -> Unit = { _, _, _ -> },
+    onInspectKeyStore: (FileEntry, String?) -> Unit = { _, _ -> },
+    onLoadHexPreview: (FileEntry) -> Unit = {},
+    onSubmitArchivePassword: (String) -> Unit = {},
+    onDismissArchivePasswordPrompt: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val surfaces = LocalNexoSurfaces.current
@@ -235,12 +283,13 @@ fun BrowseScreen(
     var showViewMenu by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
+    var showNewFileDialog by remember { mutableStateOf(false) }
     var showPathInputDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<FileEntry?>(null) }
-    var propertiesTarget by remember { mutableStateOf<FileEntry?>(null) }
     var contextMenuTarget by remember { mutableStateOf<FileEntry?>(null) }
     var pendingTransferMode by remember { mutableStateOf<String?>(null) }
     var showCompressDialog by remember { mutableStateOf(false) }
+    var showBatchRenameDialog by remember { mutableStateOf(false) }
     var extractTarget by remember { mutableStateOf<FileEntry?>(null) }
     var showInteractivePasteDialog by remember { mutableStateOf(false) }
     var pendingExtractDestination by remember { mutableStateOf<String?>(null) }
@@ -323,6 +372,20 @@ fun BrowseScreen(
                         }
                     },
                     actions = {
+                        if (state.selectedPaths.size >= 2) {
+                            IconButton(
+                                onClick = onRangeSelect,
+                                modifier = Modifier.minimumInteractiveComponentSize(),
+                            ) {
+                                Icon(Icons.Rounded.LinearScale, contentDescription = stringResource(R.string.action_range_select))
+                            }
+                            IconButton(
+                                onClick = { showBatchRenameDialog = true },
+                                modifier = Modifier.minimumInteractiveComponentSize(),
+                            ) {
+                                Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = stringResource(R.string.action_batch_rename))
+                            }
+                        }
                         IconButton(
                             onClick = onSelectAll,
                             modifier = Modifier
@@ -386,6 +449,18 @@ fun BrowseScreen(
                     },
                     actions = {
                         IconButton(
+                            onClick = onToggleDualPane,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("browse_dual_pane_button"),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Splitscreen,
+                                contentDescription = stringResource(R.string.browse_dual_pane),
+                                tint = if (state.dualPaneEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(
                             onClick = onOpenSearchInFolder,
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -415,6 +490,22 @@ fun BrowseScreen(
                                 onDismissRequest = { showOverflowMenu = false },
                             ) {
                                 DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.action_new_file)) },
+                                    leadingIcon = { Icon(Icons.Rounded.NoteAdd, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        showNewFileDialog = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.browse_new_tab)) },
+                                    leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onNewTab()
+                                    },
+                                )
+                                DropdownMenuItem(
                                     text = {
                                         Text(
                                             if (state.isPinned) stringResource(R.string.browse_unpin_folder)
@@ -431,6 +522,27 @@ fun BrowseScreen(
                                     onClick = {
                                         showOverflowMenu = false
                                         onTogglePin()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.action_pin_home_shortcut)) },
+                                    leadingIcon = { Icon(Icons.Rounded.Home, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        val curFolderEntry = FileEntry(
+                                            volumeId = "internal",
+                                            parentPath = java.io.File(state.currentPath).parent ?: "/",
+                                            name = java.io.File(state.currentPath).name.ifBlank { state.currentPath },
+                                            path = state.currentPath,
+                                            extension = "",
+                                            sizeBytes = 0L,
+                                            modifiedAtMillis = 0L,
+                                            isDirectory = true,
+                                            isHidden = false,
+                                            category = FileCategory.FOLDERS,
+                                            mimeType = "vnd.android.document/directory",
+                                        )
+                                        onPinHomeShortcut(curFolderEntry)
                                     },
                                 )
                                 DropdownMenuItem(
@@ -466,25 +578,54 @@ fun BrowseScreen(
         bottomBar = {
             when {
                 isSelectionMode -> {
-                    ContextualSelectionBar(
-                        singleEntry = if (state.selectedPaths.size == 1) {
-                            state.entries.firstOrNull { it.path in state.selectedPaths }
-                        } else null,
-                        onClearSelection = onClearSelection,
-                        onShare = onShareSelected,
-                        onCopy = {
-                            if (state.entries.isNotEmpty()) onStartClipboardCopy()
-                            else pendingTransferMode = "COPY"
-                        },
-                        onMove = {
-                            if (state.entries.isNotEmpty()) onStartClipboardMove()
-                            else pendingTransferMode = "MOVE"
-                        },
-                        onCompress = { showCompressDialog = true },
-                        onDelete = onDeleteSelected,
-                        onRename = { renameTarget = it },
-                        onProperties = { propertiesTarget = it },
-                    )
+                    Column {
+                        if (state.dualPaneEnabled) {
+                            Surface(
+                                color = surfaces.panelBase,
+                                border = BorderStroke(0.5.dp, surfaces.subtleBorder),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    TextButton(
+                                        onClick = { onCopyOrMoveToOtherPane(false) },
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Text(stringResource(R.string.browse_copy_to_other_pane), maxLines = 1)
+                                    }
+                                    TextButton(
+                                        onClick = { onCopyOrMoveToOtherPane(true) },
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Text(stringResource(R.string.browse_move_to_other_pane), maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                        ContextualSelectionBar(
+                            singleEntry = if (state.selectedPaths.size == 1) {
+                                state.entries.firstOrNull { it.path in state.selectedPaths }
+                            } else null,
+                            onClearSelection = onClearSelection,
+                            onShare = onShareSelected,
+                            onCopy = {
+                                if (state.entries.isNotEmpty()) onStartClipboardCopy()
+                                else pendingTransferMode = "COPY"
+                            },
+                            onMove = {
+                                if (state.entries.isNotEmpty()) onStartClipboardMove()
+                                else pendingTransferMode = "MOVE"
+                            },
+                            onCompress = { showCompressDialog = true },
+                            onDelete = onDeleteSelected,
+                            onRename = { renameTarget = it },
+                            onProperties = { onOpenDeepProperties(it) },
+                        )
+                    }
                 }
                 state.clipboard != null -> {
                     FloatingPasteBar(
@@ -578,6 +719,75 @@ fun BrowseScreen(
                     .weight(1f)
                     .fillMaxHeight(),
             ) {
+                if (state.tabs.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        state.tabs.forEach { tab ->
+                            val isActive = tab.id == state.activeTabId
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isActive) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                } else {
+                                    surfaces.panelBase
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else surfaces.subtleBorder,
+                                ),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onSelectTab(tab.id) },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 10.dp, end = if (state.tabs.size > 1) 4.dp else 10.dp, top = 5.dp, bottom = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = tab.title.ifBlank { "/" },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                    )
+                                    if (state.tabs.size > 1) {
+                                        Spacer(Modifier.width(4.dp))
+                                        IconButton(
+                                            onClick = { onCloseTab(tab.id) },
+                                            modifier = Modifier.size(20.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Close,
+                                                contentDescription = stringResource(R.string.browse_close_tab),
+                                                modifier = Modifier.size(13.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = surfaces.panelBase,
+                            border = BorderStroke(1.dp, surfaces.subtleBorder),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(onClick = onNewTab),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Add,
+                                contentDescription = stringResource(R.string.browse_new_tab),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp).size(16.dp),
+                            )
+                        }
+                    }
+                }
+
                 NexoBreadcrumbBar(
                     currentPath = state.currentPath,
                     volumes = state.volumes,
@@ -776,7 +986,9 @@ fun BrowseScreen(
                 PullToRefreshBox(
                     isRefreshing = state.isRefreshing,
                     onRefresh = onRefresh,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
                 ) {
                     when {
                         state.isLoading && state.entries.isEmpty() -> {
@@ -831,7 +1043,7 @@ fun BrowseScreen(
                                         )
                                         val isArchiveFile = !entry.isDirectory && (
                                             entry.category == FileCategory.ARCHIVES ||
-                                                entry.extension.lowercase() in listOf("zip", "7z", "tar", "gz", "tgz", "rar")
+                                                entry.extension.lowercase() in listOf("zip", "7z", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "rar")
                                             )
                                         val handleEntryClick: () -> Unit = {
                                             when {
@@ -932,7 +1144,7 @@ fun BrowseScreen(
                                         )
                                         val isArchiveFile = !entry.isDirectory && (
                                             entry.category == FileCategory.ARCHIVES ||
-                                                entry.extension.lowercase() in listOf("zip", "7z", "tar", "gz", "tgz", "rar")
+                                                entry.extension.lowercase() in listOf("zip", "7z", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "rar")
                                             )
                                         NexoFileRow(
                                             model = rowModel,
@@ -963,46 +1175,117 @@ fun BrowseScreen(
                         }
                     }
                 }
-            }
 
-            // Adaptive Tablet / Foldable Fixed Right Preview Pane
-            if (isExpandedScreen && state.previewEntry != null) {
-                Surface(
-                    modifier = Modifier
-                        .width(340.dp)
-                        .fillMaxHeight(),
-                    color = surfaces.panelBase,
-                    border = BorderStroke(1.dp, surfaces.subtleBorder),
-                ) {
-                    PreviewPanelContent(
-                        entry = state.previewEntry,
-                        textContent = state.previewTextContent,
-                        onOpenWithSystem = { onOpenWithSystem(state.previewEntry) },
-                        onShare = { onShareSingle(state.previewEntry) },
-                        onClose = onDismissPreview,
-                    )
+                if (state.dualPaneEnabled) {
+                    HorizontalDivider(thickness = 1.dp, color = surfaces.subtleBorder)
+                    Surface(
+                        color = if (state.activePane == 1) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else surfaces.panelBase,
+                        border = BorderStroke(
+                            1.dp,
+                            if (state.activePane == 1) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else surfaces.subtleBorder,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(210.dp)
+                            .clickable { onSetActivePane(1) },
+                    ) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = state.secondaryPath,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                val parentSec = java.io.File(state.secondaryPath.trimEnd('/')).parent
+                                if (!parentSec.isNullOrBlank() && state.secondaryPath.trimEnd('/') != "/storage/emulated/0") {
+                                    IconButton(
+                                        onClick = { onNavigateSecondaryPath(parentSec) },
+                                        modifier = Modifier.size(28.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.cd_parent_folder), modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                            HorizontalDivider(thickness = 0.5.dp, color = surfaces.subtleBorder)
+                            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                                items(state.secondaryEntries, key = { it.path }) { secEntry ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                onSetActivePane(1)
+                                                if (secEntry.isDirectory) {
+                                                    onNavigateSecondaryPath(secEntry.path)
+                                                } else {
+                                                    onEntryClick(secEntry)
+                                                }
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            if (secEntry.isDirectory) Icons.Rounded.Folder else Icons.Rounded.Description,
+                                            contentDescription = null,
+                                            tint = if (secEntry.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = secEntry.name,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 
-    if (!isExpandedScreen && state.previewEntry != null) {
-        val previewSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(onDismissRequest = onDismissPreview, sheetState = previewSheetState) {
-            PreviewPanelContent(
-                entry = state.previewEntry,
-                textContent = state.previewTextContent,
-                onOpenWithSystem = { onOpenWithSystem(state.previewEntry) },
-                onShare = { onShareSingle(state.previewEntry) },
-                onClose = onDismissPreview,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 24.dp),
-            )
+    state.previewEntry?.let { previewTarget ->
+        val siblingImages = remember(state.entries, previewTarget.path) {
+            state.entries.filter { it.category == FileCategory.IMAGES }
         }
+        val isMarkdown = previewTarget.extension.lowercase() in setOf("md", "markdown")
+        RichFileViewerDialog(
+            entry = previewTarget,
+            siblingImages = siblingImages,
+            initialText = state.previewTextContent,
+            hexContent = state.previewHexContent,
+            keyStoreResult = state.previewKeyStoreResult,
+            selectedCharset = state.previewCharset,
+            isMarkdownMode = isMarkdown,
+            isEditMode = state.previewOpenInEditMode,
+            onChangeCharset = onChangePreviewCharset,
+            onSaveText = onSaveEditedText,
+            onInspectKeyStore = onInspectKeyStore,
+            onLoadHex = onLoadHexPreview,
+            onCopyText = onCopyPathToClipboard,
+            onOpenWithSystem = onOpenWithSystem,
+            onShare = onShareSingle,
+            onClose = onDismissPreview,
+        )
     }
 
     contextMenuTarget?.let { target ->
+        val isArch = !target.isDirectory && (
+            target.category == FileCategory.ARCHIVES ||
+                target.extension.lowercase() in setOf("zip", "7z", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "rar")
+            )
         EntryContextMenuSheet(
             entry = target,
             onDismiss = { contextMenuTarget = null },
@@ -1018,7 +1301,7 @@ fun BrowseScreen(
                 }
                 showCompressDialog = true
             },
-            onExtract = if (target.category == FileCategory.ARCHIVES || target.extension.lowercase() in listOf("zip", "7z", "tar", "gz", "tgz", "rar")) {
+            onExtract = if (isArch) {
                 {
                     contextMenuTarget = null
                     extractTarget = target
@@ -1028,7 +1311,10 @@ fun BrowseScreen(
             onShare = { onShareSingle(target) },
             onCopyPath = { onCopyPathToClipboard(target.path) },
             onPinFolder = { onTogglePinPath(target.path) },
-            onProperties = { propertiesTarget = target },
+            isInVault = target.path in state.vaultPaths,
+            onPinHomeShortcut = { onPinHomeShortcut(target) },
+            onToggleVault = { onToggleVault(target) },
+            onProperties = { onOpenDeepProperties(target) },
             onDelete = { onDeleteSingle(target) },
         )
     }
@@ -1048,10 +1334,18 @@ fun BrowseScreen(
             initialName = initialName,
             destinationDir = defaultDest,
             onDismiss = { showCompressDialog = false },
-            onConfirm = { name, format, destDir ->
+            onConfirm = { name, format, destDir, password ->
                 showCompressDialog = false
-                onCompressSelected(name, format, destDir)
+                onCompressSelected(name, format, destDir, password)
             }
+        )
+    }
+
+    state.pendingPasswordArchivePath?.let { archPath ->
+        ArchivePasswordPromptDialog(
+            archiveName = archPath.substringAfterLast('/'),
+            onDismiss = onDismissArchivePasswordPrompt,
+            onSubmit = onSubmitArchivePassword,
         )
     }
 
@@ -1140,6 +1434,18 @@ fun BrowseScreen(
         )
     }
 
+    if (showNewFileDialog) {
+        TextPromptDialog(
+            title = stringResource(R.string.action_new_file),
+            initialValue = "note.txt",
+            onDismiss = { showNewFileDialog = false },
+            onConfirm = { name ->
+                if (name.isNotBlank()) onCreateEmptyFile(name)
+                showNewFileDialog = false
+            },
+        )
+    }
+
     if (showPathInputDialog) {
         TextPromptDialog(
             title = stringResource(R.string.browse_go_to_path),
@@ -1166,10 +1472,31 @@ fun BrowseScreen(
         )
     }
 
-    propertiesTarget?.let { target ->
-        PropertiesDialog(
+    if (showBatchRenameDialog) {
+        val selectedEntries = remember(state.entries, state.selectedPaths) {
+            state.entries.filter { it.path in state.selectedPaths }
+        }
+        BatchRenameDialog(
+            entries = selectedEntries,
+            onDismiss = { showBatchRenameDialog = false },
+            onApply = { items ->
+                showBatchRenameDialog = false
+                onBatchRename(items)
+            },
+        )
+    }
+
+    state.deepPropertiesTarget?.let { target ->
+        DeepPropertiesDialog(
             target = target,
-            onDismiss = { propertiesTarget = null },
+            deepProps = state.deepProperties,
+            isInVault = target.path in state.vaultPaths,
+            onComputeChecksums = onComputeChecksums,
+            onApplyChmod = onApplyChmod,
+            onCopyText = onCopyPathToClipboard,
+            onPinHomeShortcut = onPinHomeShortcut,
+            onToggleVault = onToggleVault,
+            onDismiss = onDismissDeepProperties,
         )
     }
 

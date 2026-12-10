@@ -2,7 +2,9 @@
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
+#include <string>
 #include <sys/stat.h>
+#include <vector>
 
 namespace nexo {
 
@@ -107,6 +109,75 @@ int scanDirectoryChunked(
     *outWrittenBytes = offset;
     *outEntryCount = count;
     return 0;
+}
+
+void computeRecursiveStats(
+    const char* rootPath,
+    bool includeHidden,
+    int64_t* outTotalBytes,
+    int64_t* outFileCount,
+    int64_t* outDirCount
+) {
+    int64_t totalBytes = 0;
+    int64_t fileCount = 0;
+    int64_t dirCount = 0;
+
+    struct stat rootSt {};
+    if (lstat(rootPath, &rootSt) != 0) {
+        *outTotalBytes = 0;
+        *outFileCount = 0;
+        *outDirCount = 0;
+        return;
+    }
+    if (!S_ISDIR(rootSt.st_mode)) {
+        *outTotalBytes = static_cast<int64_t>(rootSt.st_size);
+        *outFileCount = 1;
+        *outDirCount = 0;
+        return;
+    }
+
+    std::vector<std::string> stack;
+    stack.emplace_back(rootPath);
+    while (!stack.empty()) {
+        std::string current = std::move(stack.back());
+        stack.pop_back();
+        DIR* dir = opendir(current.c_str());
+        if (!dir) continue;
+        const int dfd = dirfd(dir);
+        const std::string prefix = (current == "/") ? "/" : (current + "/");
+        struct dirent* entry;
+        while ((entry = readdir(dir)) != nullptr) {
+            const char* name = entry->d_name;
+            if (name[0] == '.' && (name[1] == '\0' || (name[1] == '.' && name[2] == '\0'))) {
+                continue;
+            }
+            if (!includeHidden && name[0] == '.') {
+                continue;
+            }
+            if (entry->d_type == DT_LNK) continue;
+            struct stat st {};
+            if (dfd >= 0 && fstatat(dfd, name, &st, AT_SYMLINK_NOFOLLOW) == 0) {
+                if (S_ISDIR(st.st_mode)) {
+                    dirCount++;
+                    stack.emplace_back(prefix + name);
+                } else if (S_ISREG(st.st_mode)) {
+                    fileCount++;
+                    totalBytes += static_cast<int64_t>(st.st_size);
+                }
+            }
+        }
+        closedir(dir);
+    }
+
+    *outTotalBytes = totalBytes;
+    *outFileCount = fileCount;
+    *outDirCount = dirCount;
+}
+
+int32_t getPosixMode(const char* filePath) {
+    struct stat st {};
+    if (lstat(filePath, &st) != 0) return -1;
+    return static_cast<int32_t>(st.st_mode & 07777);
 }
 
 } // namespace nexo

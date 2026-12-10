@@ -100,6 +100,22 @@ android {
     includeInApk = false
     includeInBundle = true
   }
+  packaging {
+    resources {
+      excludes += setOf(
+        "META-INF/DEPENDENCIES",
+        "META-INF/LICENSE",
+        "META-INF/LICENSE.txt",
+        "META-INF/LICENSE.md",
+        "META-INF/NOTICE",
+        "META-INF/NOTICE.txt",
+        "META-INF/NOTICE.md",
+        "META-INF/INDEX.LIST",
+        "META-INF/*.kotlin_module",
+        "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+      )
+    }
+  }
 }
 
 secrets {
@@ -148,6 +164,7 @@ dependencies {
   implementation(libs.okhttp)
   implementation(libs.rikka.shizuku.api)
   implementation(libs.rikka.shizuku.provider)
+  implementation(libs.androidx.biometric)
 
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

@@ -30,9 +30,16 @@ data class ScannedTreeDirBlock(
     val entries: List<ScannedNativeEntry>,
 )
 
+data class RecursiveStats(
+    val totalBytes: Long,
+    val fileCount: Long,
+    val dirCount: Long,
+)
+
 /**
  * JNI bridge to C++ native core with automatic JVM/Kotlin fallback
- * when running on Robolectric JVM or containers without compiled .so binaries.
+ * when running on Robolectric JVM or containers without compiled .so binaries
+ * or when specific native symbols are missing.
  */
 object NativeCore {
     private const val DEFAULT_BUFFER_BYTES = 512 * 1024
@@ -50,7 +57,7 @@ object NativeCore {
         isNativeLoaded = try {
             System.loadLibrary("nexo_native")
             true
-        } catch (_: UnsatisfiedLinkError) {
+        } catch (_: Throwable) {
             false
         }
     }
@@ -84,6 +91,14 @@ object NativeCore {
 
     private external fun nativeFastHash64(path: String, maxBytes: Long): Long
 
+    private external fun nativeHeadTailHash64(path: String, sampleBytes: Long): Long
+
+    private external fun nativeIsLikelyBinary(path: String, probeBytes: Int): Boolean
+
+    private external fun nativeComputeRecursiveStats(path: String, includeHidden: Boolean): LongArray
+
+    private external fun nativeGetPosixMode(path: String): Int
+
     /**
      * Scans [dirPath] using a reused ThreadLocal zero-copy DirectByteBuffer when native C++ is loaded,
      * expanding cleanly on unusually huge folders and falling back to JVM File API on non-NDK / unit-test environments.
@@ -95,20 +110,21 @@ object NativeCore {
         bufferCapacityBytes: Int = DEFAULT_BUFFER_BYTES,
     ): List<ScannedNativeEntry> {
         if (isNativeLoaded) {
-            var buffer = if (bufferCapacityBytes == DEFAULT_BUFFER_BYTES) {
-                threadLocalBuffer.get()!!
-            } else {
-                ByteBuffer.allocateDirect(bufferCapacityBytes).order(ByteOrder.LITTLE_ENDIAN)
-            }
-            var count = nativeScanDirectoryToBuffer(dirPath, includeHidden, eagerStat, buffer)
-            while (count == -100 && buffer.capacity() < MAX_SINGLE_DIR_BUFFER_BYTES) {
-                val nextCap = (buffer.capacity() * 2).coerceAtMost(MAX_SINGLE_DIR_BUFFER_BYTES)
-                buffer = ByteBuffer.allocateDirect(nextCap).order(ByteOrder.LITTLE_ENDIAN)
-                count = nativeScanDirectoryToBuffer(dirPath, includeHidden, eagerStat, buffer)
-            }
-            if (count >= 0) {
-                return decodeBuffer(buffer, count)
-            }
+            val res = runCatching {
+                var buffer = if (bufferCapacityBytes == DEFAULT_BUFFER_BYTES) {
+                    threadLocalBuffer.get()!!
+                } else {
+                    ByteBuffer.allocateDirect(bufferCapacityBytes).order(ByteOrder.LITTLE_ENDIAN)
+                }
+                var count = nativeScanDirectoryToBuffer(dirPath, includeHidden, eagerStat, buffer)
+                while (count == -100 && buffer.capacity() < MAX_SINGLE_DIR_BUFFER_BYTES) {
+                    val nextCap = (buffer.capacity() * 2).coerceAtMost(MAX_SINGLE_DIR_BUFFER_BYTES)
+                    buffer = ByteBuffer.allocateDirect(nextCap).order(ByteOrder.LITTLE_ENDIAN)
+                    count = nativeScanDirectoryToBuffer(dirPath, includeHidden, eagerStat, buffer)
+                }
+                if (count >= 0) decodeBuffer(buffer, count) else null
+            }.getOrNull()
+            if (res != null) return res
         }
         return fallbackScanDirectory(dirPath, includeHidden)
     }
@@ -129,40 +145,43 @@ object NativeCore {
         workerThreads: Int = 0,
     ) {
         if (isNativeLoaded) {
-            val knownPaths = knownDirMtimes.keys.toTypedArray()
-            val knownTimes = LongArray(knownPaths.size) { idx -> knownDirMtimes[knownPaths[idx]] ?: 0L }
-            val handle = nativeStartTreeScan(
-                rootPath = rootPath,
-                includeHidden = includeHidden,
-                skipAndroidDir = skipAndroidDir,
-                excludedPrefixes = excludedPrefixes.toTypedArray(),
-                knownDirPaths = knownPaths,
-                knownDirMtimes = knownTimes,
-                threadCount = workerThreads,
-            )
-            if (handle != 0L) {
-                val buffer = ByteBuffer.allocateDirect(DEFAULT_BUFFER_BYTES).order(ByteOrder.LITTLE_ENDIAN)
-                try {
-                    while (true) {
-                        onPauseCheck()
-                        val res = nativePollTreeChunk(handle, buffer, 50)
-                        when {
-                            res > 0 -> {
-                                val blocks = decodeTreeChunk(buffer)
-                                if (blocks.isNotEmpty()) {
-                                    outChannel.send(blocks)
+            val success = runCatching {
+                val knownPaths = knownDirMtimes.keys.toTypedArray()
+                val knownTimes = LongArray(knownPaths.size) { idx -> knownDirMtimes[knownPaths[idx]] ?: 0L }
+                val handle = nativeStartTreeScan(
+                    rootPath = rootPath,
+                    includeHidden = includeHidden,
+                    skipAndroidDir = skipAndroidDir,
+                    excludedPrefixes = excludedPrefixes.toTypedArray(),
+                    knownDirPaths = knownPaths,
+                    knownDirMtimes = knownTimes,
+                    threadCount = workerThreads,
+                )
+                if (handle != 0L) {
+                    val buffer = ByteBuffer.allocateDirect(DEFAULT_BUFFER_BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                    try {
+                        while (true) {
+                            onPauseCheck()
+                            val res = nativePollTreeChunk(handle, buffer, 50)
+                            when {
+                                res > 0 -> {
+                                    val blocks = decodeTreeChunk(buffer)
+                                    if (blocks.isNotEmpty()) {
+                                        outChannel.send(blocks)
+                                    }
                                 }
+                                res == -1 -> continue
+                                res <= 0 -> break
                             }
-                            res == -1 -> continue // Timed out waiting for C++ workers, loop & check pause/cancel
-                            res <= 0 -> break // 0 = EOF, < -1 = error
                         }
+                    } finally {
+                        nativeCancelTreeScan(handle)
+                        nativeCloseTreeScan(handle)
                     }
-                } finally {
-                    nativeCancelTreeScan(handle)
-                    nativeCloseTreeScan(handle)
-                }
-                return
-            }
+                    true
+                } else false
+            }.getOrDefault(false)
+            if (success) return
         }
 
         fallbackScanTreeToChannel(
@@ -179,9 +198,44 @@ object NativeCore {
 
     fun fastHash64(filePath: String, maxBytes: Long = 256 * 1024L): Long {
         if (isNativeLoaded) {
-            return nativeFastHash64(filePath, maxBytes)
+            val res = runCatching { nativeFastHash64(filePath, maxBytes) }.getOrNull()
+            if (res != null) return res
         }
         return fallbackFnv64(filePath, maxBytes)
+    }
+
+    fun headTailHash64(filePath: String, sampleBytes: Long = 16 * 1024L): Long {
+        if (isNativeLoaded) {
+            val res = runCatching { nativeHeadTailHash64(filePath, sampleBytes) }.getOrNull()
+            if (res != null) return res
+        }
+        return fallbackHeadTailHash64(filePath, sampleBytes)
+    }
+
+    fun isLikelyBinary(filePath: String, probeBytes: Int = 8192): Boolean {
+        if (isNativeLoaded) {
+            val res = runCatching { nativeIsLikelyBinary(filePath, probeBytes) }.getOrNull()
+            if (res != null) return res
+        }
+        return fallbackIsLikelyBinary(filePath, probeBytes)
+    }
+
+    fun computeRecursiveStats(rootPath: String, includeHidden: Boolean = true): RecursiveStats {
+        if (isNativeLoaded) {
+            val arr = runCatching { nativeComputeRecursiveStats(rootPath, includeHidden) }.getOrNull()
+            if (arr != null && arr.size >= 3) {
+                return RecursiveStats(arr[0], arr[1], arr[2])
+            }
+        }
+        return fallbackComputeRecursiveStats(rootPath, includeHidden)
+    }
+
+    fun getPosixMode(filePath: String): Int {
+        if (isNativeLoaded) {
+            val res = runCatching { nativeGetPosixMode(filePath) }.getOrNull()
+            if (res != null) return res
+        }
+        return fallbackPosixMode(filePath)
     }
 
     fun listArchiveEntries(archivePath: String): List<com.nexo.filemanager.core.model.ArchiveEntry> {
@@ -433,7 +487,7 @@ object NativeCore {
     private fun fallbackFnv64(filePath: String, maxBytes: Long): Long {
         val file = File(filePath)
         if (!file.isFile) return 0L
-        var hash = -3750763034362895579L // 0xcbf29ce484222325UL
+        var hash = -3750763034362895579L
         val prime = 1099511628211L
         val buf = ByteArray(64 * 1024)
         var remaining = if (maxBytes > 0) maxBytes else Long.MAX_VALUE
@@ -448,5 +502,97 @@ object NativeCore {
             }
         }
         return hash
+    }
+
+    private fun fallbackHeadTailHash64(filePath: String, sampleBytes: Long): Long {
+        val file = File(filePath)
+        if (!file.isFile) return 0L
+        var hash = -3750763034362895579L
+        val prime = 1099511628211L
+        val fsize = file.length()
+        for (b in 0 until 8) {
+            hash = (hash xor ((fsize ushr (b * 8)) and 0xFFL)) * prime
+        }
+        val cap = sampleBytes.coerceIn(1024L, 128 * 1024L).toInt()
+        val buf = ByteArray(cap)
+        runCatching {
+            java.io.RandomAccessFile(file, "r").use { raf ->
+                val headRead = raf.read(buf, 0, cap)
+                for (i in 0 until headRead.coerceAtLeast(0)) {
+                    hash = (hash xor (buf[i].toLong() and 0xFFL)) * prime
+                }
+                if (fsize > cap) {
+                    raf.seek((fsize - cap).coerceAtLeast(0L))
+                    val tailRead = raf.read(buf, 0, cap)
+                    for (i in 0 until tailRead.coerceAtLeast(0)) {
+                        hash = (hash xor (buf[i].toLong() and 0xFFL)) * prime
+                    }
+                }
+            }
+        }
+        return hash
+    }
+
+    private fun fallbackIsLikelyBinary(filePath: String, probeBytes: Int): Boolean {
+        val file = File(filePath)
+        if (!file.isFile || !file.canRead()) return false
+        return runCatching {
+            val buf = ByteArray(probeBytes.coerceIn(256, 65536))
+            val read = FileInputStream(file).use { it.read(buf) }
+            if (read <= 0) return false
+            var nonText = 0
+            for (i in 0 until read) {
+                val b = buf[i].toInt() and 0xFF
+                if (b == 0) return true
+                if (b < 0x20 && b != 10 && b != 13 && b != 9 && b != 12 && b != 8) {
+                    nonText++
+                }
+            }
+            (nonText * 100 / read) > 15
+        }.getOrDefault(false)
+    }
+
+    private fun fallbackComputeRecursiveStats(rootPath: String, includeHidden: Boolean): RecursiveStats {
+        val root = File(rootPath)
+        if (!root.exists()) return RecursiveStats(0L, 0L, 0L)
+        if (root.isFile) return RecursiveStats(root.length(), 1L, 0L)
+        var bytes = 0L
+        var files = 0L
+        var dirs = 0L
+        val stack = ArrayDeque<File>()
+        stack.addLast(root)
+        while (stack.isNotEmpty()) {
+            val cur = stack.removeLast()
+            val children = cur.listFiles() ?: continue
+            for (child in children) {
+                if (!includeHidden && child.name.startsWith(".")) continue
+                if (java.nio.file.Files.isSymbolicLink(child.toPath())) continue
+                if (child.isDirectory) {
+                    dirs++
+                    stack.addLast(child)
+                } else if (child.isFile) {
+                    files++
+                    bytes += child.length()
+                }
+            }
+        }
+        return RecursiveStats(bytes, files, dirs)
+    }
+
+    private fun fallbackPosixMode(filePath: String): Int {
+        return runCatching {
+            val perms = java.nio.file.Files.getPosixFilePermissions(File(filePath).toPath())
+            var mode = 0
+            if (java.nio.file.attribute.PosixFilePermission.OWNER_READ in perms) mode = mode or 256
+            if (java.nio.file.attribute.PosixFilePermission.OWNER_WRITE in perms) mode = mode or 128
+            if (java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE in perms) mode = mode or 64
+            if (java.nio.file.attribute.PosixFilePermission.GROUP_READ in perms) mode = mode or 32
+            if (java.nio.file.attribute.PosixFilePermission.GROUP_WRITE in perms) mode = mode or 16
+            if (java.nio.file.attribute.PosixFilePermission.GROUP_EXECUTE in perms) mode = mode or 8
+            if (java.nio.file.attribute.PosixFilePermission.OTHERS_READ in perms) mode = mode or 4
+            if (java.nio.file.attribute.PosixFilePermission.OTHERS_WRITE in perms) mode = mode or 2
+            if (java.nio.file.attribute.PosixFilePermission.OTHERS_EXECUTE in perms) mode = mode or 1
+            mode
+        }.getOrDefault(-1)
     }
 }

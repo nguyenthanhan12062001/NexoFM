@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
@@ -81,6 +82,7 @@ enum class SettingsSubPage {
     APPEARANCE,
     INDEXING,
     ACCESS,
+    SECURITY,
     UPDATES,
     TRASH,
     ABOUT,
@@ -172,6 +174,13 @@ data class SettingsUiState(
     val sevenZipMethod: String = "LZMA2",
     val solidCompression: Boolean = true,
     val combinePipelineOperations: Boolean = true,
+
+    // Security & Vault
+    val appLockEnabled: Boolean = false,
+    val biometricUnlockEnabled: Boolean = false,
+    val hasPinConfigured: Boolean = false,
+    val securityQuestionSummary: String = "",
+    val vaultItemCount: Int = 0,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -252,6 +261,12 @@ fun SettingsScreen(
     onSetSolidCompression: (Boolean) -> Unit = {},
     onSetCombinePipelineOperations: (Boolean) -> Unit = {},
 
+    onSetAppLockEnabled: (Boolean) -> Unit = {},
+    onSetBiometricUnlockEnabled: (Boolean) -> Unit = {},
+    onOpenSetupPinWizard: () -> Unit = {},
+    onDisableAppLock: () -> Unit = {},
+    onOpenSafeVault: () -> Unit = {},
+
     initialSubPage: SettingsSubPage = SettingsSubPage.HUB,
     modifier: Modifier = Modifier,
 ) {
@@ -282,6 +297,7 @@ fun SettingsScreen(
         SettingsSubPage.COMPRESSION -> stringResource(R.string.settings_group_compression)
         SettingsSubPage.INDEXING -> stringResource(R.string.settings_indexing)
         SettingsSubPage.ACCESS -> stringResource(R.string.settings_access_permissions)
+        SettingsSubPage.SECURITY -> stringResource(R.string.settings_security_section)
         SettingsSubPage.UPDATES -> stringResource(R.string.settings_updates)
         SettingsSubPage.TRASH -> stringResource(R.string.settings_trash)
         SettingsSubPage.ABOUT -> stringResource(R.string.settings_about_title)
@@ -360,6 +376,7 @@ fun SettingsScreen(
                     val titleIndexing = stringResource(R.string.settings_indexing)
                     val titleVerifyCopy = stringResource(R.string.settings_verify_copy)
                     val titleAccess = stringResource(R.string.settings_access_permissions)
+                    val titleSecurity = stringResource(R.string.settings_security_section)
                     val titleUpdates = stringResource(R.string.settings_updates)
                     val titleTrash = stringResource(R.string.settings_open_trash)
                     val titleAbout = stringResource(R.string.settings_about)
@@ -376,13 +393,14 @@ fun SettingsScreen(
                     val showIndexing = matches("${titleIndexing.lowercase()} storage indexing cache search history boost rebuild chỉ mục đệm lịch sử tìm kiếm")
                     val showVerifyCopy = matches("${titleVerifyCopy.lowercase()} verify copy checksum hash sao chép kiểm tra mã băm")
                     val showAccess = matches("${titleAccess.lowercase()} access permissions shizuku storage saf folder onboarding quyền truy cập bộ nhớ hướng dẫn")
+                    val showSecurity = matches("${titleSecurity.lowercase()} security pin lock biometric fingerprint recovery question vault bảo mật khóa vân tay két an toàn")
 
                     val showUpdates = matches("${titleUpdates.lowercase()} updates channel github beta stable download apk cập nhật kênh tải")
                     val showTrash = matches("${titleTrash.lowercase()} trash delete restore retention thùng rác xóa khôi phục")
                     val showAbout = matches("${titleAbout.lowercase()} about author nguyen thanh an version license wipe data reset giới thiệu tác giả phiên bản xóa dữ liệu")
 
                     val showWorkspaceCard = showGeneral || showInterface || showFileMgmt || showComp || showLanguage
-                    val showSystemCard = showIndexing || showVerifyCopy || showAccess
+                    val showSystemCard = showIndexing || showVerifyCopy || showAccess || showSecurity
                     val showAppCard = showUpdates || showTrash || showAbout
 
                     val currentLang = languageDisplayName(state.selectedLanguageTag)
@@ -510,6 +528,18 @@ fun SettingsScreen(
                                             onClick = { activePage = SettingsSubPage.ACCESS },
                                             trailing = { Chevron() },
                                             modifier = Modifier.testTag("settings_shizuku_card"),
+                                        )
+                                    }
+                                    if (showSecurity) {
+                                        if (hasPrev || showAccess) HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
+                                        SettingsRow(
+                                            icon = Icons.Rounded.Lock,
+                                            iconTint = palette.codeTint,
+                                            title = titleSecurity,
+                                            subtitle = stringResource(R.string.settings_security_desc),
+                                            onClick = { activePage = SettingsSubPage.SECURITY },
+                                            trailing = { Chevron() },
+                                            modifier = Modifier.testTag("settings_security_card"),
                                         )
                                     }
                                 }
@@ -652,6 +682,14 @@ fun SettingsScreen(
                     onOpenShizukuApp = onOpenShizukuApp,
                     onToggleUseShizuku = onToggleUseShizuku,
                     onReplayOnboarding = onReplayOnboarding,
+                )
+                SettingsSubPage.SECURITY -> SecurityDetailPage(
+                    state = state,
+                    onSetAppLockEnabled = onSetAppLockEnabled,
+                    onSetBiometricUnlockEnabled = onSetBiometricUnlockEnabled,
+                    onOpenSetupPinWizard = onOpenSetupPinWizard,
+                    onDisableAppLock = onDisableAppLock,
+                    onOpenSafeVault = onOpenSafeVault,
                 )
                 SettingsSubPage.UPDATES -> UpdatesDetailPage(
                     state = state,

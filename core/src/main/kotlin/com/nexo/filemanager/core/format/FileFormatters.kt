@@ -54,37 +54,70 @@ object FileClassifier {
         }
         putAll(
             arrayOf(
-                "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "csv", "json", "xml",
-                "kt", "kts", "java", "cpp", "c", "h", "py", "js", "ts", "html", "css", "yml", "yaml", "toml", "log",
+                "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "markdown", "csv", "tsv",
+                "json", "json5", "xml", "kt", "kts", "java", "cpp", "cc", "cxx", "c", "h", "hpp",
+                "py", "js", "jsx", "ts", "tsx", "html", "htm", "css", "scss", "less", "yml", "yaml",
+                "toml", "log", "ini", "conf", "cfg", "env", "properties", "gradle", "aidl", "sh",
+                "bash", "zsh", "bat", "ps1", "sql", "rs", "go", "swift", "rb", "php", "lua", "dart",
+                "vue", "pro", "rules", "gitignore", "jks", "keystore", "bks", "p12", "pfx", "pem",
+                "cer", "crt", "der", "pub", "asc",
             ),
             FileCategory.DOCUMENTS,
         ) {
             when (it) {
                 "pdf" -> "application/pdf"
-                "txt", "log", "md" -> "text/plain"
-                "json" -> "application/json"
+                "md", "markdown" -> "text/markdown"
+                "txt", "log", "ini", "conf", "cfg", "env", "properties", "pro", "rules", "gitignore" -> "text/plain"
+                "json", "json5" -> "application/json"
                 "xml" -> "text/xml"
-                "kt", "java", "cpp", "c", "h", "py", "js", "yml", "yaml" -> "text/x-source-code"
+                "html", "htm" -> "text/html"
+                "css", "scss", "less" -> "text/css"
+                "csv", "tsv" -> "text/csv"
+                "kt", "kts", "java", "cpp", "cc", "cxx", "c", "h", "hpp", "py", "js", "jsx",
+                "ts", "tsx", "yml", "yaml", "toml", "gradle", "aidl", "sh", "bash", "zsh",
+                "bat", "ps1", "sql", "rs", "go", "swift", "rb", "php", "lua", "dart", "vue" -> "text/x-source-code"
+                "jks", "keystore", "bks" -> "application/x-java-keystore"
+                "p12", "pfx" -> "application/x-pkcs12"
+                "pem", "cer", "crt", "der" -> "application/x-x509-ca-cert"
                 else -> "application/octet-stream"
             }
         }
         putAll(
-            arrayOf("zip", "7z", "rar", "tar", "gz", "xz", "bz2", "zst", "tgz"),
+            arrayOf("zip", "7z", "rar", "tar", "gz", "xz", "bz2", "zst", "tgz", "tbz2", "txz"),
             FileCategory.ARCHIVES,
         ) {
-            if (it == "zip") "application/zip" else "application/octet-stream"
+            when (it) {
+                "zip" -> "application/zip"
+                "7z" -> "application/x-7z-compressed"
+                "rar" -> "application/vnd.rar"
+                "tar" -> "application/x-tar"
+                "gz", "tgz" -> "application/gzip"
+                "xz", "txz" -> "application/x-xz"
+                "bz2", "tbz2" -> "application/x-bzip2"
+                else -> "application/octet-stream"
+            }
         }
     }
 
     private val textPreviewableExts = setOf(
-        "txt", "md", "json", "xml", "kt", "kts", "java", "cpp", "c", "h", "hpp",
-        "py", "js", "ts", "html", "css", "yml", "yaml", "toml", "log", "csv", "sh", "gradle", "pro",
+        "txt", "md", "markdown", "json", "json5", "xml", "kt", "kts", "java", "cpp", "cc", "cxx",
+        "c", "h", "hpp", "py", "js", "jsx", "ts", "tsx", "html", "htm", "css", "scss", "less",
+        "yml", "yaml", "toml", "log", "csv", "tsv", "sh", "bash", "zsh", "bat", "ps1", "gradle",
+        "pro", "ini", "conf", "cfg", "env", "properties", "aidl", "sql", "rs", "go", "swift",
+        "rb", "php", "lua", "dart", "vue", "rules", "gitignore", "pem", "pub", "asc",
     )
+
+    private val markdownExts = setOf("md", "markdown")
+    private val keyStoreExts = setOf("jks", "keystore", "bks", "p12", "pfx", "cer", "crt", "der", "pem")
 
     fun extractExtension(name: String, isDirectory: Boolean): String {
         if (isDirectory) return ""
         val dot = name.lastIndexOf('.')
-        if (dot <= 0 || dot == name.length - 1) return ""
+        if (dot < 0 || dot == name.length - 1) return ""
+        if (dot == 0) {
+            val bare = name.substring(1).lowercase(Locale.ROOT)
+            return if (bare in textPreviewableExts) bare else ""
+        }
         return name.substring(dot + 1).lowercase(Locale.ROOT)
     }
 
@@ -118,6 +151,12 @@ object FileClassifier {
         val key = if (hasUpperCaseAscii(extension)) extension.lowercase(Locale.ROOT) else extension
         return key in textPreviewableExts
     }
+
+    fun isMarkdown(extension: String): Boolean =
+        extension.lowercase(Locale.ROOT) in markdownExts
+
+    fun isKeyStoreOrCert(extension: String): Boolean =
+        extension.lowercase(Locale.ROOT) in keyStoreExts
 
     private fun hasUpperCaseAscii(s: String): Boolean {
         for (i in 0 until s.length) {

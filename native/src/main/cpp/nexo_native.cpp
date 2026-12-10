@@ -19,8 +19,20 @@ int scanDirectoryChunked(
     int32_t* outEntryCount
 );
 
+// Implemented in dir_scanner.cpp
+void computeRecursiveStats(
+    const char* rootPath,
+    bool includeHidden,
+    int64_t* outTotalBytes,
+    int64_t* outFileCount,
+    int64_t* outDirCount
+);
+int32_t getPosixMode(const char* filePath);
+
 // Implemented in hasher.cpp
 uint64_t computeFastFnv64(const char* filePath, int64_t maxBytes);
+uint64_t computeHeadTailHash64(const char* filePath, int64_t sampleBytes);
+bool isLikelyBinaryFile(const char* filePath, int32_t probeBytes);
 
 } // namespace nexo
 
@@ -185,6 +197,82 @@ Java_com_nexo_filemanager_nativecore_NativeCore_nativeFastHash64(
     uint64_t hash = nexo::computeFastFnv64(cPath, static_cast<int64_t>(jMaxBytes));
     env->ReleaseStringUTFChars(jPath, cPath);
     return static_cast<jlong>(hash);
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_nexo_filemanager_nativecore_NativeCore_nativeHeadTailHash64(
+    JNIEnv* env,
+    jobject /* thiz */,
+    jstring jPath,
+    jlong jSampleBytes
+) {
+    if (!jPath) return 0L;
+    const char* cPath = env->GetStringUTFChars(jPath, nullptr);
+    if (!cPath) return 0L;
+    uint64_t hash = nexo::computeHeadTailHash64(cPath, static_cast<int64_t>(jSampleBytes));
+    env->ReleaseStringUTFChars(jPath, cPath);
+    return static_cast<jlong>(hash);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_nexo_filemanager_nativecore_NativeCore_nativeIsLikelyBinary(
+    JNIEnv* env,
+    jobject /* thiz */,
+    jstring jPath,
+    jint jProbeBytes
+) {
+    if (!jPath) return JNI_FALSE;
+    const char* cPath = env->GetStringUTFChars(jPath, nullptr);
+    if (!cPath) return JNI_FALSE;
+    bool bin = nexo::isLikelyBinaryFile(cPath, static_cast<int32_t>(jProbeBytes));
+    env->ReleaseStringUTFChars(jPath, cPath);
+    return bin ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jlongArray JNICALL
+Java_com_nexo_filemanager_nativecore_NativeCore_nativeComputeRecursiveStats(
+    JNIEnv* env,
+    jobject /* thiz */,
+    jstring jPath,
+    jboolean jIncludeHidden
+) {
+    jlong values[3] = {0L, 0L, 0L};
+    if (jPath) {
+        const char* cPath = env->GetStringUTFChars(jPath, nullptr);
+        if (cPath) {
+            int64_t totalBytes = 0, fileCount = 0, dirCount = 0;
+            nexo::computeRecursiveStats(
+                cPath,
+                jIncludeHidden == JNI_TRUE,
+                &totalBytes,
+                &fileCount,
+                &dirCount
+            );
+            values[0] = static_cast<jlong>(totalBytes);
+            values[1] = static_cast<jlong>(fileCount);
+            values[2] = static_cast<jlong>(dirCount);
+            env->ReleaseStringUTFChars(jPath, cPath);
+        }
+    }
+    jlongArray out = env->NewLongArray(3);
+    if (out) {
+        env->SetLongArrayRegion(out, 0, 3, values);
+    }
+    return out;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_nexo_filemanager_nativecore_NativeCore_nativeGetPosixMode(
+    JNIEnv* env,
+    jobject /* thiz */,
+    jstring jPath
+) {
+    if (!jPath) return -1;
+    const char* cPath = env->GetStringUTFChars(jPath, nullptr);
+    if (!cPath) return -1;
+    int32_t mode = nexo::getPosixMode(cPath);
+    env->ReleaseStringUTFChars(jPath, cPath);
+    return static_cast<jint>(mode);
 }
 
 } // extern "C"

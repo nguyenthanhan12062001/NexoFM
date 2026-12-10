@@ -1247,6 +1247,76 @@ internal fun ShizukuSettingsCard(
 }
 
 @Composable
+internal fun SecurityDetailPage(
+    state: SettingsUiState,
+    onSetAppLockEnabled: (Boolean) -> Unit,
+    onSetBiometricUnlockEnabled: (Boolean) -> Unit,
+    onOpenSetupPinWizard: () -> Unit,
+    onDisableAppLock: () -> Unit,
+    onOpenSafeVault: () -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            SettingsGroupCard(title = stringResource(R.string.settings_security_section)) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_app_lock)) },
+                    trailingContent = {
+                        Switch(
+                            checked = state.appLockEnabled,
+                            onCheckedChange = { wantEnable ->
+                                if (wantEnable && !state.hasPinConfigured) {
+                                    onOpenSetupPinWizard()
+                                } else {
+                                    onSetAppLockEnabled(wantEnable)
+                                }
+                            },
+                        )
+                    },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_biometric_unlock)) },
+                    trailingContent = {
+                        Switch(
+                            checked = state.biometricUnlockEnabled,
+                            enabled = state.hasPinConfigured,
+                            onCheckedChange = onSetBiometricUnlockEnabled,
+                        )
+                    },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_setup_change_pin)) },
+                    supportingContent = if (state.securityQuestionSummary.isNotBlank()) {
+                        { Text(stringResource(R.string.settings_change_question, state.securityQuestionSummary), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    } else null,
+                    modifier = Modifier.clickable(onClick = onOpenSetupPinWizard),
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.security_vault_title)) },
+                    supportingContent = { Text(stringResource(R.string.archive_items_count, state.vaultItemCount)) },
+                    modifier = Modifier.clickable(onClick = onOpenSafeVault),
+                )
+                if (state.hasPinConfigured) {
+                    HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                    ListItem(
+                        headlineContent = {
+                            Text(stringResource(R.string.settings_disable_lock), color = MaterialTheme.colorScheme.error)
+                        },
+                        modifier = Modifier.clickable(onClick = onDisableAppLock),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun languageDisplayName(tag: String): String {
     if (tag.isBlank()) return stringResource(R.string.opt_system_default)
     return SUPPORTED_LANGUAGES.firstOrNull { it.tag == tag }?.displayName ?: tag

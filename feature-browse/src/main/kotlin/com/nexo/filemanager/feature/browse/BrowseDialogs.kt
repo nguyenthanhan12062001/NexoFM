@@ -23,10 +23,15 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -181,6 +186,9 @@ internal fun EntryContextMenuSheet(
     onExtract: (() -> Unit)? = null,
     onCopyPath: () -> Unit,
     onPinFolder: () -> Unit,
+    isInVault: Boolean = false,
+    onPinHomeShortcut: () -> Unit = {},
+    onToggleVault: () -> Unit = {},
     onProperties: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -265,7 +273,23 @@ internal fun EntryContextMenuSheet(
                     leadingContent = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
                     modifier = Modifier.clickableRow { onDismiss(); onPinFolder() },
                 )
+                if (!entry.isSafUri) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.action_pin_home_shortcut)) },
+                        leadingContent = { Icon(Icons.Rounded.Home, contentDescription = null) },
+                        modifier = Modifier.clickableRow { onDismiss(); onPinHomeShortcut() },
+                    )
+                }
             }
+            ListItem(
+                headlineContent = {
+                    Text(stringResource(if (isInVault) R.string.action_remove_vault else R.string.action_add_vault))
+                },
+                leadingContent = {
+                    Icon(if (isInVault) Icons.Rounded.LockOpen else Icons.Rounded.Lock, contentDescription = null)
+                },
+                modifier = Modifier.clickableRow { onDismiss(); onToggleVault() },
+            )
             ListItem(
                 headlineContent = { Text(stringResource(R.string.browse_copy_path)) },
                 leadingContent = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
@@ -330,12 +354,14 @@ internal fun CompressDialog(
     initialName: String,
     destinationDir: String,
     onDismiss: () -> Unit,
-    onConfirm: (name: String, format: String, destDir: String) -> Unit,
+    onConfirm: (name: String, format: String, destDir: String, password: String?) -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
     var name by remember(initialName) { mutableStateOf(initialName) }
     var selectedFormat by remember { mutableStateOf("ZIP") }
     var destDir by remember(destinationDir) { mutableStateOf(destinationDir) }
+    var password by remember { mutableStateOf("") }
+    var pwdVisible by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -354,14 +380,36 @@ internal fun CompressDialog(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("ZIP").forEach { fmt ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf("ZIP", "7Z", "TAR", "TAR.GZ").forEach { fmt ->
                         FilterChip(
                             selected = selectedFormat == fmt,
                             onClick = { selectedFormat = fmt },
-                            label = { Text(fmt) },
+                            label = { Text(fmt, style = MaterialTheme.typography.labelSmall) },
                         )
                     }
+                }
+                if (selectedFormat == "ZIP") {
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text(stringResource(R.string.archive_password_optional)) },
+                        singleLine = true,
+                        visualTransformation = if (pwdVisible) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { pwdVisible = !pwdVisible }) {
+                                Icon(
+                                    if (pwdVisible) androidx.compose.material.icons.Icons.Rounded.VisibilityOff
+                                    else androidx.compose.material.icons.Icons.Rounded.Visibility,
+                                    contentDescription = null,
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
                 OutlinedTextField(
                     value = destDir,
@@ -378,11 +426,68 @@ internal fun CompressDialog(
                     if (name.isNotBlank()) {
                         val ext = selectedFormat.lowercase()
                         val finalName = if (name.endsWith(".$ext", ignoreCase = true)) name else "$name.$ext"
-                        onConfirm(finalName, selectedFormat, destDir.trim())
+                        onConfirm(
+                            finalName,
+                            selectedFormat,
+                            destDir.trim(),
+                            password.takeIf { it.isNotBlank() && selectedFormat == "ZIP" },
+                        )
                     }
                 }
             ) {
                 Text(stringResource(R.string.action_compress))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+internal fun ArchivePasswordPromptDialog(
+    archiveName: String,
+    onDismiss: () -> Unit,
+    onSubmit: (String) -> Unit,
+) {
+    BackHandler(onBack = onDismiss)
+    var pwd by remember { mutableStateOf("") }
+    var pwdVisible by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.archive_password_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "$archiveName · ${stringResource(R.string.archive_password_required_msg)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = pwd,
+                    onValueChange = { pwd = it },
+                    label = { Text(stringResource(R.string.archive_password_hint)) },
+                    singleLine = true,
+                    visualTransformation = if (pwdVisible) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { pwdVisible = !pwdVisible }) {
+                            Icon(
+                                if (pwdVisible) androidx.compose.material.icons.Icons.Rounded.VisibilityOff
+                                else androidx.compose.material.icons.Icons.Rounded.Visibility,
+                                contentDescription = null,
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { if (pwd.isNotEmpty()) onSubmit(pwd) }) {
+                Text(stringResource(R.string.viewer_unlock))
             }
         },
         dismissButton = {

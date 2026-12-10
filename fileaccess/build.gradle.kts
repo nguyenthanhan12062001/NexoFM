@@ -32,5 +32,12 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.rikka.shizuku.api)
     implementation(libs.rikka.shizuku.provider)
+    implementation(libs.commons.compress)
+    implementation(libs.tukaani.xz)
+    implementation(libs.zip4j)
+    implementation(libs.junrar)
+    implementation(libs.commons.net)
+    implementation(libs.jsch)
+    implementation(libs.smbj)
     testImplementation(libs.junit)
 }
