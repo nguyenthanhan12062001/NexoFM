@@ -3,31 +3,31 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "2.6.0",
-    "versionCode": 20602,
+    "versionName": "2.6.1",
+    "versionCode": 20603,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-09",
-    "tag": "v2.6.0",
+    "tag": "v2.6.1",
     "status": "released",
-    "apkName": "nexo-file-stable-2.6.0.apk",
+    "apkName": "nexo-file-stable-2.6.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 2.6.0: Hoàn thiện toàn diện 7 nhóm tính năng nâng cao (Storage Analyzer, Rich File Viewers cho Markdown/.jks/.p12/Hex/PDF, Multi-Format Archives AES-256 ZIP/7Z/TAR/RAR4, Multi-Tab & Dual-Pane Browsing, Power Tools & Batch Rename, Wi-Fi Share & LAN/SFTP/WebDAV/SMB clients, Biometric + PIN lock với Quick-Peek & Câu hỏi bảo mật phục hồi, Safe Vault, App Manager và tích hợp OS Intents hoàn chỉnh).",
-      "en": "Release 2.6.0: Comprehensive power-user suite integration including Storage Analyzer, Rich File Viewers (.md, .jks, .p12, Hex, PDF), Multi-Format Archives (AES-256 ZIP, 7Z, TAR, RAR4), Multi-Tab & Dual-Pane Browsing, Batch Rename & Deep Properties, Wi-Fi Share & LAN (FTP, SFTP, WebDAV, SMB), Biometric + PIN Lock with Quick-Peek & Security Question Recovery, Safe Vault, App Manager, and OS Intents."
+      "vi": "Phiên bản 2.6.1: Khắc phục triệt để lỗi UnsatisfiedLinkError với cơ chế tự động chuyển đổi an toàn (fallback) cho JNI NativeCore và tối ưu hóa độ ổn định toàn hệ thống.",
+      "en": "Release 2.6.1: Fixed JNI UnsatisfiedLinkError issues with robust graceful fallback in NativeCore and general system stability enhancements."
     }
   },
   "beta": {
-    "versionName": "2.7.0-beta.1",
-    "versionCode": 20701,
+    "versionName": "2.7.0-beta.2",
+    "versionCode": 20702,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-09",
-    "tag": "v2.7.0-beta.1",
+    "tag": "v2.7.0-beta.2",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-2.7.0-beta.1.apk",
+    "apkName": "nexo-file-beta-2.7.0-beta.2.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 2.7.0-beta.1: Tiếp tục tối ưu hiệu năng bộ nhớ cache, tốc độ duyệt tệp đa luồng và đồng bộ giao diện cài đặt.",
-      "en": "Beta 2.7.0-beta.1: Continued performance optimizations for caching, multi-threaded directory scanning, and streamlined settings."
+      "vi": "Bản thử nghiệm 2.7.0-beta.2: Cải tiến JNI native fallback và tối ưu hóa hiệu năng bộ nhớ cache.",
+      "en": "Beta 2.7.0-beta.2: Improved JNI native fallback mechanisms and cache performance optimizations."
     }
   },
   "history": [
@@ -190,6 +190,22 @@
       "releaseDate": "2026-12-09",
       "tag": "v2.7.0-beta.1",
       "notes": "Beta 2.7.0 series for caching performance and multi-threaded directory optimization."
+    },
+    {
+      "channel": "stable",
+      "versionName": "2.6.1",
+      "versionCode": 20603,
+      "releaseDate": "2026-12-09",
+      "tag": "v2.6.1",
+      "notes": "Fixed JNI UnsatisfiedLinkError issues with robust graceful fallback in NativeCore and general stability fixes."
+    },
+    {
+      "channel": "beta",
+      "versionName": "2.7.0-beta.2",
+      "versionCode": 20702,
+      "releaseDate": "2026-12-09",
+      "tag": "v2.7.0-beta.2",
+      "notes": "Beta 2.7.0-beta.2 with enhanced JNI safety fallbacks and performance tuning."
     }
   ]
 }

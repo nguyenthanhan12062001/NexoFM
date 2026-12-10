@@ -7,8 +7,12 @@ import com.nexo.filemanager.core.model.FileEntry
 import com.nexo.filemanager.core.model.FolderUsageNode
 import com.nexo.filemanager.core.model.StorageAnalysisSnapshot
 import com.nexo.filemanager.nativecore.NativeCore
+import com.nexo.filemanager.nativecore.ScannedTreeDirBlock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.Files
@@ -28,72 +32,101 @@ class StorageAnalyzerEngine {
         }
 
         val immediateChildren = root.listFiles().orEmpty()
-        val rawFolderStats = ArrayList<Triple<File, Long, Pair<Long, Long>>>()
-        val categoryTotals = mutableMapOf<FileCategory, Long>()
         val allRegularFiles = ArrayList<FileEntry>(4096)
+        val categoryTotals = mutableMapOf<FileCategory, Long>()
         val emptyFolders = ArrayList<String>()
 
-        var rootDirectFilesBytes = 0L
-
+        // Map from top-level child absolutePath -> [bytes, fileCount, dirCount]
+        val topLevelStats = mutableMapOf<String, LongArray>()
         for (child in immediateChildren) {
-            coroutineContext.ensureActive()
             if (!includeHidden && child.name.startsWith(".")) continue
             if (Files.isSymbolicLink(child.toPath())) continue
-
             if (child.isDirectory) {
-                onProgress(child.name)
-                val stats = NativeCore.computeRecursiveStats(child.absolutePath, includeHidden)
-                rawFolderStats.add(Triple(child, stats.totalBytes, stats.fileCount to stats.dirCount))
-            } else if (child.isFile) {
-                val len = child.length()
-                rootDirectFilesBytes += len
-                val entry = toFileEntry(child, len)
-                allRegularFiles.add(entry)
-                categoryTotals[entry.category] = (categoryTotals[entry.category] ?: 0L) + len
+                topLevelStats[child.absolutePath] = longArrayOf(0L, 0L, 0L)
             }
         }
 
-        // Single iterative walk inside immediate folders to collect file metadata, empty dirs, category sizes
-        val stack = ArrayDeque<File>()
-        for ((dir, _, _) in rawFolderStats) {
-            stack.addLast(dir)
+        val outChannel = Channel<List<ScannedTreeDirBlock>>(Channel.BUFFERED)
+        val scanJob = coroutineScope {
+            launch(Dispatchers.IO) {
+                NativeCore.scanTreeToChannel(
+                    rootPath = rootPath,
+                    includeHidden = includeHidden,
+                    skipAndroidDir = false,
+                    excludedPrefixes = emptyList(),
+                    knownDirMtimes = emptyMap(),
+                    outChannel = outChannel,
+                    workerThreads = 4,
+                )
+                outChannel.close()
+            }
         }
-        while (stack.isNotEmpty()) {
+
+        for (blocks in outChannel) {
             coroutineContext.ensureActive()
-            val dir = stack.removeLast()
-            val children = dir.listFiles() ?: continue
-            var visibleChildCount = 0
-            for (c in children) {
-                if (!includeHidden && c.name.startsWith(".")) continue
-                if (Files.isSymbolicLink(c.toPath())) continue
-                visibleChildCount++
-                if (c.isDirectory) {
-                    stack.addLast(c)
-                } else if (c.isFile) {
-                    val len = c.length()
-                    val entry = toFileEntry(c, len)
-                    allRegularFiles.add(entry)
-                    categoryTotals[entry.category] = (categoryTotals[entry.category] ?: 0L) + len
+            for (block in blocks) {
+                val parentPath = block.parentPath
+                onProgress(File(parentPath).name.ifBlank { parentPath })
+
+                var visibleCount = 0
+                for (entry in block.entries) {
+                    if (!includeHidden && entry.isHidden) continue
+                    visibleCount++
+                    if (entry.isDirectory) {
+                        for ((topPath, stats) in topLevelStats) {
+                            if (parentPath == topPath || parentPath.startsWith("$topPath/")) {
+                                stats[2]++ // dir count
+                            }
+                        }
+                    } else {
+                        val fullPath = "$parentPath${if (parentPath.endsWith("/")) "" else "/"}${entry.name}"
+                        val ext = FileClassifier.extractExtension(entry.name, false)
+                        val (cat, mime) = FileClassifier.classifyAndMimeNormalized(ext, false)
+                        val fileEntry = FileEntry(
+                            volumeId = "internal",
+                            parentPath = parentPath,
+                            name = entry.name,
+                            path = fullPath,
+                            extension = ext,
+                            sizeBytes = entry.sizeBytes,
+                            modifiedAtMillis = entry.modifiedAtMillis,
+                            isDirectory = false,
+                            isHidden = entry.isHidden,
+                            category = cat,
+                            mimeType = mime,
+                        )
+                        allRegularFiles.add(fileEntry)
+                        categoryTotals[cat] = (categoryTotals[cat] ?: 0L) + entry.sizeBytes
+
+                        for ((topPath, stats) in topLevelStats) {
+                            if (parentPath == topPath || parentPath.startsWith("$topPath/")) {
+                                stats[0] += entry.sizeBytes
+                                stats[1]++ // file count
+                            }
+                        }
+                    }
+                }
+                if (visibleCount == 0 && emptyFolders.size < 200 && parentPath != rootPath) {
+                    emptyFolders.add(parentPath)
                 }
             }
-            if (visibleChildCount == 0 && emptyFolders.size < 200) {
-                emptyFolders.add(dir.absolutePath)
-            }
         }
+        scanJob.join()
 
-        val totalScannedBytes = (rawFolderStats.sumOf { it.second } + rootDirectFilesBytes).coerceAtLeast(1L)
-        val folderNodes = rawFolderStats
-            .sortedByDescending { it.second }
-            .map { (dir, bytes, counts) ->
+        val totalScannedBytes = topLevelStats.values.sumOf { it[0] }.coerceAtLeast(1L)
+        val folderNodes = topLevelStats.entries
+            .map { (path, stats) ->
+                val f = File(path)
                 FolderUsageNode(
-                    path = dir.absolutePath,
-                    name = dir.name,
-                    totalBytes = bytes,
-                    fileCount = counts.first,
-                    dirCount = counts.second,
-                    fraction = (bytes.toDouble() / totalScannedBytes.toDouble()).toFloat().coerceIn(0f, 1f),
+                    path = path,
+                    name = f.name,
+                    totalBytes = stats[0],
+                    fileCount = stats[1],
+                    dirCount = stats[2],
+                    fraction = (stats[0].toDouble() / totalScannedBytes.toDouble()).toFloat().coerceIn(0f, 1f),
                 )
             }
+            .sortedByDescending { it.totalBytes }
 
         val largeFiles = allRegularFiles
             .filter { it.sizeBytes >= largeFileThresholdBytes }
@@ -105,9 +138,6 @@ class StorageAnalyzerEngine {
             .sortedByDescending { it.sizeBytes }
             .take(150)
 
-        // 2-stage duplicate finder:
-        // Stage 1: Exact file size grouping (>= 1 KB)
-        // Stage 2: Native C++ head+tail sampling hash -> Stage 3: Full FNV64 verification
         onProgress("Duplicates")
         val sizeGroups = allRegularFiles
             .filter { it.sizeBytes >= 1024L }
@@ -125,7 +155,6 @@ class StorageAnalyzerEngine {
             for (candidateGroup in headTailBuckets) {
                 coroutineContext.ensureActive()
                 val fullHashBuckets = candidateGroup.groupBy { entry ->
-                    // Cap full hash at 64 MB for instant responsiveness if huge videos collide head/tail, or -1 for <= 64 MB
                     val maxBytes = if (entry.sizeBytes <= 64L * 1024L * 1024L) -1L else 64L * 1024L * 1024L
                     NativeCore.fastHash64(entry.path, maxBytes)
                 }.filterValues { it.size >= 2 }
@@ -155,25 +184,6 @@ class StorageAnalyzerEngine {
             apkFiles = apkFiles,
             emptyFolders = emptyFolders,
             categorySizes = categoryTotals,
-        )
-    }
-
-    private fun toFileEntry(file: File, size: Long): FileEntry {
-        val name = file.name
-        val ext = FileClassifier.extractExtension(name, false)
-        val (cat, mime) = FileClassifier.classifyAndMimeNormalized(ext, false)
-        return FileEntry(
-            volumeId = "internal",
-            parentPath = file.parent ?: "/",
-            name = name,
-            path = file.absolutePath,
-            extension = ext,
-            sizeBytes = size,
-            modifiedAtMillis = file.lastModified(),
-            isDirectory = false,
-            isHidden = name.startsWith("."),
-            category = cat,
-            mimeType = mime,
         )
     }
 }
