@@ -3,31 +3,31 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "2.10.0",
-    "versionCode": 21002,
+    "versionName": "2.11.0",
+    "versionCode": 21102,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-10",
-    "tag": "v2.10.0",
+    "tag": "v2.11.0",
     "status": "released",
-    "apkName": "nexo-file-stable-2.10.0.apk",
+    "apkName": "nexo-file-stable-2.11.0.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 2.10.0: Tối ưu toàn diện dung lượng ứng dụng & dữ liệu người dùng — bật R8 thu gọn mã & tài nguyên cho bản phát hành (giảm DEX từ ~72.7 MB xuống ~10.5 MB) và lọc ABI (`arm64-v8a`, `armeabi-v7a`), tự động dọn gói APK/.part cũ sau khi cập nhật OTA, giới hạn dung lượng bộ nhớ đệm đĩa (Coil 48 MB, Thumbnail 36 MB/1.000 tệp, xem trước lưu trữ 24 MB), bật SQLite `auto_vacuum = INCREMENTAL` + cắt gọn WAL sau lập chỉ mục, đặt Thùng rác tại `.NexoTrash` trên bộ nhớ dùng chung thay vì nhân bản vào dữ liệu ứng dụng, loại trừ DB/Thùng rác khỏi Auto Backup và nâng cấp nút Xóa bộ nhớ đệm dọn sạch toàn bộ cache trên đĩa.",
-      "en": "Release 2.10.0: Major app & user-data storage bloat overhaul — enabled release R8 shrinking & resource optimization (cutting DEX from ~72.7 MB to ~10.5 MB) with ABI splits (`arm64-v8a`, `armeabi-v7a`), automatic cleanup of installed/stale OTA APKs and `.part` files on startup, strict disk cache quotas (Coil 48 MB, Thumbnails 36 MB / 1,000 files, Archive previews 24 MB), SQLite incremental `auto_vacuum` + WAL truncation, shared-storage `.NexoTrash` placement with orphan reconciliation, Auto Backup exclusions for index/trash, and real disk-backed Clear Cache."
+      "vi": "Phiên bản 2.11.0: Ra mắt Hệ thống Plugin & Background Runtime — chuyển toàn bộ Power Tools thành Built-in Plugins với Plugin Center, bổ sung Web Server Plugin hỗ trợ Static Hosting và PHP 8.3.17 CGI Hosting kèm SQLite/PDO_SQLITE (đóng gói sẵn `libphp_cgi.so` ARM64 & ARMv7), quản lý tác vụ chạy nền độc lập, khóa truy cập Safe Vault khi vô hiệu hóa plugin và tự động đồng bộ `.so` qua GitHub Actions CI.",
+      "en": "Release 2.11.0: Introduced Nexo File Plugin System & Background Runtime — converted Power Tools into Built-in Plugins managed via Plugin Center, added Web Server Plugin supporting Static Hosting and PHP 8.3.17 CGI Hosting with SQLite/PDO_SQLITE (bundled ARM64 & ARMv7 `libphp_cgi.so`), persistent background runtime orchestration, strict Safe Vault gating when disabled, and automated CI `.so` artifact synchronization."
     }
   },
   "beta": {
-    "versionName": "2.11.0-beta.1",
-    "versionCode": 21101,
+    "versionName": "2.12.0-beta.1",
+    "versionCode": 21201,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-10",
-    "tag": "v2.11.0-beta.1",
+    "tag": "v2.12.0-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-2.11.0-beta.1.apk",
+    "apkName": "nexo-file-beta-2.12.0-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 2.11.0-beta.1: Đồng bộ toàn bộ tối ưu chống phình dung lượng app & dữ liệu người dùng v2.10.0 (R8 release shrink, tự dọn APK auto-update, giới hạn cache đĩa, SQLite auto_vacuum + WAL truncation, Thùng rác dùng chung `.NexoTrash`).",
-      "en": "Beta 2.11.0-beta.1: Syncs all v2.10.0 app and user-data bloat optimizations (release R8 shrinking, automatic OTA APK cleanup, bounded disk caches, SQLite incremental auto_vacuum + WAL truncation, and shared `.NexoTrash` storage)."
+      "vi": "Bản thử nghiệm 2.12.0-beta.1: Đồng bộ Hệ thống Plugin v2.11.0, Web Server Static + PHP 8.3.17 (PDO_SQLITE + OpenSSL), Background Runtime và tự động push các tệp `.so` (`libnexo_native.so`, `libphp_cgi.so`) sau khi build.",
+      "en": "Beta 2.12.0-beta.1: Syncs v2.11.0 Plugin System, Web Server Static + PHP 8.3.17 (PDO_SQLITE + OpenSSL), Background Runtime, and automated repository push for compiled `.so` libraries (`libnexo_native.so`, `libphp_cgi.so`)."
     }
   },
   "history": [
@@ -302,6 +302,22 @@
       "releaseDate": "2026-12-10",
       "tag": "v2.11.0-beta.1",
       "notes": "Beta 2.11.0-beta.1 syncing all v2.10.0 R8 shrinking, OTA APK cleanup, bounded disk cache, SQLite compaction, and shared .NexoTrash optimizations."
+    },
+    {
+      "channel": "stable",
+      "versionName": "2.11.0",
+      "versionCode": 21102,
+      "releaseDate": "2026-12-10",
+      "tag": "v2.11.0",
+      "notes": "Introduced Nexo File Plugin System & Background Runtime with Plugin Center, Web Server Plugin (Static + PHP 8.3.17 CGI with PDO_SQLITE & OpenSSL), Safe Vault disable gating, and automated CI .so artifact push."
+    },
+    {
+      "channel": "beta",
+      "versionName": "2.12.0-beta.1",
+      "versionCode": 21201,
+      "releaseDate": "2026-12-10",
+      "tag": "v2.12.0-beta.1",
+      "notes": "Beta 2.12.0-beta.1 syncing v2.11.0 Plugin System, PHP 8.3.17 CGI Web Server, Background Runtime, and automated .so repo synchronization."
     }
   ]
 }

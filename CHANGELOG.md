@@ -2,6 +2,10 @@
 
 _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `stable` hoàn toàn tách biệt._
 
+## 2.11.0 (Code: 21102) — 2026-12-10
+- **Kênh:** `stable` · **Tag:** `v2.11.0`
+- Introduced Nexo File Plugin System & Background Runtime with Plugin Center, Web Server Plugin (Static + PHP 8.3.17 CGI with PDO_SQLITE & OpenSSL), Safe Vault disable gating, and automated CI .so artifact push.
+
 ## 2.10.0 (Code: 21002) — 2026-12-10
 - **Kênh:** `stable` · **Tag:** `v2.10.0`
 - App & user-data storage optimization: release R8 shrinking (72.7 MB -> 10.5 MB DEX) with ABI filters, automatic OTA APK/.part cleanup, bounded disk caches (Coil 48 MB, Thumbnails 36 MB, Archive preview 24 MB), SQLite incremental auto_vacuum & WAL truncation, shared .NexoTrash placement + orphan cleanup, backup exclusions, and real disk-backed Clear Cache.

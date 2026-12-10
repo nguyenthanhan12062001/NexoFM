@@ -6,8 +6,8 @@
 - **Tên ứng dụng:** Nexo File (`applicationId = "com.nexo.filemanager.an"`, `namespace = "com.example"`)
 - **Tác giả:** Nguyen Thanh An (`thanhann224@gmail.com`) · Repo: `nguyenthanhan12062001/NexoFM`
 - **Phiên bản hiện tại (`version.json`):**
-  - `stable`: **2.10.0** (`versionCode = 21002`)
-  - `beta`: **2.11.0-beta.1** (`versionCode = 21101`)
+  - `stable`: **2.11.0** (`versionCode = 21102`)
+  - `beta`: **2.12.0-beta.1** (`versionCode = 21201`)
   - *Lưu ý:* `app/build.gradle.kts` đọc `versionName`/`versionCode` từ `version.json`. Khi nâng version chạy `./gradlew validateVersionHistory generateChangelog` để đồng bộ `CHANGELOG.md` và `CHANGELOG_BETA.md`.
 
 ## 2. Kiến trúc Module & Công nghệ

@@ -2,6 +2,10 @@
 
 _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `beta` hoàn toàn tách biệt._
 
+## 2.12.0-beta.1 (Code: 21201) — 2026-12-10
+- **Kênh:** `beta` · **Tag:** `v2.12.0-beta.1`
+- Beta 2.12.0-beta.1 syncing v2.11.0 Plugin System, PHP 8.3.17 CGI Web Server, Background Runtime, and automated .so repo synchronization.
+
 ## 2.11.0-beta.1 (Code: 21101) — 2026-12-10
 - **Kênh:** `beta` · **Tag:** `v2.11.0-beta.1`
 - Beta 2.11.0-beta.1 syncing all v2.10.0 R8 shrinking, OTA APK cleanup, bounded disk cache, SQLite compaction, and shared .NexoTrash optimizations.

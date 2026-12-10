@@ -14,6 +14,7 @@ ANDROID_API="${ANDROID_API:-26}"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OUT_JNILIBS="${ROOT_DIR}/app/src/main/jniLibs"
+STAMP_FILE="${ROOT_DIR}/app/php-runtime.stamp"
 WORK_DIR="${WORK_DIR:-${RUNNER_TEMP:-/tmp}/nexo-php-build}"
 SRC_DIR="${WORK_DIR}/src"
 
@@ -275,6 +276,29 @@ if old in src:
 PY
   fi
 
+  # Android NDK (API 26) lacks fopencookie (added in API 32), so PHP selects funopen().
+  # Bionic's funopen() expects `fpos_t (*)(void *, fpos_t, int)`, whereas PHP 8.3 defines
+  # stream_cookie_seeker(void *cookie, zend_off_t position, int whence). On 32-bit armeabi-v7a,
+  # fpos_t is long while zend_off_t is int, triggering -Wincompatible-function-pointer-types.
+  if grep -qE '^#define HAVE_FUNOPEN 1' main/php_config.h && ! grep -qE '^#define HAVE_FOPENCOOKIE 1' main/php_config.h; then
+    echo "==> [${abi}] Aligning stream_cookie_seeker() parameter type with Bionic funopen() in main/streams/cast.c"
+    python3 - <<'PY'
+import re
+from pathlib import Path
+
+cast_path = Path("main/streams/cast.c")
+src = cast_path.read_text(encoding="utf-8")
+pattern = re.compile(
+    r"(static\s+(?:fpos_t|PHP_FPOS_T)\s+stream_cookie_seeker\s*\(\s*void\s*\*\s*\w+\s*,\s*)zend_off_t(\s+\w+\s*,\s*int\s+\w+\s*\))"
+)
+updated, count = pattern.subn(r"\1fpos_t\2", src, count=1)
+if count == 0 and not re.search(r"stream_cookie_seeker\s*\(\s*void\s*\*\s*\w+\s*,\s*fpos_t\s+", src):
+    raise SystemExit("ERROR: Could not locate funopen stream_cookie_seeker signature in main/streams/cast.c")
+if count > 0:
+    cast_path.write_text(updated, encoding="utf-8")
+PY
+  fi
+
   make -j"${NCPU}" cgi
   "${STRIP}" --strip-unneeded sapi/cgi/php-cgi
 
@@ -286,12 +310,25 @@ PY
   popd >/dev/null
 }
 
+SCRIPT_HASH="$(sha256sum "${BASH_SOURCE[0]}" | awk '{print $1}')"
+EXPECTED_STAMP="php=${PHP_VERSION};openssl=${OPENSSL_VERSION};sqlite=${SQLITE_AUTOCONF_VERSION};zlib=${ZLIB_VERSION};api=${ANDROID_API};ndk=$(basename "${NDK_HOME%/}");script=${SCRIPT_HASH}"
+CURRENT_STAMP=""
+if [[ -f "${STAMP_FILE}" ]]; then
+  CURRENT_STAMP="$(cat "${STAMP_FILE}")"
+fi
+
+REBUILT_ANY=false
 for target_abi in arm64-v8a armeabi-v7a; do
-  if [[ -x "${OUT_JNILIBS}/${target_abi}/libphp_cgi.so" ]]; then
-    echo "==> [${target_abi}] Cached libphp_cgi.so already present, skipping rebuild."
+  if [[ "${FORCE_PHP_BUILD:-false}" != "true" && -x "${OUT_JNILIBS}/${target_abi}/libphp_cgi.so" && "${CURRENT_STAMP}" == "${EXPECTED_STAMP}" ]]; then
+    echo "==> [${target_abi}] Up-to-date libphp_cgi.so already present, skipping rebuild."
   else
     build_abi "${target_abi}"
+    REBUILT_ANY=true
   fi
 done
+
+if [[ "${REBUILT_ANY}" == "true" || "${CURRENT_STAMP}" != "${EXPECTED_STAMP}" ]]; then
+  printf '%s\n' "${EXPECTED_STAMP}" > "${STAMP_FILE}"
+fi
 
 echo "==> PHP cross-compile completed successfully."
