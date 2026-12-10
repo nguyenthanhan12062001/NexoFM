@@ -2,6 +2,10 @@
 
 _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `stable` hoàn toàn tách biệt._
 
+## 2.10.0 (Code: 21002) — 2026-12-10
+- **Kênh:** `stable` · **Tag:** `v2.10.0`
+- App & user-data storage optimization: release R8 shrinking (72.7 MB -> 10.5 MB DEX) with ABI filters, automatic OTA APK/.part cleanup, bounded disk caches (Coil 48 MB, Thumbnails 36 MB, Archive preview 24 MB), SQLite incremental auto_vacuum & WAL truncation, shared .NexoTrash placement + orphan cleanup, backup exclusions, and real disk-backed Clear Cache.
+
 ## 2.9.0 (Code: 20902) — 2026-12-10
 - **Kênh:** `stable` · **Tag:** `v2.9.0`
 - Overhauled video player with TextureView aspect-ratio fix, rotation-aware sizing, Fit/Crop toggle, ±10s double-tap seek, 0.5x–2x speed, mute/loop, pinch zoom, and auto-hiding controls; upgraded image gallery with conflict-free zoom/swipe, prefetching, 90° rotation, EXIF details, and fullscreen chrome.

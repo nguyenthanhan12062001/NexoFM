@@ -6,8 +6,8 @@
 - **Tên ứng dụng:** Nexo File (`applicationId = "com.nexo.filemanager.an"`, `namespace = "com.example"`)
 - **Tác giả:** Nguyen Thanh An (`thanhann224@gmail.com`) · Repo: `nguyenthanhan12062001/NexoFM`
 - **Phiên bản hiện tại (`version.json`):**
-  - `stable`: **2.9.0** (`versionCode = 20902`)
-  - `beta`: **2.10.0-beta.1** (`versionCode = 21001`)
+  - `stable`: **2.10.0** (`versionCode = 21002`)
+  - `beta`: **2.11.0-beta.1** (`versionCode = 21101`)
   - *Lưu ý:* `app/build.gradle.kts` đọc `versionName`/`versionCode` từ `version.json`. Khi nâng version chạy `./gradlew validateVersionHistory generateChangelog` để đồng bộ `CHANGELOG.md` và `CHANGELOG_BETA.md`.
 
 ## 2. Kiến trúc Module & Công nghệ
@@ -56,8 +56,10 @@
 10. **Khôi phục tất cả & Xóa tất cả trong Thùng rác:** Thêm nút **Khôi phục tất cả** (`restoreAllTrash`) và **Xóa tất cả** (`clearAllTrash` có hộp thoại xác nhận) trong `TrashDetailPage`.
 11. **Tùy chỉnh màu chủ đạo (Accent) & màu thư mục (ZArchiver-style):** Thêm bộ chọn swatches cho màu nút/toolbar (`toolbarColor`) và màu icon thư mục (`folderColor`) trong `SettingsSubPages.kt`, lưu qua `NexoPreferences` và áp dụng trực tiếp trong `NexoTheme.kt`.
 
-## 5. Khắc phục bổ sung (v2.8.0)
-- **Tự động lập chỉ mục khi khởi động lại app:** Đã sửa race condition trong `NexoMainViewModel.refreshEnvironmentAndIndex()` bằng cách chờ `dbInitJob.join()` trước khi kiểm tra `countTotalIndexedEntries() == 0L && last_completed_at == 0L` kèm cờ `hasEvaluatedInitialAutoIndex` để không quét lại trên các lần mở app sau.
+## 5. Khắc phục bổ sung (v2.8.0 – v2.10.0)
+- **Tự động lập chỉ mục khi khởi động lại app (v2.8.0):** Đã sửa race condition trong `NexoMainViewModel.refreshEnvironmentAndIndex()` bằng cách chờ `dbInitJob.join()` trước khi kiểm tra `countTotalIndexedEntries() == 0L && last_completed_at == 0L` kèm cờ `hasEvaluatedInitialAutoIndex` để không quét lại trên các lần mở app sau.
+- **Trình phát video & xem ảnh (v2.9.0):** Sửa lỗi kéo giãn tỷ lệ video bằng `TextureView` + `MediaMetadataRetriever` theo góc xoay, chế độ Fit/Crop, chạm đúp tua ±10s, tốc độ 0.5x–2x, phóng to chụm ngón; tối ưu `HorizontalPager` xem ảnh mượt & nạp trước ảnh kế tiếp.
+- **Chống phình dung lượng app & dữ liệu người dùng (v2.10.0 — chi tiết xem `kinhnghiem.md`):** Bật R8 shrink (`isMinifyEnabled`/`isShrinkResources`) + lọc ABI `arm64-v8a`/`armeabi-v7a` giảm DEX từ ~72.7 MB xuống ~10.5 MB; tự dọn APK/.part OTA cũ; giới hạn disk cache (Coil 48 MB, Thumbnail 36 MB, Archive preview 24 MB); bật SQLite `auto_vacuum = INCREMENTAL` + cắt WAL; chuyển Thùng rác sang `.NexoTrash` trên bộ nhớ dùng chung và nâng cấp nút Xóa bộ nhớ đệm dọn thật trên đĩa.
 
 ## 6. Quy ước & Kiểm thử
 - Không dùng mock data; giữ nguyên `signingConfigs` trong `app/build.gradle.kts` và `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API` trong `metadata.json`.

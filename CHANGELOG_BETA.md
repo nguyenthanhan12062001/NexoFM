@@ -2,6 +2,10 @@
 
 _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `beta` hoàn toàn tách biệt._
 
+## 2.11.0-beta.1 (Code: 21101) — 2026-12-10
+- **Kênh:** `beta` · **Tag:** `v2.11.0-beta.1`
+- Beta 2.11.0-beta.1 syncing all v2.10.0 R8 shrinking, OTA APK cleanup, bounded disk cache, SQLite compaction, and shared .NexoTrash optimizations.
+
 ## 2.10.0-beta.1 (Code: 21001) — 2026-12-10
 - **Kênh:** `beta` · **Tag:** `v2.10.0-beta.1`
 - Beta 2.10.0-beta.1 syncing all v2.9.0 video player aspect-ratio fixes and image gallery optimizations.
