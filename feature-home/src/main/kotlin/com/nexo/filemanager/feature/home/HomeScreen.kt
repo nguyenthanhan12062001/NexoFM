@@ -33,6 +33,8 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Lock
@@ -92,6 +94,11 @@ import com.nexo.filemanager.core.model.ShizukuAccessStatus
 import com.nexo.filemanager.core.model.ShizukuStatusSnapshot
 import com.nexo.filemanager.core.model.StorageSourceType
 import com.nexo.filemanager.core.model.StorageVolumeInfo
+import com.nexo.filemanager.core.plugin.BuiltInPluginIds
+import com.nexo.filemanager.core.plugin.PluginIconKey
+import com.nexo.filemanager.core.plugin.PluginMetadata
+import com.nexo.filemanager.core.plugin.PluginRecord
+import com.nexo.filemanager.core.plugin.PluginState
 import com.nexo.filemanager.designsystem.R
 import com.nexo.filemanager.designsystem.components.FeatureDiscoveryCoachmark
 import com.nexo.filemanager.designsystem.components.FileRowUiModel
@@ -118,6 +125,8 @@ data class HomeUiState(
     val showDiscoveryCoachmark: Boolean = false,
     val shizukuStatus: ShizukuStatusSnapshot = ShizukuStatusSnapshot(),
     val isWifiShareRunning: Boolean = false,
+    val isWebServerRunning: Boolean = false,
+    val enabledPlugins: List<PluginRecord> = emptyList(),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -144,6 +153,9 @@ fun HomeScreen(
     onOpenLanClients: () -> Unit = {},
     onOpenAppManager: () -> Unit = {},
     onOpenVault: () -> Unit = {},
+    onOpenWebServer: () -> Unit = {},
+    onOpenPluginCenter: () -> Unit = {},
+    onOpenPlugin: (String) -> Unit = {},
     categoryBreakdown: Map<FileCategory, Long> = emptyMap(),
     totalAnalyzedBytes: Long = 0L,
     isAnalyzingBreakdown: Boolean = false,
@@ -309,55 +321,85 @@ fun HomeScreen(
                 )
             }
 
-            // 3.5 Power Tools Strip
+            // 3.5 Power Tools Strip (driven by PluginRegistry)
             item(key = "power_tools_strip") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    NexoSectionHeader(title = stringResource(R.string.home_tools_section))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        item(key = "tool_analyzer") {
-                            PowerToolChipCard(
-                                icon = Icons.Rounded.Analytics,
-                                label = stringResource(R.string.tool_storage_analyzer),
-                                active = false,
-                                onClick = onOpenStorageAnalyzer,
-                                testTag = "home_tool_analyzer",
-                            )
+                    NexoSectionHeader(
+                        title = stringResource(R.string.home_tools_section),
+                        trailing = {
+                            TextButton(
+                                onClick = onOpenPluginCenter,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("home_plugin_center_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Extension,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.plugin_center_title),
+                                    maxLines = 1,
+                                )
+                            }
+                        },
+                    )
+                    if (state.enabledPlugins.isEmpty()) {
+                        NexoWorkspacePanel(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.medium)
+                                .clickable(onClick = onOpenPluginCenter)
+                                .testTag("home_plugins_empty_prompt"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Extension,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = stringResource(R.string.plugin_center_no_enabled_tools),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
-                        item(key = "tool_wifi") {
-                            PowerToolChipCard(
-                                icon = Icons.Rounded.WifiTethering,
-                                label = stringResource(R.string.tool_wifi_transfer),
-                                active = state.isWifiShareRunning,
-                                onClick = onOpenWifiTransfer,
-                                testTag = "home_tool_wifi",
-                            )
-                        }
-                        item(key = "tool_lan") {
-                            PowerToolChipCard(
-                                icon = Icons.Rounded.Lan,
-                                label = stringResource(R.string.tool_lan_client),
-                                active = false,
-                                onClick = onOpenLanClients,
-                                testTag = "home_tool_lan",
-                            )
-                        }
-                        item(key = "tool_apps") {
-                            PowerToolChipCard(
-                                icon = Icons.Rounded.Apps,
-                                label = stringResource(R.string.tool_app_manager),
-                                active = false,
-                                onClick = onOpenAppManager,
-                                testTag = "home_tool_apps",
-                            )
-                        }
-                        item(key = "tool_vault") {
-                            PowerToolChipCard(
-                                icon = Icons.Rounded.Lock,
-                                label = stringResource(R.string.tool_safe_vault),
-                                active = false,
-                                onClick = onOpenVault,
-                                testTag = "home_tool_vault",
-                            )
+                    } else {
+                        LazyRow(
+                            modifier = Modifier.testTag("home_power_tools_row"),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(state.enabledPlugins, key = { it.metadata.id }) { plugin ->
+                                val pluginId = plugin.metadata.id
+                                val isActive = plugin.isRunning ||
+                                    (pluginId == BuiltInPluginIds.WIFI_TRANSFER && state.isWifiShareRunning) ||
+                                    (pluginId == BuiltInPluginIds.WEB_SERVER && state.isWebServerRunning)
+                                PowerToolChipCard(
+                                    icon = pluginIconForKey(plugin.metadata.iconKey),
+                                    label = localizedPluginName(plugin.metadata),
+                                    active = isActive,
+                                    onClick = {
+                                        when (pluginId) {
+                                            BuiltInPluginIds.STORAGE_ANALYZER -> onOpenStorageAnalyzer()
+                                            BuiltInPluginIds.WIFI_TRANSFER -> onOpenWifiTransfer()
+                                            BuiltInPluginIds.LAN_CLIENT -> onOpenLanClients()
+                                            BuiltInPluginIds.APP_MANAGER -> onOpenAppManager()
+                                            BuiltInPluginIds.SAFE_VAULT -> onOpenVault()
+                                            BuiltInPluginIds.WEB_SERVER -> onOpenWebServer()
+                                            else -> onOpenPlugin(pluginId)
+                                        }
+                                    },
+                                    testTag = pluginChipTestTag(pluginId),
+                                )
+                            }
                         }
                     }
                 }
@@ -446,11 +488,13 @@ fun HomeScreen(
     }
 
     if (showStorageChartSheet) {
+        val canOpenAnalyzer = state.enabledPlugins.any { it.metadata.id == BuiltInPluginIds.STORAGE_ANALYZER }
         StorageDistributionSheet(
             volumes = state.volumes,
             categoryBreakdown = categoryBreakdown,
             totalAnalyzedBytes = totalAnalyzedBytes,
             isAnalyzing = isAnalyzingBreakdown,
+            showOpenAnalyzerButton = canOpenAnalyzer,
             onBrowseStorage = {
                 showStorageChartSheet = false
                 state.volumes.firstOrNull()?.let(onOpenVolume)
@@ -667,6 +711,7 @@ private fun StorageDistributionSheet(
     categoryBreakdown: Map<FileCategory, Long>,
     totalAnalyzedBytes: Long,
     isAnalyzing: Boolean,
+    showOpenAnalyzerButton: Boolean,
     onBrowseStorage: () -> Unit,
     onOpenAnalyzer: () -> Unit,
     onDismiss: () -> Unit,
@@ -843,20 +888,54 @@ private fun StorageDistributionSheet(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.home_browse_storage), maxLines = 1)
                 }
-                Button(
-                    onClick = onOpenAnalyzer,
-                    modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .testTag("chart_open_analyzer_button"),
-                ) {
-                    Icon(Icons.Rounded.Analytics, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.home_open_full_analyzer), maxLines = 1)
+                if (showOpenAnalyzerButton) {
+                    Button(
+                        onClick = onOpenAnalyzer,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("chart_open_analyzer_button"),
+                    ) {
+                        Icon(Icons.Rounded.Analytics, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.home_open_full_analyzer), maxLines = 1)
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun pluginIconForKey(key: PluginIconKey): androidx.compose.ui.graphics.vector.ImageVector = when (key) {
+    PluginIconKey.STORAGE_ANALYZER -> Icons.Rounded.Analytics
+    PluginIconKey.WIFI_TRANSFER -> Icons.Rounded.WifiTethering
+    PluginIconKey.LAN_CLIENT -> Icons.Rounded.Lan
+    PluginIconKey.APP_MANAGER -> Icons.Rounded.Apps
+    PluginIconKey.SAFE_VAULT -> Icons.Rounded.Lock
+    PluginIconKey.WEB_SERVER -> Icons.Rounded.Dns
+    PluginIconKey.EXTENSION -> Icons.Rounded.Extension
+}
+
+@Composable
+private fun localizedPluginName(metadata: PluginMetadata): String = when (metadata.id) {
+    BuiltInPluginIds.STORAGE_ANALYZER -> stringResource(R.string.tool_storage_analyzer)
+    BuiltInPluginIds.WIFI_TRANSFER -> stringResource(R.string.tool_wifi_transfer)
+    BuiltInPluginIds.LAN_CLIENT -> stringResource(R.string.tool_lan_client)
+    BuiltInPluginIds.APP_MANAGER -> stringResource(R.string.tool_app_manager)
+    BuiltInPluginIds.SAFE_VAULT -> stringResource(R.string.tool_safe_vault)
+    BuiltInPluginIds.WEB_SERVER -> stringResource(R.string.tool_web_server)
+    else -> metadata.defaultName
+}
+
+private fun pluginChipTestTag(pluginId: String): String = when (pluginId) {
+    BuiltInPluginIds.STORAGE_ANALYZER -> "home_tool_analyzer"
+    BuiltInPluginIds.WIFI_TRANSFER -> "home_tool_wifi"
+    BuiltInPluginIds.LAN_CLIENT -> "home_tool_lan"
+    BuiltInPluginIds.APP_MANAGER -> "home_tool_apps"
+    BuiltInPluginIds.SAFE_VAULT -> "home_tool_vault"
+    BuiltInPluginIds.WEB_SERVER -> "home_tool_web_server"
+    else -> "home_tool_$pluginId"
 }
 
 @Composable

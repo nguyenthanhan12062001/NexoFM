@@ -78,6 +78,7 @@ fun DeepPropertiesDialog(
     onCopyText: (String) -> Unit,
     onPinHomeShortcut: (FileEntry) -> Unit,
     onToggleVault: (FileEntry) -> Unit,
+    showVaultAction: Boolean = true,
     onDismiss: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
@@ -231,17 +232,19 @@ fun DeepPropertiesDialog(
                             Text(stringResource(R.string.action_pin_home_shortcut), style = MaterialTheme.typography.labelSmall)
                         }
                     }
-                    OutlinedButton(onClick = { onToggleVault(target) }) {
-                        Icon(
-                            if (isInVault) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            stringResource(if (isInVault) R.string.action_remove_vault else R.string.action_add_vault),
-                            style = MaterialTheme.typography.labelSmall,
-                        )
+                    if (showVaultAction) {
+                        OutlinedButton(onClick = { onToggleVault(target) }) {
+                            Icon(
+                                if (isInVault) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                stringResource(if (isInVault) R.string.action_remove_vault else R.string.action_add_vault),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
                     }
                 }
             }

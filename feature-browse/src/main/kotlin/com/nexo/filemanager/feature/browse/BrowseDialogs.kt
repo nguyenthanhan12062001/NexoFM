@@ -196,6 +196,7 @@ fun EntryContextMenuSheet(
     onCopyPath: () -> Unit,
     onPinFolder: () -> Unit = {},
     isInVault: Boolean = false,
+    showVaultAction: Boolean = true,
     onPinHomeShortcut: () -> Unit = {},
     onToggleVault: () -> Unit = {},
     onColorTag: (() -> Unit)? = null,
@@ -313,15 +314,17 @@ fun EntryContextMenuSheet(
                     )
                 }
             }
-            ListItem(
-                headlineContent = {
-                    Text(stringResource(if (isInVault) R.string.action_remove_vault else R.string.action_add_vault))
-                },
-                leadingContent = {
-                    Icon(if (isInVault) Icons.Rounded.LockOpen else Icons.Rounded.Lock, contentDescription = null)
-                },
-                modifier = Modifier.clickableRow { onDismiss(); onToggleVault() },
-            )
+            if (showVaultAction) {
+                ListItem(
+                    headlineContent = {
+                        Text(stringResource(if (isInVault) R.string.action_remove_vault else R.string.action_add_vault))
+                    },
+                    leadingContent = {
+                        Icon(if (isInVault) Icons.Rounded.LockOpen else Icons.Rounded.Lock, contentDescription = null)
+                    },
+                    modifier = Modifier.clickableRow { onDismiss(); onToggleVault() },
+                )
+            }
             ListItem(
                 headlineContent = { Text(stringResource(R.string.browse_copy_path)) },
                 leadingContent = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },

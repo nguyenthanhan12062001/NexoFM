@@ -124,3 +124,33 @@ jobs:
           else
             echo "Prebuilt .so libraries are already up to date."
           fi
+
+  verify-php-runtime:
+    name: Cross-Compile & Verify PHP 8.x Runtime
+    needs: validate-versions-and-workflows
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Android environment with NDK
+        uses: ./.github/actions/setup-android-env
+        with:
+          install-ndk: "true"
+          ndk-version: "27.2.12479018"
+
+      - name: Build & Verify PHP 8.x (ARM64 & ARMv7)
+        uses: ./.github/actions/build-php-runtime
+        with:
+          ndk-version: "27.2.12479018"
+
+      - name: Verify PHP ELF binaries and size
+        run: |
+          for abi in arm64-v8a armeabi-v7a; do
+            BIN="app/src/main/jniLibs/${abi}/libphp_cgi.so"
+            test -x "$BIN"
+            file "$BIN"
+            ls -lh "$BIN"
+          done
+

@@ -1522,8 +1522,19 @@ internal fun SecurityDetailPage(
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.security_vault_title)) },
-                    supportingContent = { Text(stringResource(R.string.archive_items_count, state.vaultItemCount)) },
-                    modifier = Modifier.clickable(onClick = onOpenSafeVault),
+                    supportingContent = {
+                        Text(
+                            if (state.isSafeVaultEnabled) {
+                                stringResource(R.string.archive_items_count, state.vaultItemCount)
+                            } else {
+                                stringResource(R.string.plugin_vault_disabled_hint)
+                            }
+                        )
+                    },
+                    modifier = Modifier
+                        .alpha(if (state.isSafeVaultEnabled) 1f else 0.5f)
+                        .then(if (state.isSafeVaultEnabled) Modifier.clickable(onClick = onOpenSafeVault) else Modifier)
+                        .testTag("settings_security_vault_item"),
                 )
                 if (state.hasPinConfigured) {
                     HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)

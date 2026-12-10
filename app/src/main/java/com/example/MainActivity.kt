@@ -104,11 +104,14 @@ import com.nexo.filemanager.feature.browse.DeepPropertiesDialog
 import com.nexo.filemanager.feature.browse.DestinationPickerDialog
 import com.nexo.filemanager.feature.browse.EntryContextMenuSheet
 import com.nexo.filemanager.feature.browse.ExtractActionDialog
+import com.nexo.filemanager.core.plugin.BuiltInPluginIds
 import com.nexo.filemanager.feature.browse.RichFileViewerDialog
 import com.nexo.filemanager.feature.browse.TextPromptDialog
 import com.nexo.filemanager.feature.home.HomeScreen
 import com.nexo.filemanager.feature.home.LanClientsModal
+import com.nexo.filemanager.feature.home.PluginCenterModal
 import com.nexo.filemanager.feature.home.StorageAnalyzerModal
+import com.nexo.filemanager.feature.home.WebServerModal
 import com.nexo.filemanager.feature.home.WifiTransferDialog
 import com.nexo.filemanager.feature.search.SearchScreen
 import com.nexo.filemanager.feature.settings.SettingsScreen
@@ -171,6 +174,9 @@ class MainActivity : FragmentActivity() {
             val installedApps by viewModel.installedApps.collectAsStateWithLifecycle()
             val appsLoading by viewModel.appsLoading.collectAsStateWithLifecycle()
             val showSystemApps by viewModel.showSystemApps.collectAsStateWithLifecycle()
+            val pluginRecords by viewModel.pluginRecords.collectAsStateWithLifecycle()
+            val webServerStatus by viewModel.webServerStatus.collectAsStateWithLifecycle()
+            val webServerLogs by viewModel.webServerLogs.collectAsStateWithLifecycle()
 
             val scope = rememberCoroutineScope()
             val snackbarHostState = remember { SnackbarHostState() }
@@ -182,8 +188,46 @@ class MainActivity : FragmentActivity() {
             var showLanClients by remember { mutableStateOf(false) }
             var showAppManager by remember { mutableStateOf(false) }
             var showSafeVault by remember { mutableStateOf(false) }
+            var showWebServer by remember { mutableStateOf(false) }
+            var showPluginCenter by remember { mutableStateOf(false) }
             var showSetupPinWizard by remember { mutableStateOf(false) }
             var showRecoverPin by remember { mutableStateOf(false) }
+
+            LaunchedEffect(pluginRecords) {
+                val disabled = pluginRecords.filterNot { it.enabled }.map { it.metadata.id }.toSet()
+                if (BuiltInPluginIds.STORAGE_ANALYZER in disabled) showStorageAnalyzer = false
+                if (BuiltInPluginIds.WIFI_TRANSFER in disabled) showWifiTransfer = false
+                if (BuiltInPluginIds.LAN_CLIENT in disabled) showLanClients = false
+                if (BuiltInPluginIds.APP_MANAGER in disabled) showAppManager = false
+                if (BuiltInPluginIds.SAFE_VAULT in disabled) showSafeVault = false
+                if (BuiltInPluginIds.WEB_SERVER in disabled) showWebServer = false
+            }
+
+            val openPluginById: (String) -> Unit = { pluginId ->
+                when (pluginId) {
+                    BuiltInPluginIds.STORAGE_ANALYZER -> if (viewModel.isPluginEnabled(pluginId)) {
+                        viewModel.runStorageAnalysis(forceFullScan = false)
+                        showStorageAnalyzer = true
+                    }
+                    BuiltInPluginIds.WIFI_TRANSFER -> if (viewModel.isPluginEnabled(pluginId)) {
+                        showWifiTransfer = true
+                    }
+                    BuiltInPluginIds.LAN_CLIENT -> if (viewModel.isPluginEnabled(pluginId)) {
+                        showLanClients = true
+                    }
+                    BuiltInPluginIds.APP_MANAGER -> if (viewModel.isPluginEnabled(pluginId)) {
+                        viewModel.loadInstalledApps(false)
+                        showAppManager = true
+                    }
+                    BuiltInPluginIds.SAFE_VAULT -> if (viewModel.isPluginEnabled(pluginId)) {
+                        showSafeVault = true
+                    }
+                    BuiltInPluginIds.WEB_SERVER -> if (viewModel.isPluginEnabled(pluginId)) {
+                        viewModel.refreshWebServerDiagnostics()
+                        showWebServer = true
+                    }
+                }
+            }
 
             val triggerBiometric: () -> Unit = {
                 val biometricManager = BiometricManager.from(this)
@@ -308,17 +352,14 @@ class MainActivity : FragmentActivity() {
                             },
                             onExitApp = { finish() },
                             viewModel = viewModel,
-                            onOpenStorageAnalyzer = {
-                                viewModel.runStorageAnalysis(forceFullScan = false)
-                                showStorageAnalyzer = true
-                            },
-                            onOpenWifiTransfer = { showWifiTransfer = true },
-                            onOpenLanClients = { showLanClients = true },
-                            onOpenAppManager = {
-                                viewModel.loadInstalledApps(false)
-                                showAppManager = true
-                            },
-                            onOpenVault = { showSafeVault = true },
+                            onOpenStorageAnalyzer = { openPluginById(BuiltInPluginIds.STORAGE_ANALYZER) },
+                            onOpenWifiTransfer = { openPluginById(BuiltInPluginIds.WIFI_TRANSFER) },
+                            onOpenLanClients = { openPluginById(BuiltInPluginIds.LAN_CLIENT) },
+                            onOpenAppManager = { openPluginById(BuiltInPluginIds.APP_MANAGER) },
+                            onOpenVault = { openPluginById(BuiltInPluginIds.SAFE_VAULT) },
+                            onOpenWebServer = { openPluginById(BuiltInPluginIds.WEB_SERVER) },
+                            onOpenPluginCenter = { showPluginCenter = true },
+                            onOpenPlugin = openPluginById,
                             onOpenSetupPinWizard = { showSetupPinWizard = true },
                         )
                     }
@@ -411,7 +452,7 @@ class MainActivity : FragmentActivity() {
                         )
                     }
 
-                    if (showSafeVault) {
+                    if (showSafeVault && viewModel.isPluginEnabled(BuiltInPluginIds.SAFE_VAULT)) {
                         SafeVaultModal(
                             vaultPaths = prefs.vaultPaths,
                             onOpenPath = { path ->
@@ -420,6 +461,46 @@ class MainActivity : FragmentActivity() {
                             },
                             onRemoveFromVault = { viewModel.removeFromVault(it) },
                             onDismiss = { showSafeVault = false },
+                        )
+                    }
+
+                    if (showWebServer && viewModel.isPluginEnabled(BuiltInPluginIds.WEB_SERVER)) {
+                        WebServerModal(
+                            status = webServerStatus,
+                            profiles = prefs.websiteProfiles,
+                            activeProfileId = prefs.activeWebsiteProfileId,
+                            logs = webServerLogs,
+                            currentBrowsePath = browseState.currentPath,
+                            onSelectProfile = { viewModel.selectActiveWebsiteProfile(it) },
+                            onSaveProfile = { profile, rawPassword ->
+                                viewModel.saveWebsiteProfile(profile, rawPassword)
+                            },
+                            onDeleteProfile = { viewModel.deleteWebsiteProfile(it) },
+                            onStartServer = { profileId -> viewModel.startWebServer(profileId) },
+                            onStopServer = { viewModel.stopWebServer() },
+                            onRefreshDiagnostics = { root -> viewModel.refreshWebServerDiagnostics(root) },
+                            onCreateSampleFiles = { root, mode -> viewModel.createSampleWebsiteFiles(root, mode) },
+                            onCreateSqliteDatabase = { root, dbName -> viewModel.createWebSqliteDatabase(root, dbName) },
+                            onClearLogs = { viewModel.clearWebServerLogs() },
+                            onCopyUrl = { url -> viewModel.copyPathToClipboard(url) },
+                            onOpenWebsiteRootInBrowse = { path -> viewModel.loadDirectory(path) },
+                            onDismiss = { showWebServer = false },
+                        )
+                    }
+
+                    if (showPluginCenter) {
+                        PluginCenterModal(
+                            plugins = pluginRecords,
+                            onTogglePlugin = { id, enabled -> viewModel.setPluginEnabled(id, enabled) },
+                            onOpenPlugin = openPluginById,
+                            onConfigurePlugin = { id ->
+                                if (id == BuiltInPluginIds.WEB_SERVER) {
+                                    openPluginById(id)
+                                } else {
+                                    openPluginById(id)
+                                }
+                            },
+                            onDismiss = { showPluginCenter = false },
                         )
                     }
 
@@ -504,6 +585,9 @@ private fun MainAppShell(
     onOpenLanClients: () -> Unit,
     onOpenAppManager: () -> Unit,
     onOpenVault: () -> Unit,
+    onOpenWebServer: () -> Unit,
+    onOpenPluginCenter: () -> Unit,
+    onOpenPlugin: (String) -> Unit,
     onOpenSetupPinWizard: () -> Unit,
 ) {
     val navController = rememberNavController()
@@ -800,6 +884,9 @@ private fun MainAppShell(
                             onOpenLanClients = onOpenLanClients,
                             onOpenAppManager = onOpenAppManager,
                             onOpenVault = onOpenVault,
+                            onOpenWebServer = onOpenWebServer,
+                            onOpenPluginCenter = onOpenPluginCenter,
+                            onOpenPlugin = onOpenPlugin,
                             categoryBreakdown = analyzerSnapshot.categorySizes,
                             totalAnalyzedBytes = analyzerSnapshot.totalScannedBytes,
                             isAnalyzingBreakdown = analyzerSnapshot.isScanning,
@@ -1060,6 +1147,7 @@ private fun MainAppShell(
                             onOpenSetupPinWizard = onOpenSetupPinWizard,
                             onDisableAppLock = { viewModel.disableAppLock() },
                             onOpenSafeVault = onOpenVault,
+                            onOpenPluginCenter = onOpenPluginCenter,
                         )
                     }
                 }
@@ -1182,6 +1270,7 @@ private fun MainAppShell(
                     target = target,
                     deepProps = browseState.deepProperties,
                     isInVault = target.path in browseState.vaultPaths,
+                    showVaultAction = browseState.isSafeVaultEnabled,
                     onComputeChecksums = { viewModel.computeEntryChecksums(it) },
                     onApplyChmod = { e, m -> viewModel.applyEntryChmod(e, m) },
                     onCopyText = { viewModel.copyPathToClipboard(it) },
@@ -1241,6 +1330,7 @@ private fun MainAppShell(
                     onCopyPath = { viewModel.copyPathToClipboard(target.path) },
                     onPinFolder = { viewModel.togglePinFolder(target.path) },
                     isInVault = target.path in browseState.vaultPaths,
+                    showVaultAction = browseState.isSafeVaultEnabled,
                     onPinHomeShortcut = { viewModel.pinFolderShortcut(target) },
                     onToggleVault = { viewModel.toggleVaultEntry(target) },
                     onProperties = { viewModel.loadDeepProperties(target) },

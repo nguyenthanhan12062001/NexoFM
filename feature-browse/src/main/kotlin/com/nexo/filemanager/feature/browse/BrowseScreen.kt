@@ -207,6 +207,7 @@ data class BrowseUiState(
     val deepPropertiesTarget: FileEntry? = null,
     val deepProperties: DeepFileProperties = DeepFileProperties(),
     val vaultPaths: Set<String> = emptySet(),
+    val isSafeVaultEnabled: Boolean = true,
     val showFolderSizes: Boolean = false,
     val folderDiffSnapshot: FolderDiffSnapshot? = null,
 )
@@ -1329,6 +1330,7 @@ fun BrowseScreen(
             onCopyPath = { onCopyPathToClipboard(target.path) },
             onPinFolder = { onTogglePinPath(target.path) },
             isInVault = target.path in state.vaultPaths,
+            showVaultAction = state.isSafeVaultEnabled,
             onPinHomeShortcut = { onPinHomeShortcut(target) },
             onToggleVault = { onToggleVault(target) },
             onColorTag = { colorTagTarget = target },

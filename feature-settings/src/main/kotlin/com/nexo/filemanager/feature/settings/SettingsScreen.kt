@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
@@ -182,6 +183,11 @@ data class SettingsUiState(
     val hasPinConfigured: Boolean = false,
     val securityQuestionSummary: String = "",
     val vaultItemCount: Int = 0,
+
+    // Plugins
+    val enabledPluginCount: Int = 6,
+    val totalPluginCount: Int = 6,
+    val isSafeVaultEnabled: Boolean = true,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -271,6 +277,7 @@ fun SettingsScreen(
     onOpenSetupPinWizard: () -> Unit = {},
     onDisableAppLock: () -> Unit = {},
     onOpenSafeVault: () -> Unit = {},
+    onOpenPluginCenter: () -> Unit = {},
 
     initialSubPage: SettingsSubPage = SettingsSubPage.HUB,
     modifier: Modifier = Modifier,
@@ -382,6 +389,7 @@ fun SettingsScreen(
                     val titleVerifyCopy = stringResource(R.string.settings_verify_copy)
                     val titleAccess = stringResource(R.string.settings_access_permissions)
                     val titleSecurity = stringResource(R.string.settings_security_section)
+                    val titlePluginCenter = stringResource(R.string.plugin_center_title)
                     val titleUpdates = stringResource(R.string.settings_updates)
                     val titleTrash = stringResource(R.string.settings_open_trash)
                     val titleAbout = stringResource(R.string.settings_about)
@@ -399,13 +407,14 @@ fun SettingsScreen(
                     val showVerifyCopy = matches("${titleVerifyCopy.lowercase()} verify copy checksum hash sao chép kiểm tra mã băm")
                     val showAccess = matches("${titleAccess.lowercase()} access permissions shizuku storage saf folder onboarding quyền truy cập bộ nhớ hướng dẫn")
                     val showSecurity = matches("${titleSecurity.lowercase()} security pin lock biometric fingerprint recovery question vault bảo mật khóa vân tay két an toàn")
+                    val showPluginCenter = matches("${titlePluginCenter.lowercase()} plugin plugins extension web server php sqlite analyzer wifi transfer lan vault app manager trung tâm tiện ích máy chủ")
 
                     val showUpdates = matches("${titleUpdates.lowercase()} updates channel github beta stable download apk cập nhật kênh tải")
                     val showTrash = matches("${titleTrash.lowercase()} trash delete restore retention thùng rác xóa khôi phục")
                     val showAbout = matches("${titleAbout.lowercase()} about author nguyen thanh an version license wipe data reset giới thiệu tác giả phiên bản xóa dữ liệu")
 
                     val showWorkspaceCard = showGeneral || showInterface || showFileMgmt || showComp || showLanguage
-                    val showSystemCard = showIndexing || showVerifyCopy || showAccess || showSecurity
+                    val showSystemCard = showIndexing || showVerifyCopy || showAccess || showSecurity || showPluginCenter
                     val showAppCard = showUpdates || showTrash || showAbout
 
                     val currentLang = languageDisplayName(state.selectedLanguageTag)
@@ -545,6 +554,22 @@ fun SettingsScreen(
                                             onClick = { activePage = SettingsSubPage.SECURITY },
                                             trailing = { Chevron() },
                                             modifier = Modifier.testTag("settings_security_card"),
+                                        )
+                                    }
+                                    if (showPluginCenter) {
+                                        if (hasPrev || showAccess || showSecurity) HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
+                                        SettingsRow(
+                                            icon = Icons.Rounded.Extension,
+                                            iconTint = MaterialTheme.colorScheme.primary,
+                                            title = titlePluginCenter,
+                                            subtitle = stringResource(
+                                                R.string.plugin_center_summary,
+                                                state.enabledPluginCount,
+                                                state.totalPluginCount,
+                                            ),
+                                            onClick = onOpenPluginCenter,
+                                            trailing = { Chevron() },
+                                            modifier = Modifier.testTag("settings_plugin_center_card"),
                                         )
                                     }
                                 }

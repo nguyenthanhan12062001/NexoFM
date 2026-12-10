@@ -92,6 +92,11 @@ jobs:
           ndk-version: "27.2.12479018"
           cmake-version: "3.22.1"
 
+      - name: Build & bundle PHP 8.x Runtime (ARM64 & ARMv7)
+        uses: ./.github/actions/build-php-runtime
+        with:
+          ndk-version: "27.2.12479018"
+
       - name: Validate version history before building
         run: |
           chmod +x gradlew

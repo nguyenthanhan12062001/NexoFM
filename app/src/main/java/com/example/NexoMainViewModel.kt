@@ -21,9 +21,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.example.plugins.BuiltInPluginCatalog
 import com.example.prefs.NexoAppPreferences
 import com.example.prefs.NexoPreferencesRepository
 import com.example.prefs.NexoSecurityManager
+import com.example.runtime.NexoRuntimeManager
 import coil.imageLoader
 import com.nexo.filemanager.core.format.ByteSizeFormatter
 import com.nexo.filemanager.core.format.FileClassifier
@@ -50,10 +52,18 @@ import com.nexo.filemanager.core.model.StorageVolumeInfo
 import com.nexo.filemanager.core.model.TrashEntry
 import com.nexo.filemanager.core.model.ViewMode
 import com.nexo.filemanager.core.model.WifiShareStatus
+import com.nexo.filemanager.core.plugin.BuiltInPluginIds
+import com.nexo.filemanager.core.plugin.PluginRecord
+import com.nexo.filemanager.core.plugin.PluginRegistry
 import com.nexo.filemanager.core.search.SearchQueryParser
 import com.nexo.filemanager.core.search.SearchScope
 import com.nexo.filemanager.core.versioning.UpdateChannel
 import com.nexo.filemanager.core.versioning.UpdateStatus
+import com.nexo.filemanager.core.webserver.WebAuthCredentialCodec
+import com.nexo.filemanager.core.webserver.WebHostingMode
+import com.nexo.filemanager.core.webserver.WebRequestLogEntry
+import com.nexo.filemanager.core.webserver.WebServerRuntimeStatus
+import com.nexo.filemanager.core.webserver.WebsiteProfile
 import com.nexo.filemanager.feature.browse.BrowseClipboardUi
 import com.nexo.filemanager.feature.browse.BrowseUiState
 import com.nexo.filemanager.feature.browse.ConflictPromptUi
@@ -73,6 +83,7 @@ import com.nexo.filemanager.fileaccess.PowerFileTools
 import com.nexo.filemanager.fileaccess.ShizukuManager
 import com.nexo.filemanager.fileaccess.ShizukuPathPolicy
 import com.nexo.filemanager.fileaccess.StorageSourceRegistry
+import com.nexo.filemanager.fileaccess.WebServerEngine
 import com.nexo.filemanager.index.CacheEngine
 import com.nexo.filemanager.index.IndexingEngine
 import com.nexo.filemanager.index.NexoIndexDatabase
@@ -80,7 +91,9 @@ import com.nexo.filemanager.index.StorageAnalyzerEngine
 import com.nexo.filemanager.nativecore.NativeCore
 import com.nexo.filemanager.orchestrator.CentralTaskOrchestrator
 import com.nexo.filemanager.orchestrator.FileErrorResolution
+import com.nexo.filemanager.orchestrator.ManagedRuntimeRecord
 import com.nexo.filemanager.orchestrator.ResourcePressure
+import com.nexo.filemanager.orchestrator.RuntimeRegistry
 import com.nexo.filemanager.orchestrator.TaskGroup
 import com.nexo.filemanager.orchestrator.TaskPriority
 import com.nexo.filemanager.orchestrator.TaskRecord
@@ -103,6 +116,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
@@ -213,6 +227,20 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
 
     val wifiShareStatus: StateFlow<WifiShareStatus> = WifiTransferService.server.status
 
+    val pluginRegistry = PluginRegistry()
+    val runtimeRegistry = RuntimeRegistry(pluginRegistry)
+    val runtimeManager = NexoRuntimeManager(
+        context = context,
+        pluginRegistry = pluginRegistry,
+        runtimeRegistry = runtimeRegistry,
+        scope = viewModelScope,
+    )
+    val webServerEngine: WebServerEngine = WebServerService.engine(context)
+    val pluginRecords: StateFlow<List<PluginRecord>> = pluginRegistry.plugins
+    val runtimeRecords: StateFlow<Map<String, ManagedRuntimeRecord>> = runtimeManager.runtimes
+    val webServerStatus: StateFlow<WebServerRuntimeStatus> = webServerEngine.status
+    val webServerLogs: StateFlow<List<WebRequestLogEntry>> = webServerEngine.logs
+
     private val _lanRawState = MutableStateFlow(LanBrowserUiState())
     val lanState: StateFlow<LanBrowserUiState> = combine(_lanRawState, appPrefs) { raw, prefs ->
         raw.copy(savedServers = prefs.lanConnections)
@@ -304,6 +332,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             backButtonBehavior = prefs.backButtonBehavior,
             pinnedFolders = pinned,
             vaultPaths = prefs.vaultPaths,
+            isSafeVaultEnabled = BuiltInPluginIds.SAFE_VAULT !in prefs.disabledPluginIds,
             showFolderSizes = prefs.showFolderSizes,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, BrowseUiState())
@@ -333,6 +362,8 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         appPrefs,
         shizukuStatus,
         wifiShareStatus,
+        pluginRecords,
+        webServerStatus,
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val vols = values[0] as List<StorageVolumeInfo>
@@ -348,6 +379,9 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         val prefs = values[7] as NexoAppPreferences
         val shizuku = values[8] as ShizukuStatusSnapshot
         val wifi = values[9] as WifiShareStatus
+        @Suppress("UNCHECKED_CAST")
+        val plugins = values[10] as List<PluginRecord>
+        val webStatus = values[11] as WebServerRuntimeStatus
 
         val banner = if (upd is UpdateStatus.UpdateAvailable) {
             val locCtx = localizedContext(prefs.languageTag)
@@ -369,6 +403,8 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             showDiscoveryCoachmark = prefs.onboardingCompleted && "home" !in prefs.discoveredFeatures,
             shizukuStatus = shizuku,
             isWifiShareRunning = wifi.isRunning,
+            isWebServerRunning = webStatus.isRunning,
+            enabledPlugins = plugins.filter { it.enabled },
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
 
@@ -379,6 +415,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         shizukuStatus,
         indexingEngine.progress,
         _hasPermission,
+        pluginRecords,
     ) { values ->
         val prefs = values[0] as NexoAppPreferences
         val upd = values[1] as UpdateStatus
@@ -387,6 +424,8 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         val shizuku = values[3] as ShizukuStatusSnapshot
         val idxProg = values[4] as com.nexo.filemanager.core.model.IndexProgress
         val hasPerm = values[5] as Boolean
+        @Suppress("UNCHECKED_CAST")
+        val plugins = values[6] as List<PluginRecord>
 
         SettingsUiState(
             themeMode = prefs.themeMode,
@@ -459,6 +498,10 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             hasPinConfigured = prefs.pinHash.isNotBlank(),
             securityQuestionSummary = prefs.securityQuestion,
             vaultItemCount = prefs.vaultPaths.size,
+
+            enabledPluginCount = plugins.count { it.enabled },
+            totalPluginCount = plugins.size,
+            isSafeVaultEnabled = BuiltInPluginIds.SAFE_VAULT !in prefs.disabledPluginIds,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SettingsUiState())
 
@@ -466,16 +509,57 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
     init {
+        runBlocking {
+            BuiltInPluginCatalog.registerAll(
+                registry = pluginRegistry,
+                disabledPluginIds = startupSnapshot.preferences.disabledPluginIds,
+                onStopWifiTransfer = { runtimeManager.stopWifiTransfer() },
+                onStopWebServer = { runtimeManager.stopWebServer() },
+                onDisableStorageAnalyzer = { cancelStorageAnalysis() },
+                onDisableLanClient = { disconnectLanServer() },
+            )
+        }
         viewModelScope.launch {
             var handledInitial = false
             prefsRepo.preferences.collect { loaded ->
                 _appPrefs.value = loaded
+                pluginRegistry.syncEnabledSet(loaded.disabledPluginIds)
                 if (!handledInitial) {
                     handledInitial = true
                     if (loaded.appLockEnabled && loaded.pinHash.isNotBlank()) {
                         _isAppLocked.value = true
                     }
                     _isPrefsReady.value = true
+                    val profiles = if (loaded.websiteProfiles.isEmpty()) {
+                        val defaultRoot = File(
+                            loaded.sourceDirectory.ifBlank { "/storage/emulated/0" },
+                            "NexoWeb",
+                        ).absolutePath
+                        val defaultSite = WebsiteProfile(
+                            id = "site_default",
+                            name = "Default Website",
+                            rootPath = defaultRoot,
+                            mode = WebHostingMode.STATIC,
+                            port = 8080,
+                            defaultDocument = "index.html",
+                        )
+                        prefsRepo.saveWebsiteProfiles(listOf(defaultSite), activeId = defaultSite.id)
+                        listOf(defaultSite)
+                    } else {
+                        loaded.websiteProfiles
+                    }
+                    val activeSite = profiles.firstOrNull { it.id == loaded.activeWebsiteProfileId }
+                        ?: profiles.firstOrNull()
+                    launch(Dispatchers.IO) {
+                        webServerEngine.refreshDiagnostics(activeSite?.rootPath)
+                    }
+                    if (BuiltInPluginIds.WEB_SERVER !in loaded.disabledPluginIds &&
+                        !webServerEngine.status.value.isRunning &&
+                        activeSite != null &&
+                        activeSite.autoStart
+                    ) {
+                        startWebServer(activeSite.id)
+                    }
                 }
             }
         }
@@ -2876,21 +2960,28 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     }
 
     // -------------------------------------------------------------------------
-    // Wi-Fi Share & LAN Clients
+    // Wi-Fi Share & LAN Clients (Plugin & Runtime Managed)
     // -------------------------------------------------------------------------
     fun startWifiShare(rootDir: String, pinCode: String) {
-        WifiTransferService.startService(
-            context = context,
-            rootDir = rootDir,
-            pinCode = pinCode,
-        )
+        if (!isPluginEnabled(BuiltInPluginIds.WIFI_TRANSFER)) {
+            emitPluginDisabledSnackbar(str(DesignR.string.tool_wifi_transfer))
+            return
+        }
+        viewModelScope.launch {
+            runtimeManager.startWifiTransfer(rootDir = rootDir, pinCode = pinCode).onFailure { err ->
+                _events.tryEmit(MainUiEvent.Snackbar(err.message ?: str(DesignR.string.msg_access_error)))
+            }
+        }
     }
 
     fun stopWifiShare() {
-        WifiTransferService.stopService(context)
+        viewModelScope.launch {
+            runtimeManager.stopWifiTransfer()
+        }
     }
 
     fun addLanServer(config: LanConnectionConfig) {
+        if (!isPluginEnabled(BuiltInPluginIds.LAN_CLIENT)) return
         viewModelScope.launch {
             val updated = appPrefs.value.lanConnections.filterNot { it.id == config.id } + config
             prefsRepo.saveLanConnections(updated)
@@ -2898,6 +2989,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun deleteLanServer(id: String) {
+        if (!isPluginEnabled(BuiltInPluginIds.LAN_CLIENT)) return
         viewModelScope.launch {
             val updated = appPrefs.value.lanConnections.filterNot { it.id == id }
             prefsRepo.saveLanConnections(updated)
@@ -2905,6 +2997,10 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun connectLanServer(config: LanConnectionConfig) {
+        if (!isPluginEnabled(BuiltInPluginIds.LAN_CLIENT)) {
+            emitPluginDisabledSnackbar(str(DesignR.string.tool_lan_client))
+            return
+        }
         _lanRawState.update {
             it.copy(activeServer = config, remotePath = config.basePath.ifBlank { "/" }, entries = emptyList())
         }
@@ -3066,6 +3162,10 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun toggleVaultEntry(entry: FileEntry) {
+        if (!isPluginEnabled(BuiltInPluginIds.SAFE_VAULT)) {
+            emitPluginDisabledSnackbar(str(DesignR.string.tool_safe_vault))
+            return
+        }
         viewModelScope.launch {
             val inVault = entry.path in appPrefs.value.vaultPaths
             if (inVault) {
@@ -3079,6 +3179,10 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun removeFromVault(path: String) {
+        if (!isPluginEnabled(BuiltInPluginIds.SAFE_VAULT)) {
+            emitPluginDisabledSnackbar(str(DesignR.string.tool_safe_vault))
+            return
+        }
         viewModelScope.launch {
             prefsRepo.removeVaultPath(path)
             _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_vault_removed)))
@@ -3086,12 +3190,207 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun loadInstalledApps(includeSystem: Boolean = _showSystemApps.value) {
+        if (!isPluginEnabled(BuiltInPluginIds.APP_MANAGER)) {
+            emitPluginDisabledSnackbar(str(DesignR.string.tool_app_manager))
+            return
+        }
         _showSystemApps.value = includeSystem
         viewModelScope.launch {
             _appsLoading.value = true
             _installedApps.value = appInventory.listLauncherApps(includeSystem)
             _appsLoading.value = false
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // Plugin Center & Web Server Management
+    // -------------------------------------------------------------------------
+    fun isPluginEnabled(pluginId: String): Boolean = pluginRegistry.isEnabled(pluginId)
+
+    private fun emitPluginDisabledSnackbar(pluginName: String) {
+        _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.plugin_disabled_message, pluginName)))
+    }
+
+    fun setPluginEnabled(pluginId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            if (enabled) {
+                prefsRepo.setPluginEnabled(pluginId, true)
+                pluginRegistry.enable(pluginId)
+            } else {
+                runtimeManager.stopPluginRuntime(pluginId)
+                pluginRegistry.disable(pluginId)
+                prefsRepo.setPluginEnabled(pluginId, false)
+            }
+        }
+    }
+
+    fun selectActiveWebsiteProfile(profileId: String) {
+        viewModelScope.launch {
+            val profiles = appPrefs.value.websiteProfiles
+            val target = profiles.firstOrNull { it.id == profileId } ?: return@launch
+            val runningId = webServerEngine.status.value.activeProfileId
+            if (webServerEngine.status.value.isRunning && runningId != null && runningId != profileId) {
+                runtimeManager.stopWebServer()
+            }
+            prefsRepo.setActiveWebsiteProfileId(profileId)
+            prefsRepo.cacheActiveWebProfileSync(target)
+            webServerEngine.refreshDiagnostics(target.rootPath)
+        }
+    }
+
+    fun saveWebsiteProfile(
+        profile: WebsiteProfile,
+        rawBasicAuthPassword: String? = null,
+    ) {
+        viewModelScope.launch {
+            val sanitizedPort = profile.port.coerceIn(1024, 65535)
+            val resolvedAuth = if (!rawBasicAuthPassword.isNullOrBlank()) {
+                profile.authConfig.copy(
+                    passwordSaltAndHash = WebAuthCredentialCodec.hashPassword(rawBasicAuthPassword)
+                )
+            } else {
+                profile.authConfig
+            }
+            val normalized = profile.copy(
+                port = sanitizedPort,
+                authConfig = resolvedAuth,
+                defaultDocument = profile.resolvedDefaultDocument(),
+            )
+            val currentList = appPrefs.value.websiteProfiles
+            val updatedList = if (currentList.any { it.id == normalized.id }) {
+                currentList.map { if (it.id == normalized.id) normalized else it }
+            } else {
+                currentList + normalized
+            }
+            val activeId = appPrefs.value.activeWebsiteProfileId.ifBlank { normalized.id }
+            prefsRepo.saveWebsiteProfiles(updatedList, activeId = activeId)
+            webServerEngine.refreshDiagnostics(normalized.rootPath)
+        }
+    }
+
+    fun deleteWebsiteProfile(profileId: String) {
+        viewModelScope.launch {
+            if (webServerEngine.status.value.isRunning &&
+                webServerEngine.status.value.activeProfileId == profileId
+            ) {
+                runtimeManager.stopWebServer()
+            }
+            val remaining = appPrefs.value.websiteProfiles.filterNot { it.id == profileId }
+            val nextActive = if (appPrefs.value.activeWebsiteProfileId == profileId) {
+                remaining.firstOrNull()?.id.orEmpty()
+            } else {
+                appPrefs.value.activeWebsiteProfileId
+            }
+            prefsRepo.saveWebsiteProfiles(remaining, activeId = nextActive)
+        }
+    }
+
+    fun startWebServer(profileId: String? = null) {
+        if (!isPluginEnabled(BuiltInPluginIds.WEB_SERVER)) {
+            emitPluginDisabledSnackbar(str(DesignR.string.tool_web_server))
+            return
+        }
+        viewModelScope.launch {
+            val profiles = appPrefs.value.websiteProfiles
+            val targetId = profileId ?: appPrefs.value.activeWebsiteProfileId
+            val target = profiles.firstOrNull { it.id == targetId } ?: profiles.firstOrNull()
+            if (target == null) {
+                _events.tryEmit(MainUiEvent.Snackbar("No website profile configured."))
+                return@launch
+            }
+            // Enforce one active site at a time when switching profiles
+            if (webServerEngine.status.value.isRunning) {
+                runtimeManager.stopWebServer()
+            }
+            prefsRepo.setActiveWebsiteProfileId(target.id)
+            prefsRepo.cacheActiveWebProfileSync(target)
+
+            val rootDir = File(target.rootPath)
+            if (!rootDir.exists()) {
+                runCatching { rootDir.mkdirs() }
+            }
+
+            runtimeManager.startWebServer(target).onFailure { err ->
+                _events.tryEmit(MainUiEvent.Snackbar(err.message ?: str(DesignR.string.msg_access_error)))
+            }
+        }
+    }
+
+    fun stopWebServer() {
+        viewModelScope.launch {
+            runtimeManager.stopWebServer()
+            prefsRepo.setWebServerWasRunning(false)
+            _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.webserver_msg_stopped)))
+        }
+    }
+
+    fun refreshWebServerDiagnostics(rootPath: String? = null) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val active = appPrefs.value.websiteProfiles.firstOrNull {
+                it.id == appPrefs.value.activeWebsiteProfileId
+            } ?: appPrefs.value.websiteProfiles.firstOrNull()
+            webServerEngine.refreshDiagnostics(rootPath ?: active?.rootPath)
+        }
+    }
+
+    fun createWebSqliteDatabase(rootPath: String, dbName: String) {
+        if (!isPluginEnabled(BuiltInPluginIds.WEB_SERVER)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            webServerEngine.createSqliteDatabaseFile(rootPath, dbName).onSuccess { file ->
+                cacheEngine.invalidateDirectory(rootPath)
+                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.webserver_msg_db_created, file.name)))
+            }.onFailure { err ->
+                _events.tryEmit(MainUiEvent.Snackbar(err.message ?: str(DesignR.string.msg_access_error)))
+            }
+        }
+    }
+
+    fun createSampleWebsiteFiles(rootPath: String, mode: WebHostingMode) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val dir = File(rootPath).apply { mkdirs() }
+                val indexHtml = File(dir, "index.html")
+                if (!indexHtml.exists()) {
+                    indexHtml.writeText(
+                        """
+                        <!doctype html>
+                        <html lang="en">
+                        <head><meta charset="utf-8"><title>Nexo Web Server</title></head>
+                        <body style="font-family:sans-serif;padding:24px;">
+                        <h1>Nexo File Web Server</h1>
+                        <p>Static hosting is active from <code>${dir.absolutePath}</code>.</p>
+                        </body>
+                        </html>
+                        """.trimIndent(),
+                        Charsets.UTF_8,
+                    )
+                }
+                if (mode == WebHostingMode.PHP) {
+                    val indexPhp = File(dir, "index.php")
+                    if (!indexPhp.exists()) {
+                        indexPhp.writeText(
+                            """
+                            <?php
+                            echo "<h1>Nexo PHP " . phpversion() . "</h1>";
+                            echo "<p>PDO SQLite: " . (extension_loaded('pdo_sqlite') ? 'enabled' : 'disabled') . "</p>";
+                            ?>
+                            """.trimIndent(),
+                            Charsets.UTF_8,
+                        )
+                    }
+                }
+            }.onSuccess {
+                cacheEngine.invalidateDirectory(rootPath)
+                webServerEngine.refreshDiagnostics(rootPath)
+                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.webserver_msg_starter_created, rootPath)))
+            }.onFailure { err ->
+                _events.tryEmit(MainUiEvent.Snackbar(err.message ?: str(DesignR.string.msg_access_error)))
+            }
+        }
+    }
+
+    fun clearWebServerLogs() {
+        webServerEngine.clearLogs()
     }
 
     fun backupInstalledApp(app: InstalledAppEntry) {

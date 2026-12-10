@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.nexo.filemanager.core.model.LanConnectionConfig
 import com.nexo.filemanager.core.versioning.UpdateChannel
+import com.nexo.filemanager.core.webserver.WebsiteProfile
 import com.nexo.filemanager.designsystem.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -100,6 +101,12 @@ data class NexoAppPreferences(
     val securityAnswerHash: String = "",
     val vaultPaths: Set<String> = emptySet(),
     val lanConnections: List<LanConnectionConfig> = emptyList(),
+
+    // 6. Plugin System & Web Server
+    val disabledPluginIds: Set<String> = emptySet(),
+    val websiteProfiles: List<WebsiteProfile> = emptyList(),
+    val activeWebsiteProfileId: String = "",
+    val webServerWasRunning: Boolean = false,
 )
 
 class NexoPreferencesRepository(private val context: Context) {
@@ -120,6 +127,9 @@ class NexoPreferencesRepository(private val context: Context) {
         const val APP_LOCK_ENABLED = "app_lock_enabled"
         const val TOOLBAR_COLOR = "toolbar_color"
         const val FOLDER_COLOR = "folder_color"
+        const val DISABLED_PLUGIN_IDS = "disabled_plugin_ids"
+        const val WEB_SERVER_WAS_RUNNING = "web_server_was_running"
+        const val ACTIVE_WEB_PROFILE_JSON = "active_web_profile_json"
     }
 
     private object Keys {
@@ -198,6 +208,12 @@ class NexoPreferencesRepository(private val context: Context) {
         val SECURITY_ANSWER_HASH = stringPreferencesKey("security_answer_hash")
         val VAULT_PATHS = stringSetPreferencesKey("vault_paths")
         val LAN_CONNECTIONS_JSON = stringPreferencesKey("lan_connections_json")
+
+        // Plugin System & Web Server keys
+        val DISABLED_PLUGIN_IDS = stringSetPreferencesKey("disabled_plugin_ids")
+        val WEBSITE_PROFILES_JSON = stringPreferencesKey("website_profiles_json")
+        val ACTIVE_WEBSITE_PROFILE_ID = stringPreferencesKey("active_website_profile_id")
+        val WEB_SERVER_WAS_RUNNING = booleanPreferencesKey("web_server_was_running")
     }
 
     fun readStartupSnapshot(): StartupPrefsSnapshot {
@@ -229,6 +245,10 @@ class NexoPreferencesRepository(private val context: Context) {
                 toolbarColor = sp.getString(StartupKeys.TOOLBAR_COLOR, "Default") ?: "Default",
                 folderColor = sp.getString(StartupKeys.FOLDER_COLOR, "Default") ?: "Default",
                 appLockEnabled = sp.getBoolean(StartupKeys.APP_LOCK_ENABLED, false),
+                disabledPluginIds = sp.getStringSet(StartupKeys.DISABLED_PLUGIN_IDS, emptySet())
+                    ?.toSet()
+                    ?: emptySet(),
+                webServerWasRunning = sp.getBoolean(StartupKeys.WEB_SERVER_WAS_RUNNING, false),
             ),
         )
     }
@@ -247,7 +267,9 @@ class NexoPreferencesRepository(private val context: Context) {
             sp.getString(StartupKeys.TOOLBAR_COLOR, "") != mapped.toolbarColor ||
             sp.getString(StartupKeys.FOLDER_COLOR, "") != mapped.folderColor ||
             sp.getBoolean(StartupKeys.USE_SHIZUKU, true) != mapped.useShizuku ||
-            sp.getBoolean(StartupKeys.APP_LOCK_ENABLED, false) != mapped.appLockEnabled
+            sp.getBoolean(StartupKeys.APP_LOCK_ENABLED, false) != mapped.appLockEnabled ||
+            sp.getStringSet(StartupKeys.DISABLED_PLUGIN_IDS, emptySet()) != mapped.disabledPluginIds ||
+            sp.getBoolean(StartupKeys.WEB_SERVER_WAS_RUNNING, false) != mapped.webServerWasRunning
         if (!needsUpdate) return
 
         sp.edit()
@@ -262,6 +284,8 @@ class NexoPreferencesRepository(private val context: Context) {
             .putString(StartupKeys.FOLDER_COLOR, mapped.folderColor)
             .putBoolean(StartupKeys.USE_SHIZUKU, mapped.useShizuku)
             .putBoolean(StartupKeys.APP_LOCK_ENABLED, mapped.appLockEnabled)
+            .putStringSet(StartupKeys.DISABLED_PLUGIN_IDS, mapped.disabledPluginIds.toSet())
+            .putBoolean(StartupKeys.WEB_SERVER_WAS_RUNNING, mapped.webServerWasRunning)
             .apply()
     }
 
@@ -340,6 +364,10 @@ class NexoPreferencesRepository(private val context: Context) {
             securityAnswerHash = prefs[Keys.SECURITY_ANSWER_HASH] ?: "",
             vaultPaths = prefs[Keys.VAULT_PATHS] ?: emptySet(),
             lanConnections = decodeLanConnections(prefs[Keys.LAN_CONNECTIONS_JSON].orEmpty()),
+            disabledPluginIds = prefs[Keys.DISABLED_PLUGIN_IDS] ?: emptySet(),
+            websiteProfiles = decodeWebsiteProfiles(prefs[Keys.WEBSITE_PROFILES_JSON].orEmpty()),
+            activeWebsiteProfileId = prefs[Keys.ACTIVE_WEBSITE_PROFILE_ID] ?: "",
+            webServerWasRunning = prefs[Keys.WEB_SERVER_WAS_RUNNING] ?: false,
         ).also(::syncStartupCache)
     }
 
@@ -529,6 +557,68 @@ class NexoPreferencesRepository(private val context: Context) {
     private fun decodeLanConnections(raw: String): List<LanConnectionConfig> {
         if (raw.isBlank()) return emptyList()
         return runCatching { jsonCodec.decodeFromString<List<LanConnectionConfig>>(raw) }.getOrDefault(emptyList())
+    }
+
+    suspend fun setPluginEnabled(pluginId: String, enabled: Boolean) {
+        val currentCached = startupPrefs.getStringSet(StartupKeys.DISABLED_PLUGIN_IDS, emptySet())
+            ?.toSet()
+            ?: emptySet()
+        val updatedCached = if (enabled) currentCached - pluginId else currentCached + pluginId
+        startupPrefs.edit().putStringSet(StartupKeys.DISABLED_PLUGIN_IDS, updatedCached).apply()
+        context.nexoDataStore.edit { prefs ->
+            val current = prefs[Keys.DISABLED_PLUGIN_IDS] ?: emptySet()
+            prefs[Keys.DISABLED_PLUGIN_IDS] = if (enabled) current - pluginId else current + pluginId
+        }
+    }
+
+    suspend fun saveWebsiteProfiles(profiles: List<WebsiteProfile>, activeId: String? = null) {
+        val encoded = runCatching { jsonCodec.encodeToString(profiles) }.getOrDefault("[]")
+        context.nexoDataStore.edit { prefs ->
+            prefs[Keys.WEBSITE_PROFILES_JSON] = encoded
+            if (activeId != null) {
+                prefs[Keys.ACTIVE_WEBSITE_PROFILE_ID] = activeId
+            }
+        }
+        val activeProfile = profiles.firstOrNull { it.id == activeId }
+        if (activeProfile != null) {
+            cacheActiveWebProfileSync(activeProfile)
+        }
+    }
+
+    suspend fun setActiveWebsiteProfileId(profileId: String) {
+        context.nexoDataStore.edit { it[Keys.ACTIVE_WEBSITE_PROFILE_ID] = profileId }
+    }
+
+    fun cacheActiveWebProfileSync(profile: WebsiteProfile?) {
+        val raw = if (profile != null) runCatching { jsonCodec.encodeToString(profile) }.getOrNull() else null
+        startupPrefs.edit().putString(StartupKeys.ACTIVE_WEB_PROFILE_JSON, raw).apply()
+    }
+
+    fun setWebServerRunningSync(running: Boolean, activeProfile: WebsiteProfile? = null) {
+        val edit = startupPrefs.edit().putBoolean(StartupKeys.WEB_SERVER_WAS_RUNNING, running)
+        if (activeProfile != null) {
+            val raw = runCatching { jsonCodec.encodeToString(activeProfile) }.getOrNull()
+            edit.putString(StartupKeys.ACTIVE_WEB_PROFILE_JSON, raw)
+        }
+        edit.apply()
+    }
+
+    suspend fun setWebServerWasRunning(wasRunning: Boolean) {
+        startupPrefs.edit().putBoolean(StartupKeys.WEB_SERVER_WAS_RUNNING, wasRunning).apply()
+        context.nexoDataStore.edit { it[Keys.WEB_SERVER_WAS_RUNNING] = wasRunning }
+    }
+
+    fun readRestartableWebProfileSync(): WebsiteProfile? {
+        if (!startupPrefs.getBoolean(StartupKeys.WEB_SERVER_WAS_RUNNING, false)) return null
+        val disabled = startupPrefs.getStringSet(StartupKeys.DISABLED_PLUGIN_IDS, emptySet()).orEmpty()
+        if ("web_server" in disabled) return null
+        val raw = startupPrefs.getString(StartupKeys.ACTIVE_WEB_PROFILE_JSON, null) ?: return null
+        return runCatching { jsonCodec.decodeFromString<WebsiteProfile>(raw) }.getOrNull()
+    }
+
+    private fun decodeWebsiteProfiles(raw: String): List<WebsiteProfile> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching { jsonCodec.decodeFromString<List<WebsiteProfile>>(raw) }.getOrDefault(emptyList())
     }
 
     suspend fun clearAll() {
