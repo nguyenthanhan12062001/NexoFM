@@ -577,4 +577,7 @@
     <string name="msg_batch_renamed">Renamed %1$d item(s)</string>
     <string name="msg_apk_backed_up">Backed up to %1$s</string>
     <string name="msg_chmod_done">Updated permissions to %1$s</string>
+    <string name="settings_native_core_label">Native C++ Core (libnexo_native)</string>
+    <string name="settings_native_core_active">Active (High Performance Engine)</string>
+    <string name="settings_native_core_fallback">Inactive (JVM Fallback Mode)</string>
 </resources>

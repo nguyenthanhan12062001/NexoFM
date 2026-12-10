@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -1128,6 +1129,28 @@ internal fun AboutDetailPage(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+        }
+        item {
+            val isNativeLoaded = com.nexo.filemanager.nativecore.NativeCore.isNativeLoaded
+            NexoWorkspacePanel {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_native_core_label)) },
+                    supportingContent = {
+                        Text(
+                            text = if (isNativeLoaded) stringResource(R.string.settings_native_core_active)
+                            else stringResource(R.string.settings_native_core_fallback),
+                        )
+                    },
+                    leadingContent = {
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(if (isNativeLoaded) Color(0xFF22C55E) else Color.Gray),
+                        )
+                    },
+                )
             }
         }
         item {

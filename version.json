@@ -3,31 +3,31 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "2.6.1",
-    "versionCode": 20603,
+    "versionName": "2.6.2",
+    "versionCode": 20604,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-09",
-    "tag": "v2.6.1",
+    "tag": "v2.6.2",
     "status": "released",
-    "apkName": "nexo-file-stable-2.6.1.apk",
+    "apkName": "nexo-file-stable-2.6.2.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 2.6.1: Khắc phục triệt để lỗi UnsatisfiedLinkError với cơ chế tự động chuyển đổi an toàn (fallback) cho JNI NativeCore và tối ưu hóa độ ổn định toàn hệ thống.",
-      "en": "Release 2.6.1: Fixed JNI UnsatisfiedLinkError issues with robust graceful fallback in NativeCore and general system stability enhancements."
+      "vi": "Phiên bản 2.6.2: Bổ sung chỉ báo trạng thái hoạt động của lõi C++ (Native C++ Core status indicator với chấm xanh/xám) trong màn hình Giới thiệu.",
+      "en": "Release 2.6.2: Added Native C++ Core operational status indicator (green/gray status dot) in the About settings screen."
     }
   },
   "beta": {
-    "versionName": "2.7.0-beta.2",
-    "versionCode": 20702,
+    "versionName": "2.7.0-beta.3",
+    "versionCode": 20703,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-09",
-    "tag": "v2.7.0-beta.2",
+    "tag": "v2.7.0-beta.3",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-2.7.0-beta.2.apk",
+    "apkName": "nexo-file-beta-2.7.0-beta.3.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 2.7.0-beta.2: Cải tiến JNI native fallback và tối ưu hóa hiệu năng bộ nhớ cache.",
-      "en": "Beta 2.7.0-beta.2: Improved JNI native fallback mechanisms and cache performance optimizations."
+      "vi": "Bản thử nghiệm 2.7.0-beta.3: Thêm trực quan hóa trạng thái Native C++ Core và tối ưu hóa hệ thống.",
+      "en": "Beta 2.7.0-beta.3: Added Native C++ Core visual status check and performance refinements."
     }
   },
   "history": [
@@ -206,6 +206,22 @@
       "releaseDate": "2026-12-09",
       "tag": "v2.7.0-beta.2",
       "notes": "Beta 2.7.0-beta.2 with enhanced JNI safety fallbacks and performance tuning."
+    },
+    {
+      "channel": "stable",
+      "versionName": "2.6.2",
+      "versionCode": 20604,
+      "releaseDate": "2026-12-09",
+      "tag": "v2.6.2",
+      "notes": "Added Native C++ Core status indicator (green/gray dot) in the About settings screen."
+    },
+    {
+      "channel": "beta",
+      "versionName": "2.7.0-beta.3",
+      "versionCode": 20703,
+      "releaseDate": "2026-12-09",
+      "tag": "v2.7.0-beta.3",
+      "notes": "Beta 2.7.0-beta.3 with Native C++ Core status visual indicator."
     }
   ]
 }
