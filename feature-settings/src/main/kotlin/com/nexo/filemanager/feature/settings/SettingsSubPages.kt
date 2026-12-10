@@ -506,6 +506,7 @@ internal fun FileManagementDetailPage(
     onSetVideoThumbnails: (Boolean) -> Unit,
     onSetMusicArtwork: (Boolean) -> Unit,
     onSetApkIcons: (Boolean) -> Unit,
+    onSetShowFolderSizes: (Boolean) -> Unit = {},
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -578,6 +579,12 @@ internal fun FileManagementDetailPage(
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_show_file_size)) },
                     trailingContent = { Switch(checked = state.showFileSize, onCheckedChange = onSetShowFileSize) },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_show_folder_sizes)) },
+                    supportingContent = { Text(stringResource(R.string.settings_show_folder_sizes_sub)) },
+                    trailingContent = { Switch(checked = state.showFolderSizes, onCheckedChange = onSetShowFolderSizes) },
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
@@ -1040,25 +1047,72 @@ internal fun UpdatesDetailPage(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TrashDetailPage(
     entries: List<TrashEntry>,
+    trashRetentionDays: Int = 14,
+    onChangeRetentionDays: (Int) -> Unit = {},
     onRestore: (TrashEntry) -> Unit,
     onDeleteForever: (TrashEntry) -> Unit,
 ) {
-    if (entries.isEmpty()) {
-        NexoEmptyOrErrorState(
-            title = stringResource(R.string.trash_empty_title),
-            subtitle = stringResource(R.string.trash_empty_desc),
-            icon = Icons.Rounded.DeleteOutline,
-            modifier = Modifier.fillMaxSize(),
-        )
-    } else {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+    val retentionOptions = listOf(
+        7 to R.string.trash_retention_7d,
+        14 to R.string.trash_retention_14d,
+        30 to R.string.trash_retention_30d,
+        -1 to R.string.trash_retention_never,
+    )
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item(key = "trash_retention_schedule") {
+            NexoWorkspacePanel {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.trash_auto_cleanup_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.trash_auto_cleanup_sub),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        retentionOptions.forEach { (days, labelRes) ->
+                            FilterChip(
+                                selected = trashRetentionDays == days,
+                                onClick = { onChangeRetentionDays(days) },
+                                label = { Text(stringResource(labelRes)) },
+                                modifier = Modifier.testTag("trash_retention_$days"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (entries.isEmpty()) {
+            item(key = "trash_empty") {
+                NexoEmptyOrErrorState(
+                    title = stringResource(R.string.trash_empty_title),
+                    subtitle = stringResource(R.string.trash_empty_desc),
+                    icon = Icons.Rounded.DeleteOutline,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                )
+            }
+        } else {
             items(entries, key = { it.originalPath }) { entry ->
                 NexoWorkspacePanel {
                     Row(

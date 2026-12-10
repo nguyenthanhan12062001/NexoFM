@@ -246,6 +246,110 @@ class StorageAnalyzerEngine {
             .sortedByDescending { it.sizeBytes }
             .take(150)
 
+        val duplicateGroups = findDuplicateGroups(
+            multiBySize = multiBySize,
+            emitProgress = { msg, force -> emitProgressThrottled(msg, force) },
+        )
+
+        StorageAnalysisSnapshot(
+            rootPath = normalizedRoot,
+            isScanning = false,
+            scanProgressMessage = "",
+            totalScannedBytes = totalScannedBytes,
+            folderBreakdown = folderNodes,
+            duplicateGroups = duplicateGroups,
+            largeFiles = sortedLargeFiles,
+            apkFiles = sortedApkFiles,
+            emptyFolders = emptyFolders,
+            categorySizes = categoryTotals,
+        )
+    }
+
+    suspend fun analyzeDuplicatesOnly(
+        rootPath: String,
+        includeHidden: Boolean = false,
+        onProgress: (String) -> Unit = {},
+    ): List<DuplicateGroup> = withContext(Dispatchers.IO) {
+        val root = File(rootPath)
+        if (!root.exists() || !root.isDirectory) return@withContext emptyList()
+        val normalizedRoot = root.absolutePath.trimEnd('/').ifEmpty { "/" }
+        val excludedPrefixes = if (normalizedRoot == "/") {
+            emptyList()
+        } else {
+            listOf("$normalizedRoot/Android/data", "$normalizedRoot/Android/obb")
+        }
+
+        val firstBySize = HashMap<Long, DupCandidate>(2048)
+        val multiBySize = HashMap<Long, MutableList<DupCandidate>>(256)
+        var lastEmitAt = 0L
+
+        fun emitThrottled(msg: String, force: Boolean = false) {
+            val now = System.currentTimeMillis()
+            if (force || now - lastEmitAt >= PROGRESS_INTERVAL_MS) {
+                lastEmitAt = now
+                onProgress(msg)
+            }
+        }
+
+        val outChannel = Channel<List<ScannedTreeDirBlock>>(Channel.BUFFERED)
+        coroutineScope {
+            val scanJob = launch(Dispatchers.IO) {
+                try {
+                    NativeCore.scanTreeToChannel(
+                        rootPath = normalizedRoot,
+                        includeHidden = includeHidden,
+                        skipAndroidDir = false,
+                        excludedPrefixes = excludedPrefixes,
+                        knownDirMtimes = emptyMap(),
+                        outChannel = outChannel,
+                        workerThreads = 2,
+                    )
+                } finally {
+                    outChannel.close()
+                }
+            }
+
+            for (blocks in outChannel) {
+                coroutineContext.ensureActive()
+                for (block in blocks) {
+                    emitThrottled(block.parentPath.substringAfterLast('/').ifBlank { block.parentPath })
+                    for (entry in block.entries) {
+                        if (entry.isDirectory || (!includeHidden && entry.isHidden)) continue
+                        val size = entry.sizeBytes
+                        if (size < MIN_DUPLICATE_BYTES) continue
+                        val candidate = DupCandidate(
+                            parentPath = block.parentPath,
+                            name = entry.name,
+                            sizeBytes = size,
+                            modifiedAtMillis = entry.modifiedAtMillis,
+                        )
+                        val existingList = multiBySize[size]
+                        if (existingList != null) {
+                            existingList.add(candidate)
+                        } else {
+                            val first = firstBySize.put(size, candidate)
+                            if (first != null) {
+                                firstBySize.remove(size)
+                                multiBySize[size] = ArrayList<DupCandidate>(4).apply {
+                                    add(first)
+                                    add(candidate)
+                                }
+                            }
+                        }
+                    }
+                }
+                yield()
+            }
+            scanJob.join()
+        }
+        firstBySize.clear()
+        findDuplicateGroups(multiBySize) { msg, force -> emitThrottled(msg, force) }
+    }
+
+    private suspend fun findDuplicateGroups(
+        multiBySize: Map<Long, MutableList<DupCandidate>>,
+        emitProgress: (String, Boolean) -> Unit,
+    ): List<DuplicateGroup> {
         val sizeGroups = multiBySize.values
             .asSequence()
             .filter { it.size >= 2 }
@@ -253,14 +357,14 @@ class StorageAnalyzerEngine {
             .take(MAX_DUPLICATE_SIZE_GROUPS)
             .toList()
 
-        emitProgressThrottled("Duplicates", force = true)
+        emitProgress("Duplicates", true)
 
         val duplicateGroups = ArrayList<DuplicateGroup>()
         val totalSizeGroups = sizeGroups.size
         for ((groupIndex, sameSize) in sizeGroups.withIndex()) {
             coroutineContext.ensureActive()
             if (groupIndex > 0) {
-                emitProgressThrottled("Duplicates (${groupIndex}/$totalSizeGroups)")
+                emitProgress("Duplicates (${groupIndex}/$totalSizeGroups)", false)
             }
 
             val headTailBuckets = HashMap<Long, MutableList<DupCandidate>>()
@@ -278,7 +382,6 @@ class StorageAnalyzerEngine {
                 val fileSize = candidateGroup[0].sizeBytes
 
                 if (fileSize <= FULL_HEAD_TAIL_COVER_BYTES) {
-                    // headTailHash64(16 KB) already covered 100% of files <= 32 KB; skip redundant second read.
                     duplicateGroups.add(
                         DuplicateGroup(
                             hashHex = headTailHash.toULong().toString(16).padStart(16, '0'),
@@ -313,18 +416,6 @@ class StorageAnalyzerEngine {
             }
             yield()
         }
-
-        StorageAnalysisSnapshot(
-            rootPath = normalizedRoot,
-            isScanning = false,
-            scanProgressMessage = "",
-            totalScannedBytes = totalScannedBytes,
-            folderBreakdown = folderNodes,
-            duplicateGroups = duplicateGroups.sortedByDescending { it.wastedBytes }.take(120),
-            largeFiles = sortedLargeFiles,
-            apkFiles = sortedApkFiles,
-            emptyFolders = emptyFolders,
-            categorySizes = categoryTotals,
-        )
+        return duplicateGroups.sortedByDescending { it.wastedBytes }.take(120)
     }
 }

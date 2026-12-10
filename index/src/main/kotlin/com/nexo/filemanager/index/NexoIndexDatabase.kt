@@ -7,9 +7,11 @@ import androidx.sqlite.execSQL
 import com.nexo.filemanager.core.model.FileCategory
 import com.nexo.filemanager.core.model.FileEntry
 import com.nexo.filemanager.core.model.FolderPreference
+import com.nexo.filemanager.core.model.FolderUsageNode
 import com.nexo.filemanager.core.model.SortDirection
 import com.nexo.filemanager.core.model.SortField
 import com.nexo.filemanager.core.model.SortSpec
+import com.nexo.filemanager.core.model.StorageAnalysisSnapshot
 import com.nexo.filemanager.core.model.TrashEntry
 import com.nexo.filemanager.core.model.ViewMode
 import com.nexo.filemanager.core.search.EntryKindFilter
@@ -19,26 +21,32 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.Closeable
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * High-throughput Bundled SQLite FTS5 + B-tree index database with:
+ * - Deferred lazy initialization on IO so app startup is never blocked on the Main thread
  * - Concurrent read connection (WAL + query_only) so UI browse/search never blocks on background indexing
- * - Name-only FTS5 trigram index (5-8x smaller write amplification vs indexing full paths)
- * - Bulk-index mode (suspends triggers & non-browse secondary indexes during rebuild, then single-pass FTS rebuild)
- * - Automatic corruption detection & self-healing database recovery preserving user trash, pins, and folder prefs
+ * - Denormalized open_count and tag_color on entries (eliminates JOIN overhead on directory & search queries)
+ * - Name-only FTS5 trigram index & bulk-index mode
+ * - Automatic corruption detection & self-healing database recovery preserving user trash, pins, tags, and folder prefs
  */
 class NexoIndexDatabase(
     private val dbPath: String,
     private val driver: SQLiteDriver = BundledSQLiteDriver(),
 ) : Closeable {
+    private val initMutex = Mutex()
     private val dbMutex = Mutex()
     private val isMemoryDb: Boolean = dbPath == ":memory:" || dbPath.startsWith("file::memory:")
     private val readMutex: Mutex = if (isMemoryDb) dbMutex else Mutex()
 
-    private var connection: SQLiteConnection = driver.open(dbPath)
-    private var readConnection: SQLiteConnection = if (isMemoryDb) connection else driver.open(dbPath)
+    @Volatile
+    private var isInitialized: Boolean = false
+    private lateinit var connection: SQLiteConnection
+    private lateinit var readConnection: SQLiteConnection
 
     private var fts5Available: Boolean = true
+    private val inMemoryTags = ConcurrentHashMap<String, Int>()
 
     @Volatile
     private var isBulkIndexingActive: Boolean = false
@@ -48,15 +56,24 @@ class NexoIndexDatabase(
         val trashEntries: List<TrashEntry> = emptyList(),
         val folderPrefs: List<FolderPreference> = emptyList(),
         val excludedPaths: List<String> = emptyList(),
+        val fileTags: List<Triple<String, Int, Long>> = emptyList(),
     )
 
-    init {
-        openAndInitializeSafely()
+    private suspend fun ensureInitialized() {
+        if (isInitialized) return
+        initMutex.withLock {
+            if (!isInitialized) {
+                openAndInitializeSafely()
+                isInitialized = true
+            }
+        }
     }
 
     private fun openAndInitializeSafely() {
+        connection = driver.open(dbPath)
+        readConnection = if (isMemoryDb) connection else driver.open(dbPath)
         try {
-            initializeSchemaInternal(runIntegrityCheck = true)
+            initializeSchemaInternal(runIntegrityCheck = false)
         } catch (t: Throwable) {
             if (!isCorruptionError(t) && t !is IllegalStateException) {
                 throw t
@@ -102,6 +119,7 @@ class NexoIndexDatabase(
     }
 
     private suspend inline fun <T> withBothLocks(crossinline block: () -> T): T {
+        ensureInitialized()
         return if (isMemoryDb) {
             dbMutex.withLock { block() }
         } else {
@@ -112,6 +130,7 @@ class NexoIndexDatabase(
     }
 
     private suspend inline fun <T> withWriteRecovery(crossinline block: (SQLiteConnection) -> T): T {
+        ensureInitialized()
         return dbMutex.withLock {
             try {
                 block(connection)
@@ -130,6 +149,7 @@ class NexoIndexDatabase(
     }
 
     private suspend inline fun <T> withReadRecovery(crossinline block: (SQLiteConnection) -> T): T {
+        ensureInitialized()
         try {
             return readMutex.withLock { block(readConnection) }
         } catch (t: Throwable) {
@@ -202,11 +222,22 @@ class NexoIndexDatabase(
             list
         }.getOrDefault(emptyList())
 
+        val tags = runCatching {
+            val list = mutableListOf<Triple<String, Int, Long>>()
+            connection.prepare("SELECT path, tag_color, updated_at FROM file_tags;").use { stmt ->
+                while (stmt.step()) {
+                    list.add(Triple(stmt.getText(0), stmt.getLong(1).toInt(), stmt.getLong(2)))
+                }
+            }
+            list
+        }.getOrDefault(emptyList())
+
         return RescuedUserData(
             pinnedFolders = pins,
             trashEntries = trash,
             folderPrefs = prefs,
             excludedPaths = excluded,
+            fileTags = tags,
         )
     }
 
@@ -214,7 +245,8 @@ class NexoIndexDatabase(
         if (data.pinnedFolders.isEmpty() &&
             data.trashEntries.isEmpty() &&
             data.folderPrefs.isEmpty() &&
-            data.excludedPaths.isEmpty()
+            data.excludedPaths.isEmpty() &&
+            data.fileTags.isEmpty()
         ) return
 
         runCatching {
@@ -261,6 +293,18 @@ class NexoIndexDatabase(
                         stmt.bindText(1, p)
                         stmt.step()
                         stmt.reset()
+                    }
+                }
+                connection.prepare(
+                    "INSERT OR REPLACE INTO file_tags(path, tag_color, updated_at) VALUES (?, ?, ?);"
+                ).use { stmt ->
+                    for ((p, color, updatedAt) in data.fileTags) {
+                        stmt.bindText(1, p)
+                        stmt.bindLong(2, color.toLong())
+                        stmt.bindLong(3, updatedAt)
+                        stmt.step()
+                        stmt.reset()
+                        inMemoryTags[p] = color
                     }
                 }
                 connection.execSQL("COMMIT;")
@@ -326,10 +370,43 @@ class NexoIndexDatabase(
                 mime_type TEXT NOT NULL,
                 is_saf INTEGER NOT NULL DEFAULT 0,
                 is_cloud INTEGER NOT NULL DEFAULT 0,
-                is_trashed INTEGER NOT NULL DEFAULT 0
+                is_trashed INTEGER NOT NULL DEFAULT 0,
+                open_count INTEGER NOT NULL DEFAULT 0,
+                last_opened_at INTEGER NOT NULL DEFAULT 0,
+                tag_color INTEGER NOT NULL DEFAULT 0
             );
             """.trimIndent()
         )
+
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS file_tags (
+                path TEXT PRIMARY KEY,
+                tag_color INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+            """.trimIndent()
+        )
+
+        val existingColumns = HashSet<String>()
+        connection.prepare("PRAGMA table_info(entries);").use { stmt ->
+            while (stmt.step()) {
+                existingColumns.add(stmt.getText(1))
+            }
+        }
+        var migratedDenormCols = false
+        if ("open_count" !in existingColumns) {
+            connection.execSQL("ALTER TABLE entries ADD COLUMN open_count INTEGER NOT NULL DEFAULT 0;")
+            migratedDenormCols = true
+        }
+        if ("last_opened_at" !in existingColumns) {
+            connection.execSQL("ALTER TABLE entries ADD COLUMN last_opened_at INTEGER NOT NULL DEFAULT 0;")
+            migratedDenormCols = true
+        }
+        if ("tag_color" !in existingColumns) {
+            connection.execSQL("ALTER TABLE entries ADD COLUMN tag_color INTEGER NOT NULL DEFAULT 0;")
+            migratedDenormCols = true
+        }
 
         createPrimaryBrowseIndex()
         createSecondaryIndexes()
@@ -384,6 +461,28 @@ class NexoIndexDatabase(
             );
             """.trimIndent()
         )
+
+        if (migratedDenormCols) {
+            runCatching {
+                connection.execSQL(
+                    """
+                    UPDATE entries
+                    SET open_count = COALESCE((SELECT o.open_count FROM open_stats o WHERE o.path = entries.path), 0),
+                        last_opened_at = COALESCE((SELECT o.last_opened_at FROM open_stats o WHERE o.path = entries.path), 0),
+                        tag_color = COALESCE((SELECT t.tag_color FROM file_tags t WHERE t.path = entries.path), 0);
+                    """.trimIndent()
+                )
+            }
+        }
+
+        inMemoryTags.clear()
+        runCatching {
+            connection.prepare("SELECT path, tag_color FROM file_tags WHERE tag_color > 0;").use { stmt ->
+                while (stmt.step()) {
+                    inMemoryTags[stmt.getText(0)] = stmt.getLong(1).toInt()
+                }
+            }
+        }
 
         connection.execSQL(
             """
@@ -451,6 +550,12 @@ class NexoIndexDatabase(
             """.trimIndent()
         )
 
+        val bulkInterrupted = runCatching {
+            connection.prepare("SELECT value FROM index_state WHERE key = 'bulk_in_progress';").use { stmt ->
+                stmt.step() && stmt.getText(0) == "1"
+            }
+        }.getOrDefault(false)
+
         if (runIntegrityCheck) {
             val checkResult = connection.prepare("PRAGMA quick_check(1);").use { stmt ->
                 if (stmt.step()) stmt.getText(0) else "error"
@@ -458,30 +563,24 @@ class NexoIndexDatabase(
             if (!checkResult.equals("ok", ignoreCase = true)) {
                 error("SQLite database integrity check failed: $checkResult (database disk image is malformed)")
             }
+        }
 
-            if (fts5Available) {
-                val bulkInterrupted = runCatching {
-                    connection.prepare("SELECT value FROM index_state WHERE key = 'bulk_in_progress';").use { stmt ->
-                        stmt.step() && stmt.getText(0) == "1"
-                    }
+        if (fts5Available && (bulkInterrupted || runIntegrityCheck)) {
+            val ftsValid = if (bulkInterrupted) {
+                false
+            } else {
+                runCatching {
+                    connection.execSQL("INSERT INTO entries_fts(entries_fts) VALUES('integrity-check');")
+                    true
                 }.getOrDefault(false)
+            }
 
-                val ftsValid = if (bulkInterrupted) {
-                    false
-                } else {
-                    runCatching {
-                        connection.execSQL("INSERT INTO entries_fts(entries_fts) VALUES('integrity-check');")
-                        true
-                    }.getOrDefault(false)
-                }
-
-                if (!ftsValid) {
-                    repairFtsIndexInternal(rebuild = true)
-                    runCatching {
-                        connection.execSQL(
-                            "INSERT INTO index_state(key, value) VALUES ('bulk_in_progress', '0') ON CONFLICT(key) DO UPDATE SET value = '0';"
-                        )
-                    }
+            if (!ftsValid) {
+                repairFtsIndexInternal(rebuild = true)
+                runCatching {
+                    connection.execSQL(
+                        "INSERT INTO index_state(key, value) VALUES ('bulk_in_progress', '0') ON CONFLICT(key) DO UPDATE SET value = '0';"
+                    )
                 }
             }
         }
@@ -511,12 +610,16 @@ class NexoIndexDatabase(
         connection.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_cat ON entries(category, mtime DESC);")
         connection.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_mtime ON entries(mtime DESC);")
         connection.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_size ON entries(size DESC);")
+        connection.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_freq ON entries(open_count DESC, last_opened_at DESC) WHERE open_count > 0;")
+        connection.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_tag ON entries(tag_color) WHERE tag_color > 0;")
     }
 
     private fun dropSecondaryIndexes() {
         connection.execSQL("DROP INDEX IF EXISTS idx_entries_cat;")
         connection.execSQL("DROP INDEX IF EXISTS idx_entries_mtime;")
         connection.execSQL("DROP INDEX IF EXISTS idx_entries_size;")
+        connection.execSQL("DROP INDEX IF EXISTS idx_entries_freq;")
+        connection.execSQL("DROP INDEX IF EXISTS idx_entries_tag;")
     }
 
     private fun createFtsTableIfNeeded(): Boolean {
@@ -605,6 +708,16 @@ class NexoIndexDatabase(
         try {
             try {
                 createSecondaryIndexes()
+                runCatching {
+                    connection.execSQL(
+                        """
+                        UPDATE entries
+                        SET open_count = COALESCE((SELECT o.open_count FROM open_stats o WHERE o.path = entries.path), open_count),
+                            last_opened_at = COALESCE((SELECT o.last_opened_at FROM open_stats o WHERE o.path = entries.path), last_opened_at)
+                        WHERE EXISTS (SELECT 1 FROM open_stats o WHERE o.path = entries.path);
+                        """.trimIndent()
+                    )
+                }
                 if (fts5Available) {
                     if (rebuildFts) {
                         val rebuildOk = runCatching {
@@ -800,8 +913,9 @@ class NexoIndexDatabase(
         val sql = """
             INSERT INTO entries (
                 volume_id, parent_path, name, path, ext, size, mtime,
-                is_dir, is_hidden, category, mime_type, is_saf, is_cloud, is_trashed
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                is_dir, is_hidden, category, mime_type, is_saf, is_cloud, is_trashed,
+                open_count, last_opened_at, tag_color
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?)
             ON CONFLICT(path) DO UPDATE SET
                 volume_id = excluded.volume_id,
                 parent_path = excluded.parent_path,
@@ -825,6 +939,7 @@ class NexoIndexDatabase(
 
         connection.prepare(sql).use { stmt ->
             for (e in entries) {
+                val resolvedTag = inMemoryTags[e.path] ?: e.tagColor
                 stmt.bindText(1, e.volumeId)
                 stmt.bindText(2, e.parentPath)
                 stmt.bindText(3, e.name)
@@ -838,6 +953,8 @@ class NexoIndexDatabase(
                 stmt.bindText(11, e.mimeType)
                 stmt.bindLong(12, if (e.isSafUri) 1L else 0L)
                 stmt.bindLong(13, if (e.isCloudOnly) 1L else 0L)
+                stmt.bindLong(14, e.openCount.toLong())
+                stmt.bindLong(15, resolvedTag.toLong())
                 stmt.step()
                 stmt.reset()
             }
@@ -859,15 +976,14 @@ class NexoIndexDatabase(
             SortField.SIZE -> "e.size $dir, e.name COLLATE NOCASE ASC"
             SortField.MODIFIED -> "e.mtime $dir, e.name COLLATE NOCASE ASC"
             SortField.TYPE -> "e.ext $dir, e.name COLLATE NOCASE ASC"
-            SortField.FREQUENCY -> "COALESCE(o.open_count, 0) $dir, e.name COLLATE NOCASE ASC"
+            SortField.FREQUENCY -> "e.open_count $dir, e.name COLLATE NOCASE ASC"
         }
 
         val sql = """
             SELECT e.id, e.volume_id, e.parent_path, e.name, e.path, e.ext, e.size, e.mtime,
                    e.is_dir, e.is_hidden, e.category, e.mime_type, e.is_saf, e.is_cloud,
-                   COALESCE(o.open_count, 0) AS open_count
+                   e.open_count, e.tag_color
             FROM entries e
-            LEFT JOIN open_stats o ON o.path = e.path
             WHERE e.parent_path = ? AND e.is_trashed = 0 $hiddenClause
             ORDER BY $foldersOrder $fieldOrder
             LIMIT ? OFFSET ?;
@@ -892,9 +1008,8 @@ class NexoIndexDatabase(
         val sql = """
             SELECT e.id, e.volume_id, e.parent_path, e.name, e.path, e.ext, e.size, e.mtime,
                    e.is_dir, e.is_hidden, e.category, e.mime_type, e.is_saf, e.is_cloud,
-                   COALESCE(o.open_count, 0) AS open_count
+                   e.open_count, e.tag_color
             FROM entries e
-            LEFT JOIN open_stats o ON o.path = e.path
             WHERE e.category = ? AND e.is_trashed = 0 AND e.is_hidden = 0
             ORDER BY e.mtime DESC
             LIMIT ?;
@@ -914,9 +1029,8 @@ class NexoIndexDatabase(
         val sql = """
             SELECT e.id, e.volume_id, e.parent_path, e.name, e.path, e.ext, e.size, e.mtime,
                    e.is_dir, e.is_hidden, e.category, e.mime_type, e.is_saf, e.is_cloud,
-                   COALESCE(o.open_count, 0) AS open_count
+                   e.open_count, e.tag_color
             FROM entries e
-            LEFT JOIN open_stats o ON o.path = e.path
             WHERE e.is_dir = 0 AND e.is_trashed = 0 AND e.is_hidden = 0
             ORDER BY e.mtime DESC
             LIMIT ?;
@@ -933,11 +1047,10 @@ class NexoIndexDatabase(
         val sql = """
             SELECT e.id, e.volume_id, e.parent_path, e.name, e.path, e.ext, e.size, e.mtime,
                    e.is_dir, e.is_hidden, e.category, e.mime_type, e.is_saf, e.is_cloud,
-                   o.open_count
-            FROM open_stats o
-            INNER JOIN entries e ON e.path = o.path
-            WHERE e.is_trashed = 0
-            ORDER BY o.open_count DESC, o.last_opened_at DESC
+                   e.open_count, e.tag_color
+            FROM entries e
+            WHERE e.is_trashed = 0 AND e.open_count > 0
+            ORDER BY e.open_count DESC, e.last_opened_at DESC
             LIMIT ?;
         """.trimIndent()
         val result = mutableListOf<FileEntry>()
@@ -981,6 +1094,16 @@ class NexoIndexDatabase(
             val placeholders = parsed.extensions.joinToString(",") { "?" }
             conditions.add("e.ext IN ($placeholders)")
             parsed.extensions.forEach { args.add(it.lowercase()) }
+        }
+
+        if (parsed.tagFilters.isNotEmpty()) {
+            if (-1 in parsed.tagFilters) {
+                conditions.add("e.tag_color > 0")
+            } else {
+                val placeholders = parsed.tagFilters.joinToString(",") { "?" }
+                conditions.add("e.tag_color IN ($placeholders)")
+                parsed.tagFilters.forEach { args.add(it) }
+            }
         }
 
         when (parsed.kindFilter) {
@@ -1027,17 +1150,16 @@ class NexoIndexDatabase(
 
         val orderBy = when {
             parsed.isFilterOnly -> "e.mtime DESC"
-            boostFrequent -> "COALESCE(o.open_count, 0) DESC, e.is_dir DESC, e.mtime DESC"
+            boostFrequent -> "e.open_count DESC, e.is_dir DESC, e.mtime DESC"
             else -> "e.is_dir DESC, e.name COLLATE NOCASE ASC"
         }
 
         val sql = """
             SELECT e.id, e.volume_id, e.parent_path, e.name, e.path, e.ext, e.size, e.mtime,
                    e.is_dir, e.is_hidden, e.category, e.mime_type, e.is_saf, e.is_cloud,
-                   COALESCE(o.open_count, 0) AS open_count
+                   e.open_count, e.tag_color
             FROM entries e
             $joinFts
-            LEFT JOIN open_stats o ON o.path = e.path
             WHERE ${conditions.joinToString(" AND ")}
             ORDER BY $orderBy
             LIMIT ?;
@@ -1062,20 +1184,79 @@ class NexoIndexDatabase(
     }
 
     suspend fun recordOpenStat(path: String, timestampMillis: Long = System.currentTimeMillis()) = withWriteRecovery { conn ->
-        conn.prepare(
-            """
-            INSERT INTO open_stats(path, open_count, last_opened_at)
-            VALUES (?, 1, ?)
-            ON CONFLICT(path) DO UPDATE SET
-                open_count = open_count + 1,
-                last_opened_at = excluded.last_opened_at;
-            """.trimIndent()
-        ).use { stmt ->
-            stmt.bindText(1, path)
-            stmt.bindLong(2, timestampMillis)
-            stmt.step()
+        conn.execSQL("BEGIN IMMEDIATE;")
+        try {
+            conn.prepare(
+                """
+                INSERT INTO open_stats(path, open_count, last_opened_at)
+                VALUES (?, 1, ?)
+                ON CONFLICT(path) DO UPDATE SET
+                    open_count = open_count + 1,
+                    last_opened_at = excluded.last_opened_at;
+                """.trimIndent()
+            ).use { stmt ->
+                stmt.bindText(1, path)
+                stmt.bindLong(2, timestampMillis)
+                stmt.step()
+            }
+            conn.prepare(
+                "UPDATE entries SET open_count = open_count + 1, last_opened_at = ? WHERE path = ?;"
+            ).use { stmt ->
+                stmt.bindLong(1, timestampMillis)
+                stmt.bindText(2, path)
+                stmt.step()
+            }
+            conn.execSQL("COMMIT;")
+        } catch (t: Throwable) {
+            runCatching { conn.execSQL("ROLLBACK;") }
+            throw t
         }
     }
+
+    suspend fun setFileTag(path: String, tagColor: Int) = withWriteRecovery { conn ->
+        val now = System.currentTimeMillis()
+        conn.execSQL("BEGIN IMMEDIATE;")
+        try {
+            if (tagColor <= 0) {
+                inMemoryTags.remove(path)
+                conn.prepare("DELETE FROM file_tags WHERE path = ?;").use { stmt ->
+                    stmt.bindText(1, path)
+                    stmt.step()
+                }
+                conn.prepare("UPDATE entries SET tag_color = 0 WHERE path = ?;").use { stmt ->
+                    stmt.bindText(1, path)
+                    stmt.step()
+                }
+            } else {
+                inMemoryTags[path] = tagColor
+                conn.prepare(
+                    """
+                    INSERT INTO file_tags(path, tag_color, updated_at)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(path) DO UPDATE SET
+                        tag_color = excluded.tag_color,
+                        updated_at = excluded.updated_at;
+                    """.trimIndent()
+                ).use { stmt ->
+                    stmt.bindText(1, path)
+                    stmt.bindLong(2, tagColor.toLong())
+                    stmt.bindLong(3, now)
+                    stmt.step()
+                }
+                conn.prepare("UPDATE entries SET tag_color = ? WHERE path = ?;").use { stmt ->
+                    stmt.bindLong(1, tagColor.toLong())
+                    stmt.bindText(2, path)
+                    stmt.step()
+                }
+            }
+            conn.execSQL("COMMIT;")
+        } catch (t: Throwable) {
+            runCatching { conn.execSQL("ROLLBACK;") }
+            throw t
+        }
+    }
+
+    fun getTagColorFast(path: String): Int = inMemoryTags[path] ?: 0
 
     suspend fun saveFolderPreference(pref: FolderPreference) = withWriteRecovery { conn ->
         conn.prepare(
@@ -1212,6 +1393,165 @@ class NexoIndexDatabase(
         }
     }
 
+    suspend fun deleteExpiredTrash(cutoffMillis: Long): List<TrashEntry> = withWriteRecovery { conn ->
+        val expired = mutableListOf<TrashEntry>()
+        conn.prepare(
+            "SELECT id, original_path, trash_path, name, size, deleted_at, is_dir FROM trash WHERE deleted_at < ?;"
+        ).use { stmt ->
+            stmt.bindLong(1, cutoffMillis)
+            while (stmt.step()) {
+                expired.add(
+                    TrashEntry(
+                        id = stmt.getLong(0),
+                        originalPath = stmt.getText(1),
+                        trashPath = stmt.getText(2),
+                        name = stmt.getText(3),
+                        sizeBytes = stmt.getLong(4),
+                        deletedAtMillis = stmt.getLong(5),
+                        isDirectory = stmt.getLong(6) != 0L,
+                    )
+                )
+            }
+        }
+        if (expired.isNotEmpty()) {
+            conn.prepare("DELETE FROM trash WHERE deleted_at < ?;").use { stmt ->
+                stmt.bindLong(1, cutoffMillis)
+                stmt.step()
+            }
+        }
+        expired
+    }
+
+    suspend fun queryStorageAnalysisFromIndex(rootPath: String): StorageAnalysisSnapshot = withReadRecovery { conn ->
+        val cleanRoot = rootPath.trimEnd('/').ifEmpty { "/" }
+        val rootPrefix = if (cleanRoot == "/") "/" else "$cleanRoot/"
+        val prefixLike = "$rootPrefix%"
+
+        val categorySizes = LinkedHashMap<FileCategory, Long>()
+        var totalScannedBytes = 0L
+
+        conn.prepare(
+            """
+            SELECT category, COALESCE(SUM(size), 0)
+            FROM entries
+            WHERE is_trashed = 0 AND is_dir = 0 AND path LIKE ?
+            GROUP BY category;
+            """.trimIndent()
+        ).use { stmt ->
+            stmt.bindText(1, prefixLike)
+            while (stmt.step()) {
+                val cat = runCatching { FileCategory.valueOf(stmt.getText(0)) }.getOrDefault(FileCategory.OTHER)
+                val bytes = stmt.getLong(1)
+                if (bytes > 0L) {
+                    categorySizes[cat] = bytes
+                    totalScannedBytes += bytes
+                }
+            }
+        }
+
+        // Immediate child folders + top-level size aggregation via path prefix
+        val childFolders = mutableListOf<Pair<String, String>>()
+        conn.prepare(
+            """
+            SELECT path, name
+            FROM entries
+            WHERE is_trashed = 0 AND is_dir = 1 AND parent_path = ?
+            ORDER BY name COLLATE NOCASE ASC;
+            """.trimIndent()
+        ).use { stmt ->
+            stmt.bindText(1, cleanRoot)
+            while (stmt.step()) {
+                childFolders.add(stmt.getText(0) to stmt.getText(1))
+            }
+        }
+
+        val folderNodes = ArrayList<FolderUsageNode>(childFolders.size)
+        for ((folderPath, folderName) in childFolders) {
+            val fPrefix = "${folderPath.trimEnd('/')}/%"
+            conn.prepare(
+                """
+                SELECT COALESCE(SUM(CASE WHEN is_dir = 0 THEN size ELSE 0 END), 0),
+                       COALESCE(SUM(CASE WHEN is_dir = 0 THEN 1 ELSE 0 END), 0),
+                       COALESCE(SUM(CASE WHEN is_dir = 1 THEN 1 ELSE 0 END), 0)
+                FROM entries
+                WHERE is_trashed = 0 AND (parent_path = ? OR path LIKE ?);
+                """.trimIndent()
+            ).use { stmt ->
+                stmt.bindText(1, folderPath)
+                stmt.bindText(2, fPrefix)
+                if (stmt.step()) {
+                    val bytes = stmt.getLong(0)
+                    val files = stmt.getLong(1)
+                    val dirs = stmt.getLong(2)
+                    val frac = if (totalScannedBytes > 0L) {
+                        (bytes.toDouble() / totalScannedBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+                    } else 0f
+                    folderNodes.add(
+                        FolderUsageNode(
+                            path = folderPath,
+                            name = folderName,
+                            totalBytes = bytes,
+                            fileCount = files,
+                            dirCount = dirs,
+                            fraction = frac,
+                        )
+                    )
+                }
+            }
+        }
+        val sortedFolders = folderNodes.sortedByDescending { it.totalBytes }
+
+        val largeFiles = mutableListOf<FileEntry>()
+        conn.prepare(
+            """
+            SELECT id, volume_id, parent_path, name, path, ext, size, mtime,
+                   is_dir, is_hidden, category, mime_type, is_saf, is_cloud,
+                   open_count, tag_color
+            FROM entries
+            WHERE is_trashed = 0 AND is_dir = 0 AND size >= ? AND path LIKE ?
+            ORDER BY size DESC
+            LIMIT 50;
+            """.trimIndent()
+        ).use { stmt ->
+            stmt.bindLong(1, 10L * 1024L * 1024L)
+            stmt.bindText(2, prefixLike)
+            while (stmt.step()) {
+                largeFiles.add(readEntryRow(stmt))
+            }
+        }
+
+        val apkFiles = mutableListOf<FileEntry>()
+        conn.prepare(
+            """
+            SELECT id, volume_id, parent_path, name, path, ext, size, mtime,
+                   is_dir, is_hidden, category, mime_type, is_saf, is_cloud,
+                   open_count, tag_color
+            FROM entries
+            WHERE is_trashed = 0 AND is_dir = 0 AND category = 'APK' AND path LIKE ?
+            ORDER BY size DESC
+            LIMIT 100;
+            """.trimIndent()
+        ).use { stmt ->
+            stmt.bindText(1, prefixLike)
+            while (stmt.step()) {
+                apkFiles.add(readEntryRow(stmt))
+            }
+        }
+
+        StorageAnalysisSnapshot(
+            rootPath = rootPath,
+            isScanning = false,
+            scanProgressMessage = "",
+            totalScannedBytes = totalScannedBytes,
+            folderBreakdown = sortedFolders,
+            duplicateGroups = emptyList(),
+            largeFiles = largeFiles,
+            apkFiles = apkFiles,
+            emptyFolders = emptyList(),
+            categorySizes = categorySizes,
+        )
+    }
+
     suspend fun getPinnedFolders(): List<Pair<String, String>> = withReadRecovery { conn ->
         val list = mutableListOf<Pair<String, String>>()
         conn.prepare("SELECT path, label FROM pinned_folders ORDER BY pinned_at DESC;").use { stmt ->
@@ -1325,13 +1665,16 @@ class NexoIndexDatabase(
             isSafUri = stmt.getLong(12) != 0L,
             isCloudOnly = stmt.getLong(13) != 0L,
             openCount = stmt.getLong(14).toInt(),
+            tagColor = stmt.getLong(15).toInt(),
         )
     }
 
     override fun close() {
+        if (!isInitialized) return
         if (!isMemoryDb) {
             runCatching { readConnection.close() }
         }
         runCatching { connection.close() }
+        isInitialized = false
     }
 }

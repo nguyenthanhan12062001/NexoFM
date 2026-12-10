@@ -27,12 +27,19 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import com.nexo.filemanager.designsystem.components.nexoTagColor
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -189,6 +196,7 @@ internal fun EntryContextMenuSheet(
     isInVault: Boolean = false,
     onPinHomeShortcut: () -> Unit = {},
     onToggleVault: () -> Unit = {},
+    onColorTag: () -> Unit = {},
     onProperties: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -294,6 +302,24 @@ internal fun EntryContextMenuSheet(
                 headlineContent = { Text(stringResource(R.string.browse_copy_path)) },
                 leadingContent = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
                 modifier = Modifier.clickableRow { onDismiss(); onCopyPath() },
+            )
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.action_color_tag)) },
+                leadingContent = {
+                    if (entry.tagColor > 0) {
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 4.dp)
+                                .height(18.dp)
+                                .width(18.dp)
+                                .clip(CircleShape)
+                                .background(nexoTagColor(entry.tagColor)),
+                        )
+                    } else {
+                        Icon(Icons.Rounded.Palette, contentDescription = null)
+                    }
+                },
+                modifier = Modifier.clickableRow { onDismiss(); onColorTag() },
             )
             ListItem(
                 headlineContent = { Text(stringResource(R.string.action_properties)) },
@@ -538,101 +564,76 @@ internal fun ExtractActionDialog(
     )
 }
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-internal fun ArchiveViewerSheet(
-    archiveName: String,
-    entries: List<com.nexo.filemanager.core.model.ArchiveEntry>,
-    isLoading: Boolean,
+internal fun ColorTagPickerDialog(
+    entryName: String,
+    currentTag: Int,
     onDismiss: () -> Unit,
-    onOpenEntry: (com.nexo.filemanager.core.model.ArchiveEntry) -> Unit,
-    onExtractAll: () -> Unit,
+    onSelectTag: (Int) -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 24.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = archiveName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
+    val options = listOf(
+        0 to R.string.tag_none,
+        1 to R.string.tag_red,
+        2 to R.string.tag_amber,
+        3 to R.string.tag_green,
+        4 to R.string.tag_blue,
+        5 to R.string.tag_purple,
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.tag_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = entryName,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(4.dp))
+                options.forEach { (tagId, labelRes) ->
+                    val isSelected = currentTag == tagId
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = stringResource(labelRes),
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            )
+                        },
+                        leadingContent = {
+                            if (tagId == 0) {
+                                Icon(Icons.Rounded.Close, contentDescription = null)
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .height(22.dp)
+                                        .width(22.dp)
+                                        .clip(CircleShape)
+                                        .background(nexoTagColor(tagId))
+                                        .then(
+                                            if (isSelected) {
+                                                Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                            } else Modifier
+                                        ),
+                                )
+                            }
+                        },
+                        modifier = Modifier.clickable {
+                            onSelectTag(tagId)
+                            onDismiss()
+                        },
                     )
-                    Text(
-                        text = stringResource(R.string.archive_items_count, entries.size),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Button(onClick = { onDismiss(); onExtractAll() }) {
-                    Icon(Icons.Rounded.Unarchive, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.archive_extract_all))
                 }
             }
-            HorizontalDivider()
-            if (entries.isEmpty() && isLoading) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(200.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(stringResource(R.string.archive_reading))
-                }
-            } else if (entries.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(200.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(stringResource(R.string.archive_empty))
-                }
-            } else {
-                androidx.compose.foundation.lazy.LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp),
-                ) {
-                    items(entries.size) { idx ->
-                        val item = entries[idx]
-                        ListItem(
-                            headlineContent = { Text(item.name, maxLines = 1) },
-                            supportingContent = {
-                                Text(
-                                    if (item.isDirectory) stringResource(R.string.folder_label) else ByteSizeFormatter.format(item.sizeBytes),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            },
-                            leadingContent = {
-                                Icon(
-                                    if (item.isDirectory) Icons.Rounded.FolderOpen else Icons.Rounded.Description,
-                                    contentDescription = null,
-                                    tint = if (item.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            },
-                            modifier = Modifier.clickable {
-                                if (!item.isDirectory) onOpenEntry(item)
-                            },
-                        )
-                    }
-                }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable

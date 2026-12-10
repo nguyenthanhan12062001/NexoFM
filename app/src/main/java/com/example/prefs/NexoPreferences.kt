@@ -79,6 +79,7 @@ data class NexoAppPreferences(
     val videoThumbnails: Boolean = true,
     val musicArtwork: Boolean = true,
     val apkIcons: Boolean = true,
+    val showFolderSizes: Boolean = false,
 
     // 4. Compression
     val openFilesDirectlyFromArchive: Boolean = true,
@@ -174,6 +175,7 @@ class NexoPreferencesRepository(private val context: Context) {
         val VIDEO_THUMBNAILS = booleanPreferencesKey("video_thumbnails")
         val MUSIC_ARTWORK = booleanPreferencesKey("music_artwork")
         val APK_ICONS = booleanPreferencesKey("apk_icons")
+        val SHOW_FOLDER_SIZES = booleanPreferencesKey("show_folder_sizes")
 
         // Compression keys
         val OPEN_FILES_DIRECTLY = booleanPreferencesKey("open_files_directly")
@@ -311,6 +313,7 @@ class NexoPreferencesRepository(private val context: Context) {
             videoThumbnails = prefs[Keys.VIDEO_THUMBNAILS] ?: true,
             musicArtwork = prefs[Keys.MUSIC_ARTWORK] ?: true,
             apkIcons = prefs[Keys.APK_ICONS] ?: true,
+            showFolderSizes = prefs[Keys.SHOW_FOLDER_SIZES] ?: false,
 
             openFilesDirectlyFromArchive = prefs[Keys.OPEN_FILES_DIRECTLY] ?: true,
             sevenZipCompressionLevel = prefs[Keys.SEVEN_ZIP_LEVEL] ?: 5,
@@ -439,6 +442,8 @@ class NexoPreferencesRepository(private val context: Context) {
     suspend fun setVideoThumbnails(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.VIDEO_THUMBNAILS] = enabled } }
     suspend fun setMusicArtwork(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.MUSIC_ARTWORK] = enabled } }
     suspend fun setApkIcons(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.APK_ICONS] = enabled } }
+    suspend fun setShowFolderSizes(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.SHOW_FOLDER_SIZES] = enabled } }
+    suspend fun setTrashRetentionDays(days: Int) { context.nexoDataStore.edit { it[Keys.TRASH_RETENTION_DAYS] = days } }
 
     // Compression Setters
     suspend fun setOpenFilesDirectlyFromArchive(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.OPEN_FILES_DIRECTLY] = enabled } }

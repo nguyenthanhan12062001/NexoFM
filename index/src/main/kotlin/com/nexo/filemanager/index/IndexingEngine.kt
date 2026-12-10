@@ -483,7 +483,7 @@ class IndexingEngine(
             val relevant = (event and mask) != 0
             val selfEvent = (event and (FileObserver.DELETE_SELF or FileObserver.MOVE_SELF)) != 0
             if (relevant && (path != null || selfEvent)) {
-                cache.invalidateDirectory(dirPath)
+                cache.invalidateDirectory(dirPath, invalidateSearch = false)
                 watcherDebounceJob?.cancel()
                 watcherDebounceJob = watcherScope.launch {
                     delay(180L)

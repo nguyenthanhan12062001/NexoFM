@@ -84,6 +84,7 @@ data class FileEntry(
     val isCloudOnly: Boolean = false,
     val openCount: Int = 0,
     val childCount: Int? = null,
+    val tagColor: Int = 0,
 )
 
 data class TrashEntry(

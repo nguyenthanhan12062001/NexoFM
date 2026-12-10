@@ -129,6 +129,7 @@ fun SearchScreen(
         "type:doc" to stringResource(R.string.cat_documents),
         "type:archive" to stringResource(R.string.cat_archives),
         "type:apk" to stringResource(R.string.cat_apk),
+        "tag:any" to stringResource(R.string.tag_filter_chip),
     )
     val advancedSizeDateTokens = listOf(
         "size:>10mb",
@@ -137,6 +138,11 @@ fun SearchScreen(
         "dm:7d",
         "dm:30d",
         "folder:",
+        "tag:red",
+        "tag:amber",
+        "tag:green",
+        "tag:blue",
+        "tag:purple",
     )
 
     Scaffold(

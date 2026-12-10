@@ -154,8 +154,15 @@ fun NexoFileRow(
     }
     if (model.showFileSize) {
         if (entry.isDirectory) {
-            entry.childCount?.let { metadataParts.add(stringResource(R.string.browse_items_count, it)) }
-                ?: metadataParts.add(stringResource(R.string.folder_label))
+            if (entry.childCount != null && entry.sizeBytes > 0L) {
+                metadataParts.add("${stringResource(R.string.browse_items_count, entry.childCount!!)} · ${ByteSizeFormatter.format(entry.sizeBytes)}")
+            } else if (entry.childCount != null) {
+                metadataParts.add(stringResource(R.string.browse_items_count, entry.childCount!!))
+            } else if (entry.sizeBytes > 0L) {
+                metadataParts.add(ByteSizeFormatter.format(entry.sizeBytes))
+            } else {
+                metadataParts.add(stringResource(R.string.folder_label))
+            }
         } else {
             metadataParts.add(ByteSizeFormatter.format(entry.sizeBytes))
         }
@@ -236,14 +243,26 @@ fun NexoFileRow(
             Spacer(Modifier.width(spacing.sm))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = buildHighlightedName(entry.name, model.matchRanges),
-                    style = titleStyle,
-                    fontWeight = if (entry.isDirectory) FontWeight.SemiBold else FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (entry.tagColor > 0) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(nexoTagColor(entry.tagColor)),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        text = buildHighlightedName(entry.name, model.matchRanges),
+                        style = titleStyle,
+                        fontWeight = if (entry.isDirectory) FontWeight.SemiBold else FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
                 if (metadataText.isNotEmpty()) {
                     Spacer(Modifier.height(2.dp))
                     Text(
@@ -372,17 +391,29 @@ fun NexoGridTile(
             }
 
             Spacer(Modifier.height(spacing.xs))
-            Text(
-                text = entry.name,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (entry.tagColor > 0) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(nexoTagColor(entry.tagColor)),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                }
+                Text(
+                    text = entry.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Spacer(Modifier.height(2.dp))
             Text(
                 text = if (entry.isDirectory) {
-                    entry.childCount?.let { stringResource(R.string.browse_items_count, it) }
+                    if (entry.sizeBytes > 0L) ByteSizeFormatter.format(entry.sizeBytes)
+                    else entry.childCount?.let { stringResource(R.string.browse_items_count, it) }
                         ?: stringResource(R.string.folder_label)
                 } else {
                     ByteSizeFormatter.format(entry.sizeBytes)
@@ -393,6 +424,15 @@ fun NexoGridTile(
             )
         }
     }
+}
+
+fun nexoTagColor(tagColor: Int): Color = when (tagColor) {
+    1 -> Color(0xFFEF4444)
+    2 -> Color(0xFFF59E0B)
+    3 -> Color(0xFF10B981)
+    4 -> Color(0xFF3B82F6)
+    5 -> Color(0xFF8B5CF6)
+    else -> Color.Transparent
 }
 
 @OptIn(ExperimentalFoundationApi::class)

@@ -6,12 +6,13 @@ import android.media.ExifInterface
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
-import android.widget.MediaController
-import android.widget.VideoView
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -100,6 +102,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
+import coil.size.Scale
 import com.nexo.filemanager.core.format.ByteSizeFormatter
 import com.nexo.filemanager.core.format.FileClassifier
 import com.nexo.filemanager.core.model.FileCategory
@@ -652,6 +657,7 @@ private fun ImageGalleryViewerPane(
     initialEntry: FileEntry,
     images: List<FileEntry>,
 ) {
+    val context = LocalContext.current
     val startIdx = remember(initialEntry.path, images) {
         images.indexOfFirst { it.path == initialEntry.path }.coerceAtLeast(0)
     }
@@ -664,33 +670,65 @@ private fun ImageGalleryViewerPane(
             var scale by remember(img.path) { mutableFloatStateOf(1f) }
             var offsetX by remember(img.path) { mutableFloatStateOf(0f) }
             var offsetY by remember(img.path) { mutableFloatStateOf(0f) }
+            var isLoading by remember(img.path) { mutableStateOf(true) }
 
-            AsyncImage(
-                model = if (img.isSafUri) img.path else File(img.path),
-                contentDescription = img.name,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            val newScale = (scale * zoom).coerceIn(1f, 5f)
-                            scale = newScale
-                            if (newScale > 1f) {
-                                offsetX += pan.x
-                                offsetY += pan.y
-                            } else {
-                                offsetX = 0f
-                                offsetY = 0f
+            val imageRequest = remember(img.path, img.modifiedAtMillis, img.sizeBytes) {
+                ImageRequest.Builder(context)
+                    .data(if (img.isSafUri) img.path else File(img.path))
+                    .memoryCacheKey("viewer_${img.path}_${img.sizeBytes}_${img.modifiedAtMillis}")
+                    .size(1920, 1920)
+                    .precision(Precision.INEXACT)
+                    .scale(Scale.FIT)
+                    .crossfade(false)
+                    .build()
+            }
+
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                AsyncImage(
+                    model = imageRequest,
+                    contentDescription = img.name,
+                    contentScale = ContentScale.Fit,
+                    onSuccess = { isLoading = false },
+                    onError = { isLoading = false },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(img.path) {
+                            detectTapGestures(
+                                onDoubleTap = {
+                                    if (scale > 1.2f) {
+                                        scale = 1f
+                                        offsetX = 0f
+                                        offsetY = 0f
+                                    } else {
+                                        scale = 2.5f
+                                    }
+                                },
+                            )
+                        }
+                        .pointerInput(img.path) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                val newScale = (scale * zoom).coerceIn(1f, 5f)
+                                scale = newScale
+                                if (newScale > 1f) {
+                                    offsetX += pan.x
+                                    offsetY += pan.y
+                                } else {
+                                    offsetX = 0f
+                                    offsetY = 0f
+                                }
                             }
                         }
-                    }
-                    .graphicsLayer(
-                        scaleX = scale,
-                        scaleY = scale,
-                        translationX = offsetX,
-                        translationY = offsetY,
-                    ),
-            )
+                        .graphicsLayer(
+                            scaleX = scale,
+                            scaleY = scale,
+                            translationX = offsetX,
+                            translationY = offsetY,
+                        ),
+                )
+                if (isLoading) {
+                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.5.dp)
+                }
+            }
         }
 
         val currentImg = images[pagerState.currentPage]
@@ -817,6 +855,7 @@ private fun PdfDocumentViewerPane(entry: FileEntry) {
 private fun AudioMiniPlayerPane(entry: FileEntry) {
     val context = LocalContext.current
     var isPlaying by remember(entry.path) { mutableStateOf(false) }
+    var isPrepared by remember(entry.path) { mutableStateOf(false) }
     var durationMs by remember(entry.path) { mutableIntStateOf(1) }
     var positionMs by remember(entry.path) { mutableIntStateOf(0) }
     val player = remember(entry.path) { MediaPlayer() }
@@ -825,22 +864,25 @@ private fun AudioMiniPlayerPane(entry: FileEntry) {
         runCatching {
             if (entry.isSafUri) player.setDataSource(context, Uri.parse(entry.path))
             else player.setDataSource(entry.path)
-            player.prepare()
-            durationMs = player.duration.coerceAtLeast(1)
-            player.start()
-            isPlaying = true
+            player.setOnPreparedListener { mp ->
+                isPrepared = true
+                durationMs = mp.duration.coerceAtLeast(1)
+                mp.start()
+                isPlaying = true
+            }
             player.setOnCompletionListener { isPlaying = false }
+            player.prepareAsync()
         }
         onDispose {
-            runCatching { player.stop() }
+            runCatching { if (player.isPlaying) player.stop() }
             runCatching { player.release() }
         }
     }
 
-    LaunchedEffect(isPlaying) {
-        while (isPlaying) {
+    LaunchedEffect(isPlaying, isPrepared) {
+        while (isPlaying && isPrepared) {
             positionMs = runCatching { player.currentPosition }.getOrDefault(0)
-            delay(300L)
+            delay(250L)
         }
     }
 
@@ -857,7 +899,7 @@ private fun AudioMiniPlayerPane(entry: FileEntry) {
             value = positionMs.toFloat(),
             onValueChange = {
                 positionMs = it.toInt()
-                runCatching { player.seekTo(positionMs) }
+                if (isPrepared) runCatching { player.seekTo(positionMs) }
             },
             valueRange = 0f..durationMs.toFloat(),
             modifier = Modifier.fillMaxWidth(),
@@ -871,6 +913,7 @@ private fun AudioMiniPlayerPane(entry: FileEntry) {
         }
         Spacer(Modifier.height(16.dp))
         Button(
+            enabled = isPrepared,
             onClick = {
                 if (isPlaying) {
                     runCatching { player.pause() }
@@ -890,24 +933,165 @@ private fun AudioMiniPlayerPane(entry: FileEntry) {
 
 @Composable
 private fun VideoMiniPlayerPane(entry: FileEntry) {
+    val context = LocalContext.current
+    var isPrepared by remember(entry.path) { mutableStateOf(false) }
+    var isPlaying by remember(entry.path) { mutableStateOf(false) }
+    var durationMs by remember(entry.path) { mutableIntStateOf(1) }
+    var positionMs by remember(entry.path) { mutableIntStateOf(0) }
+    var videoWidth by remember(entry.path) { mutableIntStateOf(16) }
+    var videoHeight by remember(entry.path) { mutableIntStateOf(9) }
+    var showControls by remember { mutableStateOf(true) }
+    val player = remember(entry.path) { MediaPlayer() }
+
+    DisposableEffect(entry.path) {
+        var disposed = false
+        runCatching {
+            if (entry.isSafUri) player.setDataSource(context, Uri.parse(entry.path))
+            else player.setDataSource(entry.path)
+            player.setOnVideoSizeChangedListener { _, w, h ->
+                if (w > 0 && h > 0) {
+                    videoWidth = w
+                    videoHeight = h
+                }
+            }
+            player.setOnPreparedListener { mp ->
+                if (!disposed) {
+                    isPrepared = true
+                    durationMs = mp.duration.coerceAtLeast(1)
+                    mp.start()
+                    isPlaying = true
+                }
+            }
+            player.setOnCompletionListener {
+                isPlaying = false
+                showControls = true
+            }
+            player.prepareAsync()
+        }
+        onDispose {
+            disposed = true
+            runCatching { player.setDisplay(null) }
+            runCatching { if (player.isPlaying) player.stop() }
+            runCatching { player.release() }
+        }
+    }
+
+    LaunchedEffect(isPlaying, isPrepared) {
+        while (isPlaying && isPrepared) {
+            positionMs = runCatching { player.currentPosition }.getOrDefault(0)
+            delay(250L)
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(Color.Black)
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { showControls = !showControls })
+            },
         contentAlignment = Alignment.Center,
     ) {
         AndroidView(
             factory = { ctx ->
-                VideoView(ctx).apply {
-                    val mc = MediaController(ctx)
-                    mc.setAnchorView(this)
-                    setMediaController(mc)
-                    if (entry.isSafUri) setVideoURI(Uri.parse(entry.path)) else setVideoPath(entry.path)
-                    start()
+                SurfaceView(ctx).apply {
+                    holder.addCallback(object : SurfaceHolder.Callback {
+                        override fun surfaceCreated(holder: SurfaceHolder) {
+                            runCatching { player.setDisplay(holder) }
+                        }
+
+                        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+
+                        override fun surfaceDestroyed(holder: SurfaceHolder) {
+                            runCatching { player.setDisplay(null) }
+                        }
+                    })
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (videoWidth > 0 && videoHeight > 0) {
+                        Modifier
+                    } else Modifier
+                ),
+            update = { surfaceView ->
+                val parent = surfaceView.parent as? android.view.View
+                val pw = parent?.width ?: 0
+                val ph = parent?.height ?: 0
+                if (pw > 0 && ph > 0 && videoWidth > 0 && videoHeight > 0) {
+                    val videoRatio = videoWidth.toFloat() / videoHeight.toFloat()
+                    val parentRatio = pw.toFloat() / ph.toFloat()
+                    val lp = surfaceView.layoutParams
+                    if (videoRatio > parentRatio) {
+                        lp.width = pw
+                        lp.height = (pw / videoRatio).toInt().coerceAtLeast(1)
+                    } else {
+                        lp.height = ph
+                        lp.width = (ph * videoRatio).toInt().coerceAtLeast(1)
+                    }
+                    surfaceView.layoutParams = lp
+                }
+            },
         )
+
+        if (!isPrepared) {
+            CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp)
+        }
+
+        if (showControls && isPrepared) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.65f),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(12.dp),
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = {
+                                if (isPlaying) {
+                                    runCatching { player.pause() }
+                                    isPlaying = false
+                                } else {
+                                    runCatching { player.start() }
+                                    isPlaying = true
+                                }
+                            },
+                            modifier = Modifier.minimumInteractiveComponentSize(),
+                        ) {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = stringResource(
+                                    if (isPlaying) R.string.viewer_audio_pause else R.string.viewer_audio_play
+                                ),
+                                tint = Color.White,
+                            )
+                        }
+                        Slider(
+                            value = positionMs.toFloat(),
+                            onValueChange = {
+                                positionMs = it.toInt()
+                                runCatching { player.seekTo(positionMs) }
+                            },
+                            valueRange = 0f..durationMs.toFloat(),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(formatMillis(positionMs), style = MaterialTheme.typography.labelSmall, color = Color.White)
+                        Text(formatMillis(durationMs), style = MaterialTheme.typography.labelSmall, color = Color.White)
+                    }
+                }
+            }
+        }
     }
 }
 

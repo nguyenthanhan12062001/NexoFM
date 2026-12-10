@@ -30,6 +30,7 @@
     <string name="cat_documents">Tài liệu</string>
     <string name="cat_archives">Tệp nén</string>
     <string name="cat_apk">APK</string>
+    <string name="cat_other">Khác</string>
 
     <string name="index_scanning">Đang lập chỉ mục: %1$d tệp</string>
     <string name="index_paused">Tạm dừng chỉ mục (%1$d tệp)</string>
@@ -406,4 +407,74 @@
     <string name="task_rebuilding_index">Đang xây dựng lại chỉ mục tệp</string>
     <string name="msg_deleted_items">Đã xóa %1$d mục</string>
     <string name="msg_delete_failed">Xóa thất bại: %1$s</string>
+
+    <!-- Interactive ZIP Operations -->
+    <string name="zip_root_label">Gốc (/)</string>
+    <string name="zip_up_folder">Thư mục cha (..)</string>
+    <string name="zip_selected_count">Đã chọn %1$d</string>
+    <string name="zip_action_copy_out">Sao chép ra</string>
+    <string name="zip_action_move_out">Di chuyển ra</string>
+    <string name="zip_action_copy_inside">Sao chép trong ZIP</string>
+    <string name="zip_action_move_inside">Di chuyển trong ZIP</string>
+    <string name="zip_action_delete_entries">Xóa</string>
+    <string name="zip_action_paste_clipboard">Dán %1$d mục vào ZIP</string>
+    <string name="zip_pick_folder_title">Chọn thư mục trong ZIP</string>
+    <string name="zip_new_subfolder_hint">Hoặc nhập đường dẫn thư mục con (vd: docs/v2)</string>
+    <string name="zip_delete_confirm_msg">Xóa vĩnh viễn %1$d mục khỏi tệp ZIP này?</string>
+    <string name="msg_zip_updated">Đã cập nhật tệp ZIP</string>
+    <string name="msg_zip_op_failed">Thao tác ZIP thất bại: %1$s</string>
+
+    <!-- Storage Analyzer Chart & Smart Duplicates -->
+    <string name="analyzer_chart_title">Phân bố dung lượng</string>
+    <string name="analyzer_rescan_full">Quét đầy đủ</string>
+    <string name="analyzer_scan_duplicates">Tìm file trùng lặp</string>
+    <string name="analyzer_rule_newest">Giữ mới nhất</string>
+    <string name="analyzer_rule_oldest">Giữ cũ nhất</string>
+    <string name="analyzer_rule_shortest">Đường dẫn ngắn</string>
+    <string name="analyzer_rule_prefer_media">Ưu tiên DCIM/Tải xuống</string>
+    <string name="analyzer_delete_selected_btn">Xóa (%1$d · %2$s)</string>
+    <string name="analyzer_deleted_dups">Đã xóa %1$d tệp trùng lặp</string>
+
+    <!-- Dual-Pane Folder Diff -->
+    <string name="diff_title">So sánh thư mục</string>
+    <string name="diff_action_compare">So sánh</string>
+    <string name="diff_only_left">Chỉ ở Trái (%1$d)</string>
+    <string name="diff_only_right">Chỉ ở Phải (%1$d)</string>
+    <string name="diff_different">Khác nhau (%1$d)</string>
+    <string name="diff_same">Giống nhau (%1$d)</string>
+    <string name="diff_hide_identical">Ẩn tệp giống nhau</string>
+    <string name="diff_copy_missing_right">Chép tệp thiếu → Phải</string>
+    <string name="diff_copy_missing_left">Chép tệp thiếu ← Trái</string>
+    <string name="diff_empty">Hai thư mục khớp hoàn toàn hoặc đều trống</string>
+
+    <!-- Inline Folder Sizes -->
+    <string name="browse_show_folder_sizes">Hiện kích thước thư mục</string>
+    <string name="settings_show_folder_sizes">Hiện kích thước thư mục</string>
+    <string name="settings_show_folder_sizes_sub">Tính và hiển thị tổng dung lượng thư mục con khi duyệt tệp</string>
+
+    <!-- File Color Tags -->
+    <string name="action_color_tag">Gắn nhãn màu</string>
+    <string name="tag_dialog_title">Chọn nhãn màu</string>
+    <string name="tag_none">Không có</string>
+    <string name="tag_red">Đỏ</string>
+    <string name="tag_amber">Vàng hổ phách</string>
+    <string name="tag_green">Xanh lá</string>
+    <string name="tag_blue">Xanh dương</string>
+    <string name="tag_purple">Tím</string>
+    <string name="tag_filter_chip">Có nhãn màu</string>
+    <string name="msg_tag_updated">Đã cập nhật nhãn màu</string>
+
+    <!-- Scheduled Trash Cleanup -->
+    <string name="trash_auto_cleanup_title">Lịch tự động dọn rác</string>
+    <string name="trash_auto_cleanup_sub">Tự động xóa vĩnh viễn các mục cũ hơn</string>
+    <string name="trash_retention_7d">7 ngày</string>
+    <string name="trash_retention_14d">14 ngày</string>
+    <string name="trash_retention_30d">30 ngày</string>
+    <string name="trash_retention_never">Không bao giờ</string>
+    <string name="msg_trash_auto_cleaned">Đã tự dọn %1$d mục hết hạn khỏi Thùng rác</string>
+
+    <!-- Foreground Task Notification -->
+    <string name="notif_channel_tasks_name">Tác vụ tệp &amp; Nén</string>
+    <string name="notif_channel_tasks_desc">Thông báo tiến trình sao chép, di chuyển, nén và tải xuống</string>
+    <string name="notif_tasks_summary">%1$d tác vụ đang chạy · %2$s</string>
 </resources>

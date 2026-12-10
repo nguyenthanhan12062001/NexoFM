@@ -264,6 +264,244 @@ class ArchiveManager(private val context: Context) {
         }
     }
 
+    suspend fun deleteZipEntries(
+        archivePath: String,
+        entryPaths: List<String>,
+        password: String? = null,
+        charsetName: String = "UTF-8",
+    ) = withContext(Dispatchers.IO) {
+        if (entryPaths.isEmpty()) return@withContext
+        val archiveFile = File(archivePath)
+        if (!archiveFile.exists()) error("Archive file not found: $archivePath")
+        val charset = runCatching { Charset.forName(charsetName) }.getOrDefault(Charsets.UTF_8)
+        val zipFile = Zip4jFile(archiveFile).apply {
+            this.charset = charset
+            if (!password.isNullOrEmpty()) setPassword(password.toCharArray())
+        }
+        val headers = zipFile.fileHeaders
+        if (headers.any { it.isEncrypted } && password.isNullOrEmpty()) {
+            throw ArchivePasswordRequiredException("Password required to modify encrypted ZIP")
+        }
+        val toRemove = collectMatchingZipHeaderNames(headers.map { it.fileName }, entryPaths)
+        if (toRemove.isEmpty()) return@withContext
+        try {
+            zipFile.removeFiles(toRemove)
+        } catch (ze: ZipException) {
+            if (ze.type == ZipException.Type.WRONG_PASSWORD) {
+                throw ArchivePasswordRequiredException("Incorrect password for ZIP archive")
+            }
+            throw ze
+        }
+    }
+
+    suspend fun addFilesToZip(
+        archivePath: String,
+        sourcePaths: List<String>,
+        targetFolderInZip: String = "",
+        password: String? = null,
+        charsetName: String = "UTF-8",
+        onProgress: (Long, Long, String, Long) -> Unit = { _, _, _, _ -> },
+        checkCancel: suspend () -> Unit = {},
+    ) = withContext(Dispatchers.IO) {
+        val archiveFile = File(archivePath)
+        if (!archiveFile.exists()) error("Archive file not found: $archivePath")
+        val sourceFiles = sourcePaths.map { File(it) }.filter { it.exists() }
+        if (sourceFiles.isEmpty()) return@withContext
+        val charset = runCatching { Charset.forName(charsetName) }.getOrDefault(Charsets.UTF_8)
+        val zipFile = Zip4jFile(archiveFile).apply {
+            this.charset = charset
+            if (!password.isNullOrEmpty()) setPassword(password.toCharArray())
+        }
+        val headers = runCatching { zipFile.fileHeaders }.getOrDefault(emptyList())
+        if (headers.any { it.isEncrypted } && password.isNullOrEmpty()) {
+            throw ArchivePasswordRequiredException("Password required to modify encrypted ZIP")
+        }
+        val cleanRoot = targetFolderInZip.trim('/').takeIf { it.isNotEmpty() }
+        val params = ZipParameters().apply {
+            compressionLevel = CompressionLevel.NORMAL
+            if (cleanRoot != null) {
+                rootFolderNameInZip = cleanRoot
+            }
+            if (!password.isNullOrEmpty()) {
+                isEncryptFiles = true
+                encryptionMethod = EncryptionMethod.AES
+                aesKeyStrength = AesKeyStrength.KEY_STRENGTH_256
+            }
+        }
+        var totalBytes = 0L
+        fun calcSize(f: File) {
+            if (f.isDirectory) f.listFiles()?.forEach { calcSize(it) } else totalBytes += f.length()
+        }
+        sourceFiles.forEach { calcSize(it) }
+        val start = System.currentTimeMillis()
+        var done = 0L
+        try {
+            for (src in sourceFiles) {
+                checkCancel()
+                if (src.isDirectory) {
+                    zipFile.addFolder(src, params)
+                    var dirBytes = 0L
+                    src.walkTopDown().filter { it.isFile }.forEach { dirBytes += it.length() }
+                    done += dirBytes
+                } else {
+                    zipFile.addFile(src, params)
+                    done += src.length()
+                }
+                val sec = ((System.currentTimeMillis() - start) / 1000L).coerceAtLeast(1L)
+                onProgress(done.coerceAtMost(totalBytes.coerceAtLeast(1L)), totalBytes.coerceAtLeast(1L), src.name, done / sec)
+            }
+        } catch (ze: ZipException) {
+            if (ze.type == ZipException.Type.WRONG_PASSWORD) {
+                throw ArchivePasswordRequiredException("Incorrect password for ZIP archive")
+            }
+            throw ze
+        }
+    }
+
+    suspend fun extractSelectedEntries(
+        archivePath: String,
+        selectedEntryPaths: List<String>,
+        destDirPath: String,
+        stripPrefix: String = "",
+        removeFromZipAfterExtract: Boolean = false,
+        password: String? = null,
+        charsetName: String = "UTF-8",
+        onProgress: (Long, Long, String, Long) -> Unit = { _, _, _, _ -> },
+        checkCancel: suspend () -> Unit = {},
+    ): List<String> = withContext(Dispatchers.IO) {
+        if (selectedEntryPaths.isEmpty()) return@withContext emptyList()
+        val archiveFile = File(archivePath)
+        if (!archiveFile.exists()) error("Archive file not found: $archivePath")
+        val destDir = File(destDirPath).apply { mkdirs() }
+        val canonicalDestDirPath = destDir.canonicalPath
+        val charset = runCatching { Charset.forName(charsetName) }.getOrDefault(Charsets.UTF_8)
+
+        val zipFile = Zip4jFile(archiveFile).apply {
+            this.charset = charset
+            if (!password.isNullOrEmpty()) setPassword(password.toCharArray())
+        }
+        val headers = zipFile.fileHeaders
+        if (headers.any { it.isEncrypted } && password.isNullOrEmpty()) {
+            throw ArchivePasswordRequiredException("Password required for encrypted ZIP")
+        }
+        val matchedNames = collectMatchingZipHeaderNames(headers.map { it.fileName }, selectedEntryPaths).toSet()
+        val matchedHeaders = headers.filter { it.fileName in matchedNames }
+        val totalBytes = matchedHeaders.sumOf { it.uncompressedSize.coerceAtLeast(0L) }.coerceAtLeast(1L)
+        var extractedBytes = 0L
+        val start = System.currentTimeMillis()
+        val buffer = ByteArray(64 * 1024)
+        val extracted = mutableListOf<String>()
+        val cleanStrip = stripPrefix.trim('/').let { if (it.isEmpty()) "" else "$it/" }
+
+        try {
+            for (h in matchedHeaders) {
+                checkCancel()
+                val relPath = if (cleanStrip.isNotEmpty() && h.fileName.startsWith(cleanStrip)) {
+                    h.fileName.removePrefix(cleanStrip)
+                } else {
+                    h.fileName
+                }
+                if (relPath.isBlank()) continue
+                val targetFile = resolveSafeTarget(destDir, canonicalDestDirPath, relPath)
+                if (h.isDirectory) {
+                    targetFile.mkdirs()
+                } else {
+                    targetFile.parentFile?.mkdirs()
+                    zipFile.getInputStream(h).use { input ->
+                        BufferedOutputStream(FileOutputStream(targetFile)).use { output ->
+                            var r: Int
+                            while (input.read(buffer).also { r = it } != -1) {
+                                output.write(buffer, 0, r)
+                                extractedBytes += r
+                                val sec = ((System.currentTimeMillis() - start) / 1000L).coerceAtLeast(1L)
+                                onProgress(extractedBytes, totalBytes, targetFile.name, extractedBytes / sec)
+                            }
+                        }
+                    }
+                    extracted.add(targetFile.absolutePath)
+                }
+            }
+            if (removeFromZipAfterExtract && matchedNames.isNotEmpty()) {
+                zipFile.removeFiles(matchedNames.toList())
+            }
+        } catch (ze: ZipException) {
+            if (ze.type == ZipException.Type.WRONG_PASSWORD) {
+                throw ArchivePasswordRequiredException("Incorrect password for ZIP archive")
+            }
+            throw ze
+        }
+        extracted
+    }
+
+    suspend fun copyOrMoveZipEntriesInside(
+        archivePath: String,
+        selectedEntryPaths: List<String>,
+        sourceParentSubPath: String,
+        targetFolderInZip: String,
+        isMove: Boolean,
+        password: String? = null,
+        charsetName: String = "UTF-8",
+        onProgress: (Long, Long, String, Long) -> Unit = { _, _, _, _ -> },
+        checkCancel: suspend () -> Unit = {},
+    ) = withContext(Dispatchers.IO) {
+        if (selectedEntryPaths.isEmpty()) return@withContext
+        val cleanSourceParent = sourceParentSubPath.trim('/')
+        val cleanTarget = targetFolderInZip.trim('/')
+        if (cleanSourceParent == cleanTarget) return@withContext
+
+        val stagingDir = File(tempArchiveCacheDir, "zip_move_${System.nanoTime()}").apply { mkdirs() }
+        try {
+            extractSelectedEntries(
+                archivePath = archivePath,
+                selectedEntryPaths = selectedEntryPaths,
+                destDirPath = stagingDir.absolutePath,
+                stripPrefix = cleanSourceParent,
+                removeFromZipAfterExtract = false,
+                password = password,
+                charsetName = charsetName,
+                onProgress = onProgress,
+                checkCancel = checkCancel,
+            )
+            val stagedChildren = stagingDir.listFiles()?.map { it.absolutePath }.orEmpty()
+            if (stagedChildren.isNotEmpty()) {
+                if (isMove) {
+                    deleteZipEntries(archivePath, selectedEntryPaths, password, charsetName)
+                }
+                addFilesToZip(
+                    archivePath = archivePath,
+                    sourcePaths = stagedChildren,
+                    targetFolderInZip = cleanTarget,
+                    password = password,
+                    charsetName = charsetName,
+                    onProgress = onProgress,
+                    checkCancel = checkCancel,
+                )
+            }
+        } finally {
+            runCatching { stagingDir.deleteRecursively() }
+        }
+    }
+
+    private fun collectMatchingZipHeaderNames(
+        allHeaderNames: List<String>,
+        selectedEntryPaths: List<String>,
+    ): List<String> {
+        val exactSet = HashSet<String>(selectedEntryPaths.size * 2)
+        val dirPrefixes = ArrayList<String>()
+        for (raw in selectedEntryPaths) {
+            val normalized = raw.replace('\\', '/')
+            exactSet.add(normalized)
+            val trimmed = normalized.trimEnd('/')
+            if (trimmed.isNotEmpty()) {
+                exactSet.add("$trimmed/")
+                dirPrefixes.add("$trimmed/")
+            }
+        }
+        return allHeaderNames.filter { name ->
+            name in exactSet || dirPrefixes.any { name.startsWith(it) }
+        }
+    }
+
     suspend fun compressFiles(
         sources: List<String>,
         destArchivePath: String,

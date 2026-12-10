@@ -49,11 +49,13 @@ data class ParsedSearchQuery(
     val kindFilter: EntryKindFilter = EntryKindFilter.ANY,
     val folderPathFragment: String? = null,
     val contentTerm: String? = null,
+    val tagFilters: Set<Int> = emptySet(),
 ) {
     val isFilterOnly: Boolean
         get() = textTerms.isEmpty() && contentTerm == null &&
             (categoryFilters.isNotEmpty() || extensions.isNotEmpty() || sizeRange != null ||
-                dateRange != null || kindFilter != EntryKindFilter.ANY || folderPathFragment != null)
+                dateRange != null || kindFilter != EntryKindFilter.ANY || folderPathFragment != null ||
+                tagFilters.isNotEmpty())
 
     fun toCanonicalQuery(): String {
         val parts = mutableListOf<String>()
@@ -72,6 +74,17 @@ data class ParsedSearchQuery(
             parts.add("type:$token")
         }
         extensions.forEach { parts.add("ext:$it") }
+        tagFilters.forEach { tag ->
+            val label = when (tag) {
+                1 -> "red"
+                2 -> "amber"
+                3 -> "green"
+                4 -> "blue"
+                5 -> "purple"
+                else -> "any"
+            }
+            parts.add("tag:$label")
+        }
         if (kindFilter == EntryKindFilter.FILE_ONLY) parts.add("file:")
         if (kindFilter == EntryKindFilter.FOLDER_ONLY) parts.add("folder:")
         sizeRange?.let { parts.add("size:${it.rawToken}") }
@@ -94,6 +107,7 @@ object SearchQueryParser {
         var kindFilter = EntryKindFilter.ANY
         var folderFragment: String? = null
         var contentTerm: String? = null
+        val tagFilters = mutableSetOf<Int>()
 
         for (token in tokens) {
             val lower = token.lowercase(Locale.ROOT)
@@ -106,6 +120,13 @@ object SearchQueryParser {
                     lower.removePrefix("ext:").split(',').map { it.trim().trimStart('.') }
                         .filter { it.isNotEmpty() }
                         .forEach { extensions.add(it) }
+                }
+                lower.startsWith("tag:") -> {
+                    lower.removePrefix("tag:").split(',').map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .forEach { tagToken ->
+                            mapTagToken(tagToken)?.let { tagFilters.add(it) }
+                        }
                 }
                 lower.startsWith("*.") && lower.length > 2 -> {
                     extensions.add(lower.removePrefix("*."))
@@ -153,7 +174,18 @@ object SearchQueryParser {
             kindFilter = kindFilter,
             folderPathFragment = folderFragment,
             contentTerm = contentTerm,
+            tagFilters = tagFilters,
         )
+    }
+
+    private fun mapTagToken(value: String): Int? = when (value) {
+        "red", "1" -> 1
+        "amber", "yellow", "orange", "2" -> 2
+        "green", "3" -> 3
+        "blue", "4" -> 4
+        "purple", "violet", "5" -> 5
+        "any", "*" -> -1
+        else -> null
     }
 
     private fun mapTypeToCategory(value: String): FileCategory? = when (value) {

@@ -6,48 +6,44 @@
 - **Tên ứng dụng:** Nexo File (`applicationId = "com.nexo.filemanager.an"`, `namespace = "com.example"`)
 - **Tác giả:** Nguyen Thanh An (`thanhann224@gmail.com`) · Repo: `nguyenthanhan12062001/NexoFM`
 - **Phiên bản hiện tại (`version.json`):**
-  - `stable`: **2.6.3** (`versionCode = 20605`)
-  - `beta`: **2.7.0-beta.4** (`versionCode = 20704`)
-  - *Lưu ý:* `app/build.gradle.kts` đọc `versionName`/`versionCode` trực tiếp từ `version.json`. Khi nâng phiên bản cần cập nhật `version.json` (và `CHANGELOG.md` / `CHANGELOG_BETA.md`).
+  - `stable`: **2.7.0** (`versionCode = 20705`)
+  - `beta`: **2.8.0-beta.1** (`versionCode = 20801`)
+  - *Lưu ý:* `app/build.gradle.kts` đọc `versionName`/`versionCode` từ `version.json`. Khi nâng version chạy `./gradlew validateVersionHistory generateChangelog` để đồng bộ `CHANGELOG.md` và `CHANGELOG_BETA.md`.
 
 ## 2. Kiến trúc Module & Công nghệ
 - **UI:** Kotlin + Jetpack Compose (Material 3, `enableEdgeToEdge()`, Navigation Compose `@Serializable` routes).
 - **Ngôn ngữ & Lõi hiệu năng:**
-  - **Kotlin:** UI, ViewModel (`NexoMainViewModel`), Database/FTS5 (`index`), FileAccess/SAF/Shizuku/Archive/LAN/Wi-Fi (`fileaccess`), Task Orchestrator (`orchestrator`), Security/Prefs (`app`).
+  - **Kotlin:** UI, ViewModel (`NexoMainViewModel`), Database/FTS5 (`index`), FileAccess/SAF/Shizuku/Archive/LAN/Wi-Fi (`fileaccess`), Task Orchestrator (`orchestrator`), Prefs/Security/Services (`app`).
   - **Native C++ (`native/src/main/cpp/` -> `libnexo_native.so`):**
-    - `dir_scanner.cpp`: duyệt thư mục đa luồng (`fstatat`), đếm/tính dung lượng đệ quy nhanh.
-    - `hasher.cpp`: tính CRC32/SHA-256/MD5/hashing cấp native.
-    - `nexo_native.cpp` + `NativeCore.kt`: JNI bridge, có cơ chế fallback Kotlin an toàn nếu `.so` không nạp được và hiển thị chấm trạng thái C++ Core (xanh/xám) trong màn hình Giới thiệu (`SettingsSubPages.kt`).
-    - *Lưu ý NDK:* Đã từng build sẵn `.so` vào `native/src/main/jniLibs/{arm64-v8a,armeabi-v7a}/libnexo_native.so`; khi thêm/sửa hàm JNI C++, cần đảm bảo chữ ký `Java_com_nexo_filemanager_nativecore_NativeCore_*` khớp và biên dịch lại `.so` tương ứng.
+    - `dir_scanner.cpp`: duyệt thư mục đa luồng (`fstatat`), tính thống kê đệ quy nhanh (`nativeComputeRecursiveStats`).
+    - `hasher.cpp`: `nativeHeadTailHash64`, `nativeFastHash64`, CRC32/SHA-256/MD5.
+    - `nexo_native.cpp` + `NativeCore.kt`: JNI bridge, tự động fallback JVM/Kotlin an toàn nếu `.so` không nạp được; hiển thị chỉ báo trạng thái trong Giới thiệu (`SettingsSubPages.kt`).
+    - *Lưu ý NDK:* `.so` dựng sẵn nằm trong `native/src/main/jniLibs/{arm64-v8a,armeabi-v7a}/libnexo_native.so`.
 
-### Danh sách module
-- `app/`: `MainActivity.kt`, `NexoMainViewModel.kt`, `WifiTransferService.kt`, `onboarding/`, `security/` (`SecurityLockUi.kt`), `apps/` (`AppManagerModal.kt`), `prefs/` (`NexoPreferences.kt`, `NexoSecurityManager.kt`).
-- `core/`: Models (`PowerFeatureModels.kt`, `FileEntry`, `StorageAnalysisSnapshot`...), `FileFormatters.kt`, `versioning`.
-- `designsystem/`: Theme (`NexoTheme.kt`), Icons (`NexoFileIcons.kt`), `NexoStates.kt` (`FeatureDiscoveryCoachmark`), chuỗi đa ngôn ngữ (`values/`, `values-vi/`, ... — 10 locales).
-- `feature-home/`, `feature-browse/`, `feature-search/`, `feature-tasks/`, `feature-settings/`: UI các màn hình chính, modals (`StorageAnalyzerModal`, `WifiTransferDialog`, `LanClientsModal`), `RichFileViewerSheet` (`.md`, `.jks`, `.p12`, Hex, PDF, code/text).
-- `fileaccess/`: `FileAccessGateway`, `FileOperationsExecutor`, `ShizukuManager`, `ArchiveManager` (ZIP/7z/TAR/RAR4, AES-256), `KeyStoreInspector`, `LanNetworkManager`, `WifiTransferServer`, `AppInventoryManager`, `PowerFileTools`, `GitHubAutoUpdater`.
-- `index/`: `NexoIndexDatabase` (SQLite FTS5 + WAL + tự phục hồi corruption), `IndexingEngine`, `StorageAnalyzerEngine`, `CacheEngine`.
-- `native/`: C++ NDK core + `NativeCore.kt`.
-- `orchestrator/`: `CentralTaskOrchestrator` (hàng đợi ưu tiên tác vụ nền).
+### Danh sách module chính
+- `app/`: `MainActivity.kt`, `NexoMainViewModel.kt`, `WifiTransferService.kt`, `TaskForegroundService.kt`, `onboarding/`, `security/`, `apps/`, `prefs/` (`NexoPreferences.kt` kèm cache khởi động đồng bộ `SharedPreferences`).
+- `core/`: Models (`FileModels.kt`, `PowerFeatureModels.kt` — `FolderDiffSnapshot`, `DuplicateKeepRule`, `tagColor`), `SearchQueryParser.kt` (hỗ trợ `tag:red|amber|green|blue|purple|any`), `FileFormatters.kt`, `versioning`.
+- `designsystem/`: `NexoTheme.kt`, `ThumbnailLoader.kt` (SHA-1 disk cache + `Semaphore(3)` + downscaling), `NexoFileItems.kt` (chấm nhãn màu + dung lượng thư mục inline), `values/` + `values-vi/`.
+- `feature-home/`, `feature-browse/`, `feature-search/`, `feature-tasks/`, `feature-settings/`: UI hoàn chỉnh; nổi bật có `ArchiveBrowserSheet.kt`, `FolderDiffDialog.kt`, `RichFileViewerSheet.kt`, `StorageAnalyzerModal.kt`.
+- `fileaccess/`: `ArchiveManager.kt` (hỗ trợ duyệt thư mục con ZIP, trích/di chuyển ra ngoài, xóa entry, thêm từ clipboard, sao chép/di chuyển nội bộ trong ZIP qua Zip4j + staging), `FileAccessGateway`, `FileOperationsExecutor`, `ShizukuManager`, `KeyStoreInspector`, `LanNetworkManager`, `WifiTransferServer`, `AppInventoryManager`, `PowerFileTools`, `GitHubAutoUpdater`.
+- `index/`: `NexoIndexDatabase.kt` (lazy `ensureInitialized()`, bảng `entries` phi chuẩn hóa `open_count`/`last_opened_at`/`tag_color`, `file_tags`, `deleteExpiredTrash`, `queryStorageAnalysisFromIndex`), `IndexingEngine.kt`, `StorageAnalyzerEngine.kt` (`analyze` + `analyzeDuplicatesOnly`), `CacheEngine.kt` (`directoryCache` 96, `folderStatsCache` 256, `invalidateDirectory(invalidateSearch)`).
+- `native/`, `orchestrator/`: `CentralTaskOrchestrator`.
 
-## 3. Các thay đổi đã triển khai gần nhất
-1. **Bộ tính năng Power User (v2.6.0):**
-   - Storage Analyzer (quét cây thư mục C++/fallback, tìm file trùng/thư mục rỗng), Rich File Viewers (`.md`, `.jks`, `.p12`, Hex, PDF, trình sửa text + chọn charset), Multi-format Archives, Multi-Tab & Dual-Pane Browse, Batch Rename, Deep Properties & `chmod`/checksum, Wi-Fi Share (HTTP server + ForegroundService), LAN/Cloud clients, App Manager, Safe Vault, OS `VIEW`/`SEND` Intents.
-2. **Bảo mật PIN & Khôi phục (v2.6.0):**
-   - Khóa ứng dụng bằng PIN + Sinh trắc học (`BiometricPrompt`), nút hiện/ẩn mã PIN + hiển thị nhanh ký tự vừa nhập (quick-peek) trên ô PIN, và khôi phục mã PIN qua câu hỏi bảo mật (`SetupPinWizardDialog`, `RecoverPinDialog`, `SecurityLockOverlay`).
-3. **Ổn định JNI & Chỉ báo C++ Core (v2.6.1 – v2.6.2):**
-   - Sửa lỗi `UnsatisfiedLinkError` ở `nativeComputeRecursiveStats` bằng cách đồng bộ `.so` trong `jniLibs` + cơ chế fallback an toàn trong `StorageAnalyzerEngine`/`NativeCore`.
-   - Thêm chấm trạng thái hoạt động của C++ Core (xanh = hoạt động, xám = fallback) tại màn hình Giới thiệu.
-4. **Tài liệu dự án (`README.md`):**
-   - Đã tạo `README.md` hoàn chỉnh kèm ảnh chụp màn hình tại `docs/screenshots/{home,detail,settings}.png`.
-5. **Sửa lỗi chớp nháy Onboarding + Feature Discovery khi khởi động (vừa hoàn tất, chưa nâng version):**
-   - **Nguyên nhân:** `appPrefs` dùng giá trị mặc định `NexoAppPreferences()` (`onboardingCompleted = false`, `discoveredFeatures = emptySet()`) trước khi `DataStore` đọc xong từ ổ đĩa, gây dựng nhầm `OnboardingScreen` (và giải mã ảnh hero 746KB) rồi chớp sang `MainAppShell`.
-   - **Đã sửa:**
-     - `NexoPreferencesRepository` (`NexoPreferences.kt`): Thêm cache đồng bộ `SharedPreferences` (`nexo_startup_sync`) qua `readStartupSnapshot()` và đồng bộ hai chiều tại `preferences` + các setter (`completeOnboarding`, `resetOnboardingAndDiscovery`, `markFeatureDiscovered`, `themeMode`, `dynamicColor`, `appLockEnabled`, ...).
-     - `NexoMainViewModel.kt`: Khởi tạo `_appPrefs` từ `readStartupSnapshot()`, thêm `isPrefsReady: StateFlow<Boolean>`, thu thập `DataStore` trong `init` trước khi bật `isPrefsReady = true`, và cập nhật lạc quan khi hoàn tất onboarding / discovery.
-     - `MainActivity.kt`: Chỉ dựng `OnboardingScreen` / `MainAppShell` / `SecurityLockOverlay` khi `isPrefsReady == true`; gắn `OnPreDrawListener` (timeout an toàn 250ms) khi cache chưa sẵn sàng; đồng thời khóa `FeatureDiscoveryCoachmark` trên Browse/Search/Tasks theo `onboardingCompleted`.
-     - `ExampleRobolectricTest.kt`: Đã thêm unit test cho `readStartupSnapshot()` và xác nhận `./gradlew :app:testDebugUnitTest` + `compile_applet` pass.
+## 3. Các nâng cấp & tối ưu vừa hoàn thành (v2.7.0)
+1. **Tối ưu tốc độ khởi động ngang ZArchiver:**
+   - Gỡ bỏ `BundledSQLiteDriver.open(":memory:")` đồng bộ trên Main Thread; `NexoIndexDatabase` khởi tạo lười (`ensureInitialized()`) trên IO và bỏ `PRAGMA integrity_check` lúc khởi động.
+   - Bỏ chặn vẽ khung hình đầu (`OnPreDrawListener`) trong `MainActivity`, chạy `loadDirectory()` song song với việc đọc thống kê DB/dọn thùng rác, trì hoãn auto-index và auto-update check 1.5s, debounce `onAppResumed()` (3s), bỏ qua quét lại đĩa thừa khi chuyển tab Browse, và cắt danh sách lớn theo đợt 500 mục (`renderedLimit`).
+2. **Mở xem ảnh & video tức thì:**
+   - `openEntry()` cập nhật state preview ngay trên luồng gọi cho ảnh/video/âm thanh/PDF trước khi ghi `recordOpenStat` bất đồng bộ.
+   - `RichFileViewerSheet.kt` dùng Coil `ImageRequest` giới hạn kích thước khung hình + `crossfade(false)` và `SurfaceView` + `MediaPlayer.prepareAsync()` cho video/audio.
+3. **Thao tác trực tiếp bên trong tệp ZIP (`ArchiveBrowserSheet.kt` & `ArchiveManager.kt`):**
+   - Duyệt theo thư mục con với breadcrumb trong ZIP, chọn nhiều mục, Sao chép ra, Di chuyển ra (xóa khỏi ZIP sau khi giải nén), Sao chép/Di chuyển sang thư mục khác ngay bên trong ZIP, Xóa entry khỏi ZIP và Dán tệp từ clipboard Browse vào thư mục hiện tại trong ZIP.
+4. **Storage Analyzer siêu nhẹ & thông minh (`NexoIndexDatabase`, `StorageAnalyzerEngine`, `StorageAnalyzerModal`):**
+   - Mở tức thì từ chỉ mục SQLite (`queryStorageAnalysisFromIndex`) không ngốn CPU; tách nút **Quét trùng lặp** (`analyzeDuplicatesOnly`) và **Quét toàn bộ**; thêm biểu đồ `Canvas` phân bố dung lượng và chọn luật giữ bản sao (`DuplicateKeepRule`) + checkbox từng tệp.
+5. **Tối ưu nền & Bộ công cụ Power User mới:**
+   - Cache thumbnail ra đĩa (`ThumbnailLoader`), vô hiệu hóa `CacheEngine` có chọn lọc theo thư mục khi `FileObserver` báo đổi, cache Dual-Pane, so sánh 2 cửa sổ (`FolderDiffDialog` + copy file thiếu/khác), hiển thị dung lượng thư mục trực tiếp (`showFolderSizes`), gắn nhãn màu tệp (5 màu + lọc `tag:` trên Search), lịch tự xóa Thùng rác hết hạn (7/14/30 ngày/Không) và `TaskForegroundService` hiển thị thông báo tiến trình kèm nút Hủy cho thao tác tệp/ZIP/LAN/tải cập nhật.
 
-## 4. Quy ước làm việc khi tiếp tục phiên mới
-- Không dùng mock data; mọi tính năng phải có xử lý thật và giữ nguyên `signingConfigs` trong `app/build.gradle.kts`.
-- Khi bắt đầu phiên mới, chỉ cần yêu cầu: *"Đọc `CONTEXT.md` để nắm ngữ cảnh dự án Nexo File"* là tiết kiệm tối đa token.
+## 4. Quy ước & Kiểm thử
+- Không dùng mock data; giữ nguyên `signingConfigs` trong `app/build.gradle.kts` và `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API` trong `metadata.json`.
+- Đã kiểm thử qua Robolectric/JUnit trên `:core`, `:index`, `:native`, `:fileaccess`, `:app` (`ArchiveInteractiveOpsTest`, `IndexingOptimizationTest`, `CoreSearchAndFormatTest`, `ExampleRobolectricTest`).
+- Bắt đầu phiên mới chỉ cần nhắc: *"Đọc `CONTEXT.md` để nắm ngữ cảnh dự án Nexo File"*.

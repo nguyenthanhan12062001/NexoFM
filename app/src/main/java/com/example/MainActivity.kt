@@ -9,9 +9,6 @@ import android.content.res.Resources
 import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
-import android.os.SystemClock
-import android.view.View
-import android.view.ViewTreeObserver
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -146,28 +143,6 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
 
         viewModel.handleIncomingIntent(intent)
-
-        if (!viewModel.isPrefsReady.value) {
-            val contentView = findViewById<View>(android.R.id.content)
-            val waitStartMs = SystemClock.uptimeMillis()
-            contentView?.let { view ->
-                view.viewTreeObserver.addOnPreDrawListener(
-                    object : ViewTreeObserver.OnPreDrawListener {
-                        override fun onPreDraw(): Boolean {
-                            val ready = viewModel.isPrefsReady.value
-                            val timedOut = SystemClock.uptimeMillis() - waitStartMs >= 250L
-                            return if (ready || timedOut) {
-                                view.viewTreeObserver.removeOnPreDrawListener(this)
-                                true
-                            } else {
-                                false
-                            }
-                        }
-                    }
-                )
-                view.postDelayed({ if (!viewModel.isPrefsReady.value) view.invalidate() }, 250L)
-            }
-        }
 
         setContent {
             val prefs by viewModel.appPrefs.collectAsStateWithLifecycle()
@@ -320,7 +295,7 @@ class MainActivity : FragmentActivity() {
                             onExitApp = { finish() },
                             viewModel = viewModel,
                             onOpenStorageAnalyzer = {
-                                viewModel.runStorageAnalysis()
+                                viewModel.runStorageAnalysis(forceFullScan = false)
                                 showStorageAnalyzer = true
                             },
                             onOpenWifiTransfer = { showWifiTransfer = true },
@@ -350,7 +325,8 @@ class MainActivity : FragmentActivity() {
                     if (showStorageAnalyzer) {
                         StorageAnalyzerModal(
                             snapshot = analyzerSnapshot,
-                            onRescan = { viewModel.runStorageAnalysis(analyzerSnapshot.rootPath) },
+                            onRescan = { viewModel.runStorageAnalysis(analyzerSnapshot.rootPath, forceFullScan = true) },
+                            onScanDuplicates = { viewModel.scanAnalyzerDuplicates(analyzerSnapshot.rootPath) },
                             onOpenPath = { path ->
                                 if (analyzerSnapshot.isScanning) viewModel.cancelStorageAnalysis()
                                 viewModel.loadDirectory(path)
@@ -548,8 +524,8 @@ private fun MainAppShell(
     val showBottomOrRail = currentDest?.hasRoute<NexoRoute.Settings>() != true
 
     LaunchedEffect(isBrowseActive) {
-        if (isBrowseActive) {
-            viewModel.refreshActiveDirectory()
+        if (isBrowseActive && browseState.entries.isEmpty() && !browseState.isLoading) {
+            viewModel.loadDirectory(browseState.currentPath, forceDiskRefresh = false)
         }
     }
 
@@ -891,6 +867,25 @@ private fun MainAppShell(
                             onLoadHexPreview = { viewModel.loadHexPreview(it) },
                             onSubmitArchivePassword = { viewModel.submitArchivePassword(it) },
                             onDismissArchivePasswordPrompt = { viewModel.dismissArchivePasswordPrompt() },
+                            onToggleShowFolderSizes = { viewModel.toggleShowFolderSizes() },
+                            onExtractSelectedFromArchive = { arch, paths, strip, dest, remove ->
+                                viewModel.extractSelectedFromArchive(arch, paths, strip, dest, remove)
+                            },
+                            onDeleteZipEntries = { arch, paths ->
+                                viewModel.deleteZipEntries(arch, paths)
+                            },
+                            onCopyOrMoveInsideZip = { arch, paths, srcSub, dstSub, isMove ->
+                                viewModel.copyOrMoveInsideZip(arch, paths, srcSub, dstSub, isMove)
+                            },
+                            onPasteClipboardIntoZip = { arch, dstSub ->
+                                viewModel.pasteClipboardIntoZip(arch, dstSub)
+                            },
+                            onSetEntryTagColor = { entry, color ->
+                                viewModel.setEntryTagColor(entry, color)
+                            },
+                            onCompareDualPanes = { viewModel.compareDualPanes() },
+                            onDismissFolderDiff = { viewModel.dismissFolderDiff() },
+                            onCopyMissingDiffItems = { toRight -> viewModel.copyMissingDiffItems(toRight) },
                         )
                     }
 
@@ -1017,6 +1012,8 @@ private fun MainAppShell(
                             onSetVideoThumbnails = { viewModel.setVideoThumbnails(it) },
                             onSetMusicArtwork = { viewModel.setMusicArtwork(it) },
                             onSetApkIcons = { viewModel.setApkIcons(it) },
+                            onSetShowFolderSizes = { viewModel.setShowFolderSizes(it) },
+                            onSetTrashRetentionDays = { viewModel.setTrashRetentionDays(it) },
 
                             onSetOpenFilesDirectlyFromArchive = { viewModel.setOpenFilesDirectlyFromArchive(it) },
                             onSetSevenZipCompressionLevel = { viewModel.setSevenZipCompressionLevel(it) },

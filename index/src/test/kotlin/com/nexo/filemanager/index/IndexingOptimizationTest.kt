@@ -449,5 +449,117 @@ class IndexingOptimizationTest {
         assertEquals(2, largeGroup.entries.size)
         val smallGroup = snapshot.duplicateGroups.first { it.fileSize == 2048L }
         assertEquals(2, smallGroup.entries.size)
+
+        val dupOnlyGroups = engine.analyzeDuplicatesOnly(rootPath = root.absolutePath, includeHidden = false)
+        assertEquals(2, dupOnlyGroups.size)
+    }
+
+    @Test
+    fun `database supports file color tags, tag queries, expired trash cleanup, and index analyzer fast-path`() = runBlocking {
+        val dbFile = File(tempFolder.root, "power_features.db")
+        val db = NexoIndexDatabase(dbFile.absolutePath, AndroidSQLiteDriver())
+        try {
+            val root = "/storage/emulated/0"
+            val docs = "$root/Docs"
+            val photos = "$root/Photos"
+            val docEntry = FileEntry(
+                volumeId = "internal",
+                parentPath = docs,
+                name = "budget.xlsx",
+                path = "$docs/budget.xlsx",
+                extension = "xlsx",
+                sizeBytes = 15L * 1024L * 1024L,
+                modifiedAtMillis = 1765000001000L,
+                isDirectory = false,
+                isHidden = false,
+                category = FileCategory.DOCUMENTS,
+                mimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+            val docsFolder = FileEntry(
+                volumeId = "internal",
+                parentPath = root,
+                name = "Docs",
+                path = docs,
+                extension = "",
+                sizeBytes = 0L,
+                modifiedAtMillis = 1765000001000L,
+                isDirectory = true,
+                isHidden = false,
+                category = FileCategory.FOLDERS,
+                mimeType = "vnd.android.document/directory",
+            )
+            val photoEntry = FileEntry(
+                volumeId = "internal",
+                parentPath = photos,
+                name = "vacation.jpg",
+                path = "$photos/vacation.jpg",
+                extension = "jpg",
+                sizeBytes = 4L * 1024L * 1024L,
+                modifiedAtMillis = 1765000002000L,
+                isDirectory = false,
+                isHidden = false,
+                category = FileCategory.IMAGES,
+                mimeType = "image/jpeg",
+            )
+            db.upsertEntriesBatch(listOf(docsFolder, docEntry, photoEntry))
+
+            // Tagging & tag: search
+            db.setFileTag(docEntry.path, 1) // Red
+            db.setFileTag(photoEntry.path, 4) // Blue
+            assertEquals(1, db.getTagColorFast(docEntry.path))
+            assertEquals(4, db.getTagColorFast(photoEntry.path))
+
+            val redFound = db.searchEntries(SearchQueryParser.parse("tag:red"), SearchScope.ALL_DEVICE, root)
+            assertEquals(listOf("budget.xlsx"), redFound.map { it.name })
+            val anyTagged = db.searchEntries(SearchQueryParser.parse("tag:any"), SearchScope.ALL_DEVICE, root)
+            assertEquals(2, anyTagged.size)
+
+            db.setFileTag(docEntry.path, 0)
+            assertEquals(0, db.getTagColorFast(docEntry.path))
+
+            // Index-backed instant storage analysis
+            val snap = db.queryStorageAnalysisFromIndex(root)
+            assertEquals(19L * 1024L * 1024L, snap.totalScannedBytes)
+            assertEquals(1, snap.largeFiles.size)
+            assertEquals("budget.xlsx", snap.largeFiles.first().name)
+            assertEquals(1, snap.folderBreakdown.size)
+            assertEquals(15L * 1024L * 1024L, snap.folderBreakdown.first().totalBytes)
+
+            // Expired trash cleanup
+            db.insertTrashEntry("$docs/old_draft.txt", "${tempFolder.root}/t1", "old_draft.txt", 10L, false)
+            val futureCutoff = System.currentTimeMillis() + 60_000L
+            val expired = db.deleteExpiredTrash(futureCutoff)
+            assertEquals(1, expired.size)
+            assertTrue(db.getTrashEntries().isEmpty())
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `CacheEngine selective invalidation keeps search cache intact when requested`() {
+        val cache = CacheEngine()
+        val entry = FileEntry(
+            volumeId = "internal",
+            parentPath = "/storage/emulated/0/Download",
+            name = "file.txt",
+            path = "/storage/emulated/0/Download/file.txt",
+            extension = "txt",
+            sizeBytes = 10L,
+            modifiedAtMillis = 100L,
+            isDirectory = false,
+            isHidden = false,
+            category = FileCategory.DOCUMENTS,
+            mimeType = "text/plain",
+        )
+        cache.putDirectory("/storage/emulated/0/Download|NAME|ASC|false", listOf(entry))
+        cache.putSearch("file|ALL_DEVICE|/", listOf(entry))
+        cache.putFolderStats("/storage/emulated/0/Download", Triple(10L, 1L, 0L))
+
+        cache.invalidateDirectory("/storage/emulated/0/Download", invalidateSearch = false)
+        assertEquals(null, cache.getDirectory("/storage/emulated/0/Download|NAME|ASC|false"))
+        assertEquals(null, cache.getFolderStats("/storage/emulated/0/Download"))
+        assertEquals(1, cache.getSearch("file|ALL_DEVICE|/")?.size)
     }
 }
+

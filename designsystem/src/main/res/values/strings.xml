@@ -30,6 +30,7 @@
     <string name="cat_documents">Documents</string>
     <string name="cat_archives">Archives</string>
     <string name="cat_apk">APK</string>
+    <string name="cat_other">Other</string>
 
     <string name="index_scanning">Indexing: %1$d files</string>
     <string name="index_paused">Index paused (%1$d files)</string>
@@ -580,4 +581,74 @@
     <string name="settings_native_core_label">Native C++ Core (libnexo_native)</string>
     <string name="settings_native_core_active">Active (High Performance Engine)</string>
     <string name="settings_native_core_fallback">Inactive (JVM Fallback Mode)</string>
+
+    <!-- Interactive ZIP Operations -->
+    <string name="zip_root_label">Root (/)</string>
+    <string name="zip_up_folder">Parent folder (..)</string>
+    <string name="zip_selected_count">%1$d selected</string>
+    <string name="zip_action_copy_out">Copy out</string>
+    <string name="zip_action_move_out">Move out</string>
+    <string name="zip_action_copy_inside">Copy inside ZIP</string>
+    <string name="zip_action_move_inside">Move inside ZIP</string>
+    <string name="zip_action_delete_entries">Delete</string>
+    <string name="zip_action_paste_clipboard">Paste %1$d item(s) into ZIP</string>
+    <string name="zip_pick_folder_title">Choose folder in ZIP</string>
+    <string name="zip_new_subfolder_hint">Or type subfolder path (e.g. docs/v2)</string>
+    <string name="zip_delete_confirm_msg">Remove %1$d item(s) permanently from this ZIP archive?</string>
+    <string name="msg_zip_updated">Updated ZIP archive</string>
+    <string name="msg_zip_op_failed">ZIP operation failed: %1$s</string>
+
+    <!-- Storage Analyzer Chart & Smart Duplicates -->
+    <string name="analyzer_chart_title">Storage Breakdown</string>
+    <string name="analyzer_rescan_full">Full Scan</string>
+    <string name="analyzer_scan_duplicates">Scan Duplicates</string>
+    <string name="analyzer_rule_newest">Keep Newest</string>
+    <string name="analyzer_rule_oldest">Keep Oldest</string>
+    <string name="analyzer_rule_shortest">Shortest Path</string>
+    <string name="analyzer_rule_prefer_media">Keep DCIM/Downloads</string>
+    <string name="analyzer_delete_selected_btn">Delete (%1$d · %2$s)</string>
+    <string name="analyzer_deleted_dups">Deleted %1$d duplicate file(s)</string>
+
+    <!-- Dual-Pane Folder Diff -->
+    <string name="diff_title">Compare Folders</string>
+    <string name="diff_action_compare">Compare</string>
+    <string name="diff_only_left">Only Left (%1$d)</string>
+    <string name="diff_only_right">Only Right (%1$d)</string>
+    <string name="diff_different">Different (%1$d)</string>
+    <string name="diff_same">Identical (%1$d)</string>
+    <string name="diff_hide_identical">Hide identical</string>
+    <string name="diff_copy_missing_right">Copy missing → Right</string>
+    <string name="diff_copy_missing_left">Copy missing ← Left</string>
+    <string name="diff_empty">Both folders match completely or are empty</string>
+
+    <!-- Inline Folder Sizes -->
+    <string name="browse_show_folder_sizes">Show folder sizes</string>
+    <string name="settings_show_folder_sizes">Show Inline Folder Sizes</string>
+    <string name="settings_show_folder_sizes_sub">Calculate and display subfolder byte sizes while browsing</string>
+
+    <!-- File Color Tags -->
+    <string name="action_color_tag">Color Tag</string>
+    <string name="tag_dialog_title">Choose Color Tag</string>
+    <string name="tag_none">None</string>
+    <string name="tag_red">Red</string>
+    <string name="tag_amber">Amber</string>
+    <string name="tag_green">Green</string>
+    <string name="tag_blue">Blue</string>
+    <string name="tag_purple">Purple</string>
+    <string name="tag_filter_chip">Tagged</string>
+    <string name="msg_tag_updated">Updated color tag</string>
+
+    <!-- Scheduled Trash Cleanup -->
+    <string name="trash_auto_cleanup_title">Auto-cleanup schedule</string>
+    <string name="trash_auto_cleanup_sub">Automatically delete items older than</string>
+    <string name="trash_retention_7d">7 days</string>
+    <string name="trash_retention_14d">14 days</string>
+    <string name="trash_retention_30d">30 days</string>
+    <string name="trash_retention_never">Never</string>
+    <string name="msg_trash_auto_cleaned">Auto-cleaned %1$d expired item(s) from Trash</string>
+
+    <!-- Foreground Task Notification -->
+    <string name="notif_channel_tasks_name">File Transfers &amp; Archives</string>
+    <string name="notif_channel_tasks_desc">Progress notifications for active copy, move, archive, and download tasks</string>
+    <string name="notif_tasks_summary">%1$d active task(s) · %2$s</string>
 </resources>

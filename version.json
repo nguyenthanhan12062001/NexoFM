@@ -3,31 +3,31 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "2.6.3",
-    "versionCode": 20605,
+    "versionName": "2.7.0",
+    "versionCode": 20705,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-10",
-    "tag": "v2.6.3",
+    "tag": "v2.7.0",
     "status": "released",
-    "apkName": "nexo-file-stable-2.6.3.apk",
+    "apkName": "nexo-file-stable-2.7.0.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 2.6.3: Khắc phục lỗi chớp màn hình mở đầu khi khởi động, ổn định quá trình lập chỉ mục nhiều lần liên tiếp và tối ưu Storage Analyzer hết treo khi tìm tệp trùng lặp, giảm mạnh mức tiêu thụ CPU.",
-      "en": "Release 2.6.3: Fixed startup onboarding flicker, resolved repeated indexing state races, and eliminated Storage Analyzer duplicate-scan hangs with major CPU optimization."
+      "vi": "Phiên bản 2.7.0: Tối ưu mạnh tốc độ khởi động (loại bỏ khởi tạo SQLite đồng bộ trên Main Thread, nạp Browse song song, trì hoãn tác vụ nền, cắt danh sách theo đợt 500 mục), mở xem ảnh/video tức thì (Coil tối ưu + SurfaceView prepareAsync), thao tác trực tiếp trong tệp ZIP (sao chép, di chuyển, xóa, dán), Storage Analyzer đọc nhanh từ SQLite + biểu đồ dung lượng + chọn lọc file trùng thông minh, cache thumbnail ra ổ đĩa, gắn nhãn màu tệp, hiển thị dung lượng thư mục trực tiếp, so sánh 2 cửa sổ, tự dọn Thùng rác và thông báo tiến trình nền.",
+      "en": "Release 2.7.0: Major cold-startup speedup (lazy IO SQLite init, parallel Browse loading, deferred background work, 500-item incremental list slicing), instant image/video viewer (bounded Coil + SurfaceView prepareAsync), interactive ZIP operations (copy, move, delete, paste inside/out), SQLite-accelerated Storage Analyzer with storage chart & smart duplicate rules, persistent thumbnail disk cache, color tags, inline folder sizes, dual-pane folder diff, scheduled Trash cleanup, and foreground task notifications."
     }
   },
   "beta": {
-    "versionName": "2.7.0-beta.4",
-    "versionCode": 20704,
+    "versionName": "2.8.0-beta.1",
+    "versionCode": 20801,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-10",
-    "tag": "v2.7.0-beta.4",
+    "tag": "v2.8.0-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-2.7.0-beta.4.apk",
+    "apkName": "nexo-file-beta-2.8.0-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 2.7.0-beta.4: Sửa lỗi lập chỉ mục lại nhiều lần, khắc phục treo Storage Analyzer khi tìm tệp trùng lặp, giảm tải CPU và loại bỏ chớp Onboarding khi mở ứng dụng.",
-      "en": "Beta 2.7.0-beta.4: Fixed repeated re-indexing reliability, resolved Storage Analyzer duplicate scan hangs with low-CPU optimization, and eliminated startup onboarding flicker."
+      "vi": "Bản thử nghiệm 2.8.0-beta.1: Toàn bộ tối ưu khởi động nhanh ngang ZArchiver, xem ảnh/video tức thì, chỉnh sửa ZIP trực tiếp, Storage Analyzer biểu đồ & quét trùng theo luật, gắn nhãn màu, dung lượng thư mục, so sánh Dual-Pane, tự dọn Thùng rác và ForegroundService.",
+      "en": "Beta 2.8.0-beta.1: Full ZArchiver-class cold startup & media viewer speedups, interactive ZIP operations, chart-backed Storage Analyzer with smart duplicate rules, file color tags, inline folder sizes, Dual-Pane diff, scheduled Trash cleanup, and foreground transfer notifications."
     }
   },
   "history": [
@@ -238,6 +238,22 @@
       "releaseDate": "2026-12-10",
       "tag": "v2.7.0-beta.4",
       "notes": "Beta 2.7.0-beta.4 with startup flicker fix, race-free repeated indexing, and low-CPU deadlock-free Storage Analyzer duplicate detection."
+    },
+    {
+      "channel": "stable",
+      "versionName": "2.7.0",
+      "versionCode": 20705,
+      "releaseDate": "2026-12-10",
+      "tag": "v2.7.0",
+      "notes": "Major startup & media viewer speed optimization, interactive ZIP management, SQLite-backed Storage Analyzer with chart & smart duplicate rules, thumbnail disk cache, file color tags, inline folder sizes, dual-pane diff, scheduled Trash auto-cleanup, and foreground task notifications."
+    },
+    {
+      "channel": "beta",
+      "versionName": "2.8.0-beta.1",
+      "versionCode": 20801,
+      "releaseDate": "2026-12-10",
+      "tag": "v2.8.0-beta.1",
+      "notes": "Beta 2.8.0-beta.1 series including startup & viewer acceleration, interactive ZIP operations, Storage Analyzer chart/rules, color tags, folder sizes, dual-pane diff, and foreground task service."
     }
   ]
 }

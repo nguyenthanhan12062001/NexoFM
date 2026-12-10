@@ -2,6 +2,10 @@
 
 _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `beta` hoàn toàn tách biệt._
 
+## 2.8.0-beta.1 (Code: 20801) — 2026-12-10
+- **Kênh:** `beta` · **Tag:** `v2.8.0-beta.1`
+- Beta 2.8.0-beta.1 series including startup & viewer acceleration, interactive ZIP operations, Storage Analyzer chart/rules, color tags, folder sizes, dual-pane diff, and foreground task service.
+
 ## 2.7.0-beta.4 (Code: 20704) — 2026-12-10
 - **Kênh:** `beta` · **Tag:** `v2.7.0-beta.4`
 - Beta 2.7.0-beta.4 with startup flicker fix, race-free repeated indexing, and low-CPU deadlock-free Storage Analyzer duplicate detection.

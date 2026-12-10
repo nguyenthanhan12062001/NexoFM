@@ -163,6 +163,7 @@ data class SettingsUiState(
     val videoThumbnails: Boolean = true,
     val musicArtwork: Boolean = true,
     val apkIcons: Boolean = true,
+    val showFolderSizes: Boolean = false,
 
     // Compression
     val openFilesDirectlyFromArchive: Boolean = true,
@@ -250,6 +251,8 @@ fun SettingsScreen(
     onSetVideoThumbnails: (Boolean) -> Unit = {},
     onSetMusicArtwork: (Boolean) -> Unit = {},
     onSetApkIcons: (Boolean) -> Unit = {},
+    onSetShowFolderSizes: (Boolean) -> Unit = {},
+    onSetTrashRetentionDays: (Int) -> Unit = {},
 
     onSetOpenFilesDirectlyFromArchive: (Boolean) -> Unit = {},
     onSetSevenZipCompressionLevel: (Int) -> Unit = {},
@@ -581,11 +584,15 @@ fun SettingsScreen(
                                             icon = Icons.Rounded.DeleteOutline,
                                             iconTint = palette.audioTint,
                                             title = titleTrash,
-                                            subtitle = stringResource(
-                                                R.string.settings_trash_summary,
-                                                state.trashEntries.size,
-                                                state.trashRetentionDays,
-                                            ),
+                                            subtitle = if (state.trashRetentionDays > 0) {
+                                                stringResource(
+                                                    R.string.settings_trash_summary,
+                                                    state.trashEntries.size,
+                                                    state.trashRetentionDays,
+                                                )
+                                            } else {
+                                                "${state.trashEntries.size} · ${stringResource(R.string.trash_retention_never)}"
+                                            },
                                             onClick = { activePage = SettingsSubPage.TRASH },
                                             trailing = { Chevron() },
                                             modifier = Modifier.testTag("settings_open_trash"),
@@ -653,6 +660,7 @@ fun SettingsScreen(
                     onSetVideoThumbnails = onSetVideoThumbnails,
                     onSetMusicArtwork = onSetMusicArtwork,
                     onSetApkIcons = onSetApkIcons,
+                    onSetShowFolderSizes = onSetShowFolderSizes,
                 )
                 SettingsSubPage.COMPRESSION -> CompressionDetailPage(
                     state = state,
@@ -702,6 +710,8 @@ fun SettingsScreen(
                 )
                 SettingsSubPage.TRASH -> TrashDetailPage(
                     entries = state.trashEntries,
+                    trashRetentionDays = state.trashRetentionDays,
+                    onChangeRetentionDays = onSetTrashRetentionDays,
                     onRestore = onRestoreTrashEntry,
                     onDeleteForever = onDeleteTrashForever,
                 )

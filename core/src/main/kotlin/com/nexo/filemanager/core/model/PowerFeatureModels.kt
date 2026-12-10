@@ -136,3 +136,35 @@ data class BrowseTabUi(
     val title: String,
     val path: String,
 )
+
+enum class FolderDiffStatus {
+    ONLY_LEFT,
+    ONLY_RIGHT,
+    DIFFERENT,
+    SAME,
+}
+
+data class FolderDiffItem(
+    val relativeName: String,
+    val leftEntry: FileEntry?,
+    val rightEntry: FileEntry?,
+    val status: FolderDiffStatus,
+)
+
+data class FolderDiffSnapshot(
+    val leftPath: String = "",
+    val rightPath: String = "",
+    val items: List<FolderDiffItem> = emptyList(),
+    val onlyLeftCount: Int = 0,
+    val onlyRightCount: Int = 0,
+    val differentCount: Int = 0,
+    val sameCount: Int = 0,
+)
+
+enum class DuplicateKeepRule {
+    KEEP_NEWEST,
+    KEEP_OLDEST,
+    KEEP_SHORTEST_PATH,
+    PREFER_MEDIA_DOWNLOADS,
+}
+

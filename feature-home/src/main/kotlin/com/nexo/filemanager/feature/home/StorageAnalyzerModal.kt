@@ -2,10 +2,15 @@ package com.nexo.filemanager.feature.home
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,19 +22,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,13 +56,19 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -58,11 +76,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexo.filemanager.core.format.ByteSizeFormatter
 import com.nexo.filemanager.core.model.DuplicateGroup
+import com.nexo.filemanager.core.model.DuplicateKeepRule
+import com.nexo.filemanager.core.model.FileCategory
 import com.nexo.filemanager.core.model.FileEntry
 import com.nexo.filemanager.core.model.FolderUsageNode
 import com.nexo.filemanager.core.model.StorageAnalysisSnapshot
 import com.nexo.filemanager.designsystem.R
 import com.nexo.filemanager.designsystem.components.NexoFileBadgeIcon
+import com.nexo.filemanager.designsystem.theme.LocalNexoCategories
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import java.text.DateFormat
 import java.util.Date
@@ -72,6 +93,7 @@ import java.util.Date
 fun StorageAnalyzerModal(
     snapshot: StorageAnalysisSnapshot,
     onRescan: () -> Unit,
+    onScanDuplicates: () -> Unit = onRescan,
     onOpenPath: (String) -> Unit,
     onOpenFile: (FileEntry) -> Unit,
     onDeletePaths: (List<String>) -> Unit,
@@ -81,14 +103,13 @@ fun StorageAnalyzerModal(
 ) {
     BackHandler(onBack = onDismiss)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val surfaces = LocalNexoSurfaces.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 420.dp, max = 660.dp)
+                .heightIn(min = 420.dp, max = 680.dp)
                 .padding(bottom = 16.dp),
         ) {
             Row(
@@ -120,7 +141,7 @@ fun StorageAnalyzerModal(
                         .minimumInteractiveComponentSize()
                         .testTag("analyzer_rescan_button"),
                 ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.action_rescan))
+                    Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.analyzer_rescan_full))
                 }
                 IconButton(onClick = onDismiss, modifier = Modifier.minimumInteractiveComponentSize()) {
                     Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close))
@@ -163,6 +184,8 @@ fun StorageAnalyzerModal(
                 when (selectedTab) {
                     0 -> AnalyzerFoldersTab(
                         nodes = snapshot.folderBreakdown,
+                        categorySizes = snapshot.categorySizes,
+                        totalScannedBytes = snapshot.totalScannedBytes,
                         onOpenFolder = {
                             onDismiss()
                             onOpenPath(it.path)
@@ -170,7 +193,8 @@ fun StorageAnalyzerModal(
                     )
                     1 -> AnalyzerDuplicatesTab(
                         groups = snapshot.duplicateGroups,
-                        onDeleteSingle = { entry -> onDeletePaths(listOf(entry.path)) },
+                        onScanDuplicates = onScanDuplicates,
+                        onDeletePaths = onDeletePaths,
                         onCleanAllDuplicates = onCleanAllDuplicates,
                     )
                     2 -> AnalyzerLargeFilesTab(
@@ -197,9 +221,94 @@ fun StorageAnalyzerModal(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StorageCategoryBreakdownCard(
+    categorySizes: Map<FileCategory, Long>,
+    totalScannedBytes: Long,
+) {
+    val surfaces = LocalNexoSurfaces.current
+    val palette = LocalNexoCategories.current
+    val ordered = listOf(
+        Triple(FileCategory.IMAGES, R.string.cat_images, palette.imageTint),
+        Triple(FileCategory.VIDEOS, R.string.cat_videos, palette.videoTint),
+        Triple(FileCategory.AUDIO, R.string.cat_audio, palette.audioTint),
+        Triple(FileCategory.DOCUMENTS, R.string.cat_documents, palette.docTint),
+        Triple(FileCategory.ARCHIVES, R.string.cat_archives, palette.archiveTint),
+        Triple(FileCategory.APK, R.string.cat_apk, palette.apkTint),
+        Triple(FileCategory.OTHER, R.string.cat_other, MaterialTheme.colorScheme.outline),
+    )
+    val total = totalScannedBytes.coerceAtLeast(categorySizes.values.sum()).coerceAtLeast(1L)
+    val segments = remember(categorySizes, total) {
+        ordered.mapNotNull { (cat, labelRes, color) ->
+            val bytes = categorySizes[cat] ?: 0L
+            if (bytes > 0L) Triple(labelRes, bytes, color) else null
+        }.sortedByDescending { it.second }
+    }
+    if (segments.isEmpty()) return
+
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = surfaces.panelElevated,
+        border = BorderStroke(1.dp, surfaces.subtleBorder),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.analyzer_chart_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(12.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(surfaces.subtleBorder),
+            ) {
+                var startX = 0f
+                segments.forEach { (_, bytes, color) ->
+                    val segWidth = (bytes.toFloat() / total.toFloat()) * size.width
+                    if (segWidth >= 1f) {
+                        drawRect(
+                            color = color,
+                            topLeft = Offset(startX, 0f),
+                            size = Size(segWidth, size.height),
+                        )
+                        startX += segWidth
+                    }
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                segments.forEach { (labelRes, bytes, color) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(color),
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = "${stringResource(labelRes)} · ${ByteSizeFormatter.format(bytes)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun AnalyzerFoldersTab(
     nodes: List<FolderUsageNode>,
+    categorySizes: Map<FileCategory, Long>,
+    totalScannedBytes: Long,
     onOpenFolder: (FolderUsageNode) -> Unit,
 ) {
     val surfaces = LocalNexoSurfaces.current
@@ -207,6 +316,14 @@ private fun AnalyzerFoldersTab(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (categorySizes.isNotEmpty()) {
+            item(key = "category_breakdown_chart") {
+                StorageCategoryBreakdownCard(
+                    categorySizes = categorySizes,
+                    totalScannedBytes = totalScannedBytes,
+                )
+            }
+        }
         items(nodes, key = { it.path }) { node ->
             Surface(
                 shape = MaterialTheme.shapes.medium,
@@ -266,22 +383,76 @@ private fun AnalyzerFoldersTab(
 @Composable
 private fun AnalyzerDuplicatesTab(
     groups: List<DuplicateGroup>,
-    onDeleteSingle: (FileEntry) -> Unit,
+    onScanDuplicates: () -> Unit,
+    onDeletePaths: (List<String>) -> Unit,
     onCleanAllDuplicates: () -> Unit,
 ) {
     val surfaces = LocalNexoSurfaces.current
+    var activeRule by remember { mutableStateOf(DuplicateKeepRule.KEEP_NEWEST) }
+    var selectedForDelete by remember(groups) { mutableStateOf<Set<String>>(emptySet()) }
+
+    fun applySmartRule(rule: DuplicateKeepRule) {
+        activeRule = rule
+        val computed = HashSet<String>()
+        for (group in groups) {
+            if (group.entries.size < 2) continue
+            val keeper = when (rule) {
+                DuplicateKeepRule.KEEP_NEWEST -> group.entries.maxByOrNull { it.modifiedAtMillis }
+                DuplicateKeepRule.KEEP_OLDEST -> group.entries.minByOrNull { it.modifiedAtMillis }
+                DuplicateKeepRule.KEEP_SHORTEST_PATH -> group.entries.minByOrNull { it.path.length }
+                DuplicateKeepRule.PREFER_MEDIA_DOWNLOADS -> group.entries.firstOrNull {
+                    it.path.contains("/DCIM/", ignoreCase = true) ||
+                        it.path.contains("/Pictures/", ignoreCase = true) ||
+                        it.path.contains("/Download/", ignoreCase = true)
+                } ?: group.entries.maxByOrNull { it.modifiedAtMillis }
+            }
+            group.entries.forEach { entry ->
+                if (entry.path != keeper?.path) {
+                    computed.add(entry.path)
+                }
+            }
+        }
+        selectedForDelete = computed
+    }
+
+    LaunchedEffect(groups) {
+        if (groups.isNotEmpty()) {
+            applySmartRule(activeRule)
+        }
+    }
+
     if (groups.isEmpty()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(240.dp),
+                .height(260.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(stringResource(R.string.analyzer_no_duplicates), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(R.string.analyzer_no_duplicates), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(
+                    onClick = onScanDuplicates,
+                    modifier = Modifier.testTag("analyzer_scan_duplicates_button"),
+                ) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.analyzer_scan_duplicates))
+                }
+            }
         }
         return
     }
+
     val totalReclaimable = groups.sumOf { it.wastedBytes }
+    val selectedBytes = remember(groups, selectedForDelete) {
+        groups.flatMap { it.entries }
+            .filter { it.path in selectedForDelete }
+            .sumOf { it.sizeBytes }
+    }
+
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -301,16 +472,60 @@ private fun AnalyzerDuplicatesTab(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    Button(
-                        onClick = onCleanAllDuplicates,
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .minimumInteractiveComponentSize()
-                            .testTag("analyzer_clean_duplicates_button"),
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(Icons.Rounded.CleaningServices, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.analyzer_clean_duplicates))
+                        listOf(
+                            DuplicateKeepRule.KEEP_NEWEST to R.string.analyzer_rule_newest,
+                            DuplicateKeepRule.KEEP_OLDEST to R.string.analyzer_rule_oldest,
+                            DuplicateKeepRule.KEEP_SHORTEST_PATH to R.string.analyzer_rule_shortest,
+                            DuplicateKeepRule.PREFER_MEDIA_DOWNLOADS to R.string.analyzer_rule_prefer_media,
+                        ).forEach { (rule, labelRes) ->
+                            FilterChip(
+                                selected = activeRule == rule,
+                                onClick = { applySmartRule(rule) },
+                                label = { Text(stringResource(labelRes), style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                if (selectedForDelete.isNotEmpty()) {
+                                    onDeletePaths(selectedForDelete.toList())
+                                } else {
+                                    onCleanAllDuplicates()
+                                }
+                            },
+                            enabled = selectedForDelete.isNotEmpty(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("analyzer_clean_duplicates_button"),
+                        ) {
+                            Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                stringResource(
+                                    R.string.analyzer_delete_selected_btn,
+                                    selectedForDelete.size,
+                                    ByteSizeFormatter.format(selectedBytes),
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        AssistChip(
+                            onClick = onScanDuplicates,
+                            label = { Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.analyzer_scan_duplicates), modifier = Modifier.size(18.dp)) },
+                        )
                     }
                 }
             }
@@ -331,10 +546,22 @@ private fun AnalyzerDuplicatesTab(
                     )
                     HorizontalDivider(thickness = 0.5.dp, color = surfaces.subtleBorder)
                     group.entries.forEach { file ->
+                        val checked = file.path in selectedForDelete
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    selectedForDelete = if (checked) selectedForDelete - file.path else selectedForDelete + file.path
+                                },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { isChecked ->
+                                    selectedForDelete = if (isChecked) selectedForDelete + file.path else selectedForDelete - file.path
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize(),
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = file.path,
@@ -349,7 +576,7 @@ private fun AnalyzerDuplicatesTab(
                                 )
                             }
                             IconButton(
-                                onClick = { onDeleteSingle(file) },
+                                onClick = { onDeletePaths(listOf(file.path)) },
                                 modifier = Modifier.minimumInteractiveComponentSize(),
                             ) {
                                 Icon(

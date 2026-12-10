@@ -36,7 +36,9 @@ import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.CreateNewFolder
@@ -83,6 +85,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -103,6 +106,7 @@ import com.nexo.filemanager.core.model.BrowseTabUi
 import com.nexo.filemanager.core.model.DeepFileProperties
 import com.nexo.filemanager.core.model.FileCategory
 import com.nexo.filemanager.core.model.FileEntry
+import com.nexo.filemanager.core.model.FolderDiffSnapshot
 import com.nexo.filemanager.core.model.KeyStoreInspectResult
 import com.nexo.filemanager.core.model.ShizukuStatusSnapshot
 import com.nexo.filemanager.core.model.SortDirection
@@ -202,6 +206,8 @@ data class BrowseUiState(
     val deepPropertiesTarget: FileEntry? = null,
     val deepProperties: DeepFileProperties = DeepFileProperties(),
     val vaultPaths: Set<String> = emptySet(),
+    val showFolderSizes: Boolean = false,
+    val folderDiffSnapshot: FolderDiffSnapshot? = null,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -274,6 +280,15 @@ fun BrowseScreen(
     onLoadHexPreview: (FileEntry) -> Unit = {},
     onSubmitArchivePassword: (String) -> Unit = {},
     onDismissArchivePasswordPrompt: () -> Unit = {},
+    onToggleShowFolderSizes: () -> Unit = {},
+    onExtractSelectedFromArchive: (archivePath: String, selectedPaths: List<String>, stripPrefix: String, destDir: String, removeAfterExtract: Boolean) -> Unit = { _, _, _, _, _ -> },
+    onDeleteZipEntries: (archivePath: String, selectedPaths: List<String>) -> Unit = { _, _ -> },
+    onCopyOrMoveInsideZip: (archivePath: String, selectedPaths: List<String>, sourceSubPath: String, targetFolderInZip: String, isMove: Boolean) -> Unit = { _, _, _, _, _ -> },
+    onPasteClipboardIntoZip: (archivePath: String, targetFolderInZip: String) -> Unit = { _, _ -> },
+    onSetEntryTagColor: (FileEntry, Int) -> Unit = { _, _ -> },
+    onCompareDualPanes: () -> Unit = {},
+    onDismissFolderDiff: () -> Unit = {},
+    onCopyMissingDiffItems: (toRight: Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val surfaces = LocalNexoSurfaces.current
@@ -287,6 +302,7 @@ fun BrowseScreen(
     var showPathInputDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<FileEntry?>(null) }
     var contextMenuTarget by remember { mutableStateOf<FileEntry?>(null) }
+    var colorTagTarget by remember { mutableStateOf<FileEntry?>(null) }
     var pendingTransferMode by remember { mutableStateOf<String?>(null) }
     var showCompressDialog by remember { mutableStateOf(false) }
     var showBatchRenameDialog by remember { mutableStateOf(false) }
@@ -294,13 +310,36 @@ fun BrowseScreen(
     var showInteractivePasteDialog by remember { mutableStateOf(false) }
     var pendingExtractDestination by remember { mutableStateOf<String?>(null) }
 
+    var renderedLimit by remember(state.currentPath) { mutableIntStateOf(500) }
+    val displayedEntries = remember(state.entries, renderedLimit) {
+        if (state.entries.size <= renderedLimit) state.entries else state.entries.take(renderedLimit)
+    }
+
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
+
+    // Incrementally reveal huge folders in 500-item slices as user scrolls
+    LaunchedEffect(state.entries.size, state.viewMode) {
+        snapshotFlow {
+            if (state.viewMode == ViewMode.DETAILS) {
+                listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            } else {
+                gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            }
+        }.distinctUntilChanged().collect { lastIdx ->
+            if (renderedLimit < state.entries.size && lastIdx >= renderedLimit - 60) {
+                renderedLimit = (renderedLimit + 500).coerceAtMost(state.entries.size)
+            }
+        }
+    }
 
     // Restore scroll position when returning to a directory
     LaunchedEffect(state.currentPath, state.entries.isNotEmpty()) {
         if (state.entries.isNotEmpty()) {
             val (idx, offset) = getScrollPosition(state.currentPath)
+            if (idx + 60 > renderedLimit) {
+                renderedLimit = (idx + 120).coerceAtMost(state.entries.size)
+            }
             val clampedIdx = idx.coerceIn(0, (state.entries.size - 1).coerceAtLeast(0))
             if (state.viewMode == ViewMode.DETAILS) {
                 listState.scrollToItem(clampedIdx, offset)
@@ -902,6 +941,17 @@ fun BrowseScreen(
                                     onChangeViewMode(ViewMode.COLUMNS)
                                 },
                             )
+                            HorizontalDivider(thickness = 0.5.dp, color = surfaces.subtleBorder)
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.browse_show_folder_sizes)) },
+                                trailingIcon = if (state.showFolderSizes) {
+                                    { Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                                } else null,
+                                onClick = {
+                                    showViewMenu = false
+                                    onToggleShowFolderSizes()
+                                },
+                            )
                         }
                     }
 
@@ -1022,7 +1072,7 @@ fun BrowseScreen(
                                     modifier = Modifier.fillMaxSize(),
                                 ) {
                                     items(
-                                        items = state.entries,
+                                        items = displayedEntries,
                                         key = { it.path },
                                         contentType = { if (it.isDirectory) "dir_grid" else "file_grid" },
                                     ) { entry ->
@@ -1123,7 +1173,7 @@ fun BrowseScreen(
                                         }
                                     }
                                     items(
-                                        items = state.entries,
+                                        items = displayedEntries,
                                         key = { it.path },
                                         contentType = { if (it.isDirectory) "dir_row" else "file_row" },
                                     ) { entry ->
@@ -1205,6 +1255,19 @@ fun BrowseScreen(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
                                 )
+                                IconButton(
+                                    onClick = onCompareDualPanes,
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .testTag("dual_pane_compare_button"),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.CompareArrows,
+                                        contentDescription = stringResource(R.string.diff_action_compare),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                                 val parentSec = java.io.File(state.secondaryPath.trimEnd('/')).parent
                                 if (!parentSec.isNullOrBlank() && state.secondaryPath.trimEnd('/') != "/storage/emulated/0") {
                                     IconButton(
@@ -1314,8 +1377,20 @@ fun BrowseScreen(
             isInVault = target.path in state.vaultPaths,
             onPinHomeShortcut = { onPinHomeShortcut(target) },
             onToggleVault = { onToggleVault(target) },
+            onColorTag = { colorTagTarget = target },
             onProperties = { onOpenDeepProperties(target) },
             onDelete = { onDeleteSingle(target) },
+        )
+    }
+
+    colorTagTarget?.let { target ->
+        ColorTagPickerDialog(
+            entryName = target.name,
+            currentTag = target.tagColor,
+            onDismiss = { colorTagTarget = null },
+            onSelectTag = { tagColor ->
+                onSetEntryTagColor(target, tagColor)
+            },
         )
     }
 
@@ -1386,13 +1461,38 @@ fun BrowseScreen(
     }
 
     state.activeArchiveForViewing?.let { (archivePath, entries) ->
-        ArchiveViewerSheet(
+        ArchiveBrowserSheet(
+            archivePath = archivePath,
             archiveName = archivePath.substringAfterLast('/'),
             entries = entries,
             isLoading = state.isLoadingArchive,
+            currentBrowsePath = state.currentPath,
+            recentDestinations = state.recentDestinations,
+            clipboardCount = state.clipboard?.count ?: 0,
             onDismiss = onDismissArchiveViewer,
             onOpenEntry = { entry -> onOpenArchiveEntry(archivePath, entry) },
             onExtractAll = { onExtractAllFromArchive(archivePath) },
+            onExtractSelected = { selectedPaths, stripPrefix, destDir, removeAfter ->
+                onExtractSelectedFromArchive(archivePath, selectedPaths, stripPrefix, destDir, removeAfter)
+            },
+            onDeleteZipEntries = { selectedPaths ->
+                onDeleteZipEntries(archivePath, selectedPaths)
+            },
+            onCopyOrMoveInsideZip = { selectedPaths, sourceSubPath, targetFolderInZip, isMove ->
+                onCopyOrMoveInsideZip(archivePath, selectedPaths, sourceSubPath, targetFolderInZip, isMove)
+            },
+            onPasteClipboardIntoZip = { targetFolderInZip ->
+                onPasteClipboardIntoZip(archivePath, targetFolderInZip)
+            },
+        )
+    }
+
+    state.folderDiffSnapshot?.let { diff ->
+        FolderDiffDialog(
+            snapshot = diff,
+            onCopyMissingRight = { onCopyMissingDiffItems(true) },
+            onCopyMissingLeft = { onCopyMissingDiffItems(false) },
+            onDismiss = onDismissFolderDiff,
         )
     }
 

@@ -37,4 +37,18 @@ class CoreSearchAndFormatTest {
         assertEquals(FileCategory.IMAGES, FileClassifier.classify("webp", false))
         assertEquals(FileCategory.FOLDERS, FileClassifier.classify("", true))
     }
+
+    @Test
+    fun `parses tag filters and preserves canonical tag tokens`() {
+        val singleTag = SearchQueryParser.parse("tag:red invoice")
+        assertTrue(1 in singleTag.tagFilters)
+        assertTrue("invoice" in singleTag.textTerms)
+        assertTrue(singleTag.toCanonicalQuery().contains("tag:red"))
+
+        val anyTag = SearchQueryParser.parse("tag:any")
+        assertTrue(-1 in anyTag.tagFilters)
+        assertTrue(anyTag.isFilterOnly)
+        assertEquals("tag:any", anyTag.toCanonicalQuery())
+    }
 }
+
