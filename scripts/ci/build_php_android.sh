@@ -69,13 +69,13 @@ build_abi() {
       clang_triple="aarch64-linux-android"
       autoconf_host="aarch64-linux-android"
       openssl_target="android-arm64"
-      extra_cflags="-Os -fPIC -fPIE -D__ANDROID_API__=${ANDROID_API}"
+      extra_cflags="-Os -fPIC"
       ;;
     armeabi-v7a)
       clang_triple="armv7a-linux-androideabi"
       autoconf_host="arm-linux-androideabi"
       openssl_target="android-arm"
-      extra_cflags="-Os -fPIC -fPIE -march=armv7-a -mfloat-abi=softfp -mfpu=vfpv3-d16 -D__ANDROID_API__=${ANDROID_API}"
+      extra_cflags="-Os -fPIC -march=armv7-a -mfloat-abi=softfp -mfpu=vfpv3-d16"
       ;;
     *)
       echo "Unsupported ABI: ${abi}" >&2
@@ -143,6 +143,8 @@ build_abi() {
   pushd "${build_root}/php" >/dev/null
   export ac_cv_func_getaddrinfo=yes
   export ac_cv_c_bigendian_php=no
+  export ac_cv_pwrite=yes
+  export ac_cv_pread=yes
   export OPENSSL_CFLAGS="-I${prefix}/include"
   export OPENSSL_LIBS="-L${prefix}/lib -lssl -lcrypto"
   export SQLITE_CFLAGS="-I${prefix}/include"
@@ -152,7 +154,7 @@ build_abi() {
 
   CFLAGS="${extra_cflags} -I${prefix}/include" \
   CXXFLAGS="${extra_cflags} -I${prefix}/include" \
-  CPPFLAGS="-I${prefix}/include -D__ANDROID_API__=${ANDROID_API}" \
+  CPPFLAGS="-I${prefix}/include" \
   LDFLAGS="-pie -L${prefix}/lib" \
   LIBS="-ldl -lm -lz" \
     ./configure \
@@ -178,6 +180,78 @@ build_abi() {
       --enable-posix \
       --without-pear \
       --with-pic
+
+  # Android Bionic exports __res_nsearch and __dn_skipname in libc.so without declaring
+  # struct __res_state / res_n* / dn_skipname in NDK <resolv.h>, causing configure link
+  # checks to define HAVE_RES_NSEARCH and HAVE_DN_SKIPNAME even though headers lack them.
+  if ! "${CC}" -Werror=implicit-function-declaration -x c - -c -o /dev/null <<'EOF' 2>/dev/null
+#include <netinet/in.h>
+#include <arpa/nameser.h>
+#include <resolv.h>
+int main(void) {
+  struct __res_state s;
+  res_ninit(&s);
+  res_nclose(&s);
+  return 0;
+}
+EOF
+  then
+    echo "==> [${abi}] Disabling HAVE_RES_NSEARCH (using Bionic res_init/res_search fallback)"
+    sed -i '/#define HAVE_RES_NSEARCH 1/c\/* #undef HAVE_RES_NSEARCH */' main/php_config.h
+  fi
+
+  if ! "${CC}" -Werror=implicit-function-declaration -x c - -c -o /dev/null <<'EOF' 2>/dev/null
+#include <netinet/in.h>
+#include <arpa/nameser.h>
+#include <resolv.h>
+int main(void) {
+  unsigned char buf[4] = {0};
+  return dn_skipname(buf, buf + 1);
+}
+EOF
+  then
+    echo "==> [${abi}] Enabling RFC-1035 dn_skipname compatibility helper in ext/standard/dns.c"
+    cat >> main/php_config.h <<'EOF'
+#ifndef PHP_ANDROID_NEED_DN_SKIPNAME
+#define PHP_ANDROID_NEED_DN_SKIPNAME 1
+#endif
+EOF
+  fi
+
+  python3 - <<'PY'
+from pathlib import Path
+
+dns_path = Path("ext/standard/dns.c")
+src = dns_path.read_text(encoding="utf-8")
+needle = '#include "php_dns.h"'
+if needle in src and "php_android_dn_skipname" not in src:
+    helper = '''#include "php_dns.h"
+
+#if defined(__ANDROID__) && defined(PHP_ANDROID_NEED_DN_SKIPNAME)
+static int php_android_dn_skipname(const unsigned char *comp_dn, const unsigned char *eom) {
+\tconst unsigned char *cp = comp_dn;
+\twhile (cp < eom) {
+\t\tunsigned char len = *cp++;
+\t\tif (len == 0) {
+\t\t\treturn (int)(cp - comp_dn);
+\t\t}
+\t\tif ((len & 0xC0) == 0xC0) {
+\t\t\tif (cp >= eom) {
+\t\t\t\treturn -1;
+\t\t\t}
+\t\t\treturn (int)(cp + 1 - comp_dn);
+\t\t}
+\t\tif ((len & 0xC0) != 0 || cp + len > eom) {
+\t\t\treturn -1;
+\t\t}
+\t\tcp += len;
+\t}
+\treturn -1;
+}
+#define dn_skipname php_android_dn_skipname
+#endif'''
+    dns_path.write_text(src.replace(needle, helper, 1), encoding="utf-8")
+PY
 
   make -j"${NCPU}" cgi
   "${STRIP}" --strip-unneeded sapi/cgi/php-cgi
