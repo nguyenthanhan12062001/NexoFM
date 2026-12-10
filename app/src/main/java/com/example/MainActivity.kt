@@ -9,6 +9,9 @@ import android.content.res.Resources
 import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -19,6 +22,7 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -143,8 +147,31 @@ class MainActivity : FragmentActivity() {
 
         viewModel.handleIncomingIntent(intent)
 
+        if (!viewModel.isPrefsReady.value) {
+            val contentView = findViewById<View>(android.R.id.content)
+            val waitStartMs = SystemClock.uptimeMillis()
+            contentView?.let { view ->
+                view.viewTreeObserver.addOnPreDrawListener(
+                    object : ViewTreeObserver.OnPreDrawListener {
+                        override fun onPreDraw(): Boolean {
+                            val ready = viewModel.isPrefsReady.value
+                            val timedOut = SystemClock.uptimeMillis() - waitStartMs >= 250L
+                            return if (ready || timedOut) {
+                                view.viewTreeObserver.removeOnPreDrawListener(this)
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                    }
+                )
+                view.postDelayed({ if (!viewModel.isPrefsReady.value) view.invalidate() }, 250L)
+            }
+        }
+
         setContent {
             val prefs by viewModel.appPrefs.collectAsStateWithLifecycle()
+            val isPrefsReady by viewModel.isPrefsReady.collectAsStateWithLifecycle()
             val homeState by viewModel.homeState.collectAsStateWithLifecycle()
             val browseState by viewModel.browseState.collectAsStateWithLifecycle()
             val searchState by viewModel.searchState.collectAsStateWithLifecycle()
@@ -258,8 +285,14 @@ class MainActivity : FragmentActivity() {
                 themeMode = prefs.themeMode,
                 dynamicColor = prefs.dynamicColor,
             ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    if (!prefs.onboardingCompleted) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    if (!isPrefsReady) {
+                        // Hold clean themed surface briefly until initial DataStore prefs arrive
+                    } else if (!prefs.onboardingCompleted) {
                         OnboardingScreen(
                             hasStoragePermission = homeState.hasStoragePermission,
                             onGrantPermission = requestStoragePermission,
@@ -273,6 +306,7 @@ class MainActivity : FragmentActivity() {
                             tasksState = tasksState,
                             trashCount = trashCount,
                             settingsState = settingsState,
+                            onboardingCompleted = prefs.onboardingCompleted,
                             discoveredFeatures = prefs.discoveredFeatures,
                             snackbarHostState = snackbarHostState,
                             onGrantStoragePermission = requestStoragePermission,
@@ -301,7 +335,7 @@ class MainActivity : FragmentActivity() {
                     }
 
                     // Security lock overlay if app is locked on launch
-                    if (isAppLocked && prefs.appLockEnabled && prefs.pinHash.isNotBlank()) {
+                    if (isPrefsReady && isAppLocked && prefs.appLockEnabled && prefs.pinHash.isNotBlank()) {
                         SecurityLockOverlay(
                             biometricEnabled = prefs.biometricUnlockEnabled,
                             securityQuestion = prefs.securityQuestion,
@@ -461,6 +495,7 @@ private fun MainAppShell(
     tasksState: List<com.nexo.filemanager.orchestrator.TaskRecord>,
     trashCount: Int,
     settingsState: com.nexo.filemanager.feature.settings.SettingsUiState,
+    onboardingCompleted: Boolean,
     discoveredFeatures: Set<String>,
     snackbarHostState: SnackbarHostState,
     onGrantStoragePermission: () -> Unit,
@@ -766,7 +801,7 @@ private fun MainAppShell(
                     composable<NexoRoute.Browse> {
                         BrowseScreen(
                             state = browseState.copy(
-                                showDiscoveryCoachmark = "browse" !in discoveredFeatures,
+                                showDiscoveryCoachmark = onboardingCompleted && "browse" !in discoveredFeatures,
                             ),
                             isExpandedScreen = isExpanded,
                             canNavigateUp = viewModel.canNavigateUp(),
@@ -853,7 +888,7 @@ private fun MainAppShell(
                     composable<NexoRoute.Search> {
                         SearchScreen(
                             state = searchState.copy(
-                                showDiscoveryCoachmark = "search" !in discoveredFeatures,
+                                showDiscoveryCoachmark = onboardingCompleted && "search" !in discoveredFeatures,
                             ),
                             onQueryChange = { viewModel.updateSearchQuery(it) },
                             onScopeChange = { viewModel.updateSearchScope(it) },
@@ -877,7 +912,7 @@ private fun MainAppShell(
                         TasksScreen(
                             tasks = tasksState,
                             trashItemCount = trashCount,
-                            showDiscoveryCoachmark = "tasks" !in discoveredFeatures,
+                            showDiscoveryCoachmark = onboardingCompleted && "tasks" !in discoveredFeatures,
                             confirmBeforeCancel = settingsState.confirmBeforeCancel,
                             onPauseTask = { viewModel.orchestrator.pause(it) },
                             onResumeTask = { viewModel.orchestrator.resume(it) },

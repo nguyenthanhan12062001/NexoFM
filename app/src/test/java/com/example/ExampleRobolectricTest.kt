@@ -251,4 +251,24 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithText("Nguyen Thanh An").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("wipe_all_data_button").performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    fun `startup snapshot persists onboarding and discovered features synchronously`() = kotlinx.coroutines.runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = com.example.prefs.NexoPreferencesRepository(context)
+        repo.clearAll()
+
+        repo.completeOnboarding()
+        repo.markFeatureDiscovered("home")
+
+        val primed = repo.readStartupSnapshot()
+        assertEquals(true, primed.isCachePrimed)
+        assertEquals(true, primed.preferences.onboardingCompleted)
+        assertEquals(setOf("home"), primed.preferences.discoveredFeatures)
+
+        repo.resetOnboardingAndDiscovery()
+        val reset = repo.readStartupSnapshot()
+        assertEquals(false, reset.preferences.onboardingCompleted)
+        assertEquals(emptySet<String>(), reset.preferences.discoveredFeatures)
+    }
 }

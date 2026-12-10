@@ -19,6 +19,11 @@ import kotlinx.serialization.json.Json
 
 private val Context.nexoDataStore: DataStore<Preferences> by preferencesDataStore(name = "nexo_prefs")
 
+data class StartupPrefsSnapshot(
+    val isCachePrimed: Boolean,
+    val preferences: NexoAppPreferences,
+)
+
 data class NexoAppPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = true,
@@ -98,6 +103,22 @@ data class NexoAppPreferences(
 
 class NexoPreferencesRepository(private val context: Context) {
 
+    private val startupPrefs by lazy(LazyThreadSafetyMode.NONE) {
+        context.getSharedPreferences(STARTUP_PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
+    private object StartupKeys {
+        const val CACHE_PRIMED = "startup_cache_primed"
+        const val ONBOARDING_DONE = "onboarding_done"
+        const val DISCOVERED_FEATURES = "discovered_features"
+        const val THEME_MODE = "theme_mode"
+        const val DYNAMIC_COLOR = "dynamic_color"
+        const val LANGUAGE_TAG = "language_tag"
+        const val SOURCE_DIRECTORY = "source_directory"
+        const val USE_SHIZUKU = "use_shizuku"
+        const val APP_LOCK_ENABLED = "app_lock_enabled"
+    }
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
@@ -175,6 +196,65 @@ class NexoPreferencesRepository(private val context: Context) {
         val LAN_CONNECTIONS_JSON = stringPreferencesKey("lan_connections_json")
     }
 
+    fun readStartupSnapshot(): StartupPrefsSnapshot {
+        val sp = startupPrefs
+        val primed = sp.getBoolean(StartupKeys.CACHE_PRIMED, false)
+        if (!primed) {
+            return StartupPrefsSnapshot(
+                isCachePrimed = false,
+                preferences = NexoAppPreferences(),
+            )
+        }
+        val themeMode = runCatching {
+            ThemeMode.valueOf(sp.getString(StartupKeys.THEME_MODE, ThemeMode.SYSTEM.name).orEmpty())
+        }.getOrDefault(ThemeMode.SYSTEM)
+        val discovered = sp.getStringSet(StartupKeys.DISCOVERED_FEATURES, emptySet())
+            ?.toSet()
+            ?: emptySet()
+        return StartupPrefsSnapshot(
+            isCachePrimed = true,
+            preferences = NexoAppPreferences(
+                themeMode = themeMode,
+                dynamicColor = sp.getBoolean(StartupKeys.DYNAMIC_COLOR, true),
+                languageTag = sp.getString(StartupKeys.LANGUAGE_TAG, "").orEmpty(),
+                onboardingCompleted = sp.getBoolean(StartupKeys.ONBOARDING_DONE, false),
+                discoveredFeatures = discovered,
+                useShizuku = sp.getBoolean(StartupKeys.USE_SHIZUKU, true),
+                sourceDirectory = sp.getString(StartupKeys.SOURCE_DIRECTORY, "/storage/emulated/0")
+                    ?: "/storage/emulated/0",
+                appLockEnabled = sp.getBoolean(StartupKeys.APP_LOCK_ENABLED, false),
+            ),
+        )
+    }
+
+    private fun syncStartupCache(mapped: NexoAppPreferences) {
+        val sp = startupPrefs
+        val alreadyPrimed = sp.getBoolean(StartupKeys.CACHE_PRIMED, false)
+        val cachedDiscovered = sp.getStringSet(StartupKeys.DISCOVERED_FEATURES, emptySet())
+        val needsUpdate = !alreadyPrimed ||
+            sp.getBoolean(StartupKeys.ONBOARDING_DONE, false) != mapped.onboardingCompleted ||
+            cachedDiscovered != mapped.discoveredFeatures ||
+            sp.getString(StartupKeys.THEME_MODE, "") != mapped.themeMode.name ||
+            sp.getBoolean(StartupKeys.DYNAMIC_COLOR, true) != mapped.dynamicColor ||
+            sp.getString(StartupKeys.LANGUAGE_TAG, "") != mapped.languageTag ||
+            sp.getString(StartupKeys.SOURCE_DIRECTORY, "") != mapped.sourceDirectory ||
+            sp.getBoolean(StartupKeys.USE_SHIZUKU, true) != mapped.useShizuku ||
+            sp.getBoolean(StartupKeys.APP_LOCK_ENABLED, false) != mapped.appLockEnabled
+        if (!needsUpdate) return
+
+        sp.edit()
+            .putBoolean(StartupKeys.CACHE_PRIMED, true)
+            .putBoolean(StartupKeys.ONBOARDING_DONE, mapped.onboardingCompleted)
+            .putStringSet(StartupKeys.DISCOVERED_FEATURES, mapped.discoveredFeatures.toSet())
+            .putString(StartupKeys.THEME_MODE, mapped.themeMode.name)
+            .putBoolean(StartupKeys.DYNAMIC_COLOR, mapped.dynamicColor)
+            .putString(StartupKeys.LANGUAGE_TAG, mapped.languageTag)
+            .putString(StartupKeys.SOURCE_DIRECTORY, mapped.sourceDirectory)
+            .putBoolean(StartupKeys.USE_SHIZUKU, mapped.useShizuku)
+            .putBoolean(StartupKeys.APP_LOCK_ENABLED, mapped.appLockEnabled)
+            .apply()
+    }
+
     val preferences: Flow<NexoAppPreferences> = context.nexoDataStore.data.map { prefs ->
         NexoAppPreferences(
             themeMode = runCatching { ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: "") }
@@ -249,27 +329,52 @@ class NexoPreferencesRepository(private val context: Context) {
             securityAnswerHash = prefs[Keys.SECURITY_ANSWER_HASH] ?: "",
             vaultPaths = prefs[Keys.VAULT_PATHS] ?: emptySet(),
             lanConnections = decodeLanConnections(prefs[Keys.LAN_CONNECTIONS_JSON].orEmpty()),
-        )
+        ).also(::syncStartupCache)
     }
 
-    suspend fun setThemeMode(mode: ThemeMode) { context.nexoDataStore.edit { it[Keys.THEME_MODE] = mode.name } }
-    suspend fun setDynamicColor(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled } }
+    suspend fun setThemeMode(mode: ThemeMode) {
+        startupPrefs.edit().putString(StartupKeys.THEME_MODE, mode.name).apply()
+        context.nexoDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+    suspend fun setDynamicColor(enabled: Boolean) {
+        startupPrefs.edit().putBoolean(StartupKeys.DYNAMIC_COLOR, enabled).apply()
+        context.nexoDataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
+    }
     suspend fun setLanguageTag(tag: String) {
         context.getSharedPreferences(LOCALE_PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(LOCALE_PREF_KEY, tag)
             .commit()
+        startupPrefs.edit().putString(StartupKeys.LANGUAGE_TAG, tag).apply()
         context.nexoDataStore.edit { it[Keys.LANGUAGE_TAG] = tag }
     }
     suspend fun setUpdateChannel(channel: UpdateChannel) { context.nexoDataStore.edit { it[Keys.UPDATE_CHANNEL] = channel.name } }
-    suspend fun completeOnboarding() { context.nexoDataStore.edit { it[Keys.ONBOARDING_DONE] = true } }
+    suspend fun completeOnboarding() {
+        startupPrefs.edit()
+            .putBoolean(StartupKeys.CACHE_PRIMED, true)
+            .putBoolean(StartupKeys.ONBOARDING_DONE, true)
+            .apply()
+        context.nexoDataStore.edit { it[Keys.ONBOARDING_DONE] = true }
+    }
     suspend fun resetOnboardingAndDiscovery() {
+        startupPrefs.edit()
+            .putBoolean(StartupKeys.CACHE_PRIMED, true)
+            .putBoolean(StartupKeys.ONBOARDING_DONE, false)
+            .putStringSet(StartupKeys.DISCOVERED_FEATURES, emptySet())
+            .apply()
         context.nexoDataStore.edit {
             it[Keys.ONBOARDING_DONE] = false
             it[Keys.DISCOVERED_FEATURES] = emptySet()
         }
     }
     suspend fun markFeatureDiscovered(featureKey: String) {
+        val currentCached = startupPrefs.getStringSet(StartupKeys.DISCOVERED_FEATURES, emptySet())
+            ?.toSet()
+            ?: emptySet()
+        startupPrefs.edit()
+            .putBoolean(StartupKeys.CACHE_PRIMED, true)
+            .putStringSet(StartupKeys.DISCOVERED_FEATURES, currentCached + featureKey)
+            .apply()
         context.nexoDataStore.edit { prefs ->
             val current = prefs[Keys.DISCOVERED_FEATURES] ?: emptySet()
             prefs[Keys.DISCOVERED_FEATURES] = current + featureKey
@@ -285,10 +390,16 @@ class NexoPreferencesRepository(private val context: Context) {
             prefs[Keys.RECENT_DESTINATIONS] = updated.joinToString("|")
         }
     }
-    suspend fun setUseShizuku(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.USE_SHIZUKU] = enabled } }
+    suspend fun setUseShizuku(enabled: Boolean) {
+        startupPrefs.edit().putBoolean(StartupKeys.USE_SHIZUKU, enabled).apply()
+        context.nexoDataStore.edit { it[Keys.USE_SHIZUKU] = enabled }
+    }
 
     // General Setters
-    suspend fun setSourceDirectory(dir: String) { context.nexoDataStore.edit { it[Keys.SOURCE_DIRECTORY] = dir } }
+    suspend fun setSourceDirectory(dir: String) {
+        startupPrefs.edit().putString(StartupKeys.SOURCE_DIRECTORY, dir).apply()
+        context.nexoDataStore.edit { it[Keys.SOURCE_DIRECTORY] = dir }
+    }
     suspend fun setExternalStorageAction(action: String) { context.nexoDataStore.edit { it[Keys.EXTERNAL_STORAGE_ACTION] = action } }
     suspend fun setStorageOpenAction(action: String) { context.nexoDataStore.edit { it[Keys.STORAGE_OPEN_ACTION] = action } }
     suspend fun setFileOpenAction(action: String) { context.nexoDataStore.edit { it[Keys.FILE_OPEN_ACTION] = action } }
@@ -341,7 +452,10 @@ class NexoPreferencesRepository(private val context: Context) {
     suspend fun setCombinePipelineOperations(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.COMBINE_PIPELINE] = enabled } }
 
     // Security, Vault & LAN Setters
-    suspend fun setAppLockEnabled(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.APP_LOCK_ENABLED] = enabled } }
+    suspend fun setAppLockEnabled(enabled: Boolean) {
+        startupPrefs.edit().putBoolean(StartupKeys.APP_LOCK_ENABLED, enabled).apply()
+        context.nexoDataStore.edit { it[Keys.APP_LOCK_ENABLED] = enabled }
+    }
     suspend fun setBiometricUnlockEnabled(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.BIOMETRIC_UNLOCK_ENABLED] = enabled } }
     suspend fun savePinCredentials(
         pinHash: String,
@@ -349,6 +463,7 @@ class NexoPreferencesRepository(private val context: Context) {
         securityAnswerHash: String,
         enableAppLock: Boolean = true,
     ) {
+        startupPrefs.edit().putBoolean(StartupKeys.APP_LOCK_ENABLED, enableAppLock).apply()
         context.nexoDataStore.edit {
             it[Keys.PIN_HASH] = pinHash
             it[Keys.SECURITY_QUESTION] = securityQuestion
@@ -366,6 +481,7 @@ class NexoPreferencesRepository(private val context: Context) {
         }
     }
     suspend fun clearPinCredentials() {
+        startupPrefs.edit().putBoolean(StartupKeys.APP_LOCK_ENABLED, false).apply()
         context.nexoDataStore.edit {
             it[Keys.APP_LOCK_ENABLED] = false
             it[Keys.BIOMETRIC_UNLOCK_ENABLED] = false
@@ -401,12 +517,17 @@ class NexoPreferencesRepository(private val context: Context) {
             .edit()
             .remove(LOCALE_PREF_KEY)
             .apply()
+        startupPrefs.edit()
+            .clear()
+            .putBoolean(StartupKeys.CACHE_PRIMED, true)
+            .apply()
         context.nexoDataStore.edit { it.clear() }
     }
 
     companion object {
         const val LOCALE_PREFS_NAME = "nexo_locale_sync"
         const val LOCALE_PREF_KEY = "language_tag"
+        const val STARTUP_PREFS_NAME = "nexo_startup_sync"
         private val jsonCodec = Json { ignoreUnknownKeys = true }
     }
 }

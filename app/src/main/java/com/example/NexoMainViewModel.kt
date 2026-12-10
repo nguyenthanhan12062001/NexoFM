@@ -179,11 +179,15 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     private val _events = MutableSharedFlow<MainUiEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<MainUiEvent> = _events.asSharedFlow()
 
-    val appPrefs: StateFlow<NexoAppPreferences> = prefsRepo.preferences.stateIn(
-        viewModelScope,
-        SharingStarted.Eagerly,
-        NexoAppPreferences(),
+    private val startupSnapshot = prefsRepo.readStartupSnapshot()
+
+    private val _appPrefs = MutableStateFlow(startupSnapshot.preferences)
+    val appPrefs: StateFlow<NexoAppPreferences> = _appPrefs.asStateFlow()
+
+    private val _isPrefsReady = MutableStateFlow(
+        startupSnapshot.isCachePrimed && !startupSnapshot.preferences.appLockEnabled
     )
+    val isPrefsReady: StateFlow<Boolean> = _isPrefsReady.asStateFlow()
 
     private val _volumes = MutableStateFlow<List<StorageVolumeInfo>>(emptyList())
     private val _pinned = MutableStateFlow<List<Pair<String, String>>>(emptyList())
@@ -442,9 +446,16 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
 
     init {
         viewModelScope.launch {
-            val initial = prefsRepo.preferences.first()
-            if (initial.appLockEnabled && initial.pinHash.isNotBlank()) {
-                _isAppLocked.value = true
+            var handledInitial = false
+            prefsRepo.preferences.collect { loaded ->
+                _appPrefs.value = loaded
+                if (!handledInitial) {
+                    handledInitial = true
+                    if (loaded.appLockEnabled && loaded.pinHash.isNotBlank()) {
+                        _isAppLocked.value = true
+                    }
+                    _isPrefsReady.value = true
+                }
             }
         }
         shizukuManager.setOnPermissionGrantedListener {
@@ -1666,14 +1677,17 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun completeOnboarding() {
+        _appPrefs.update { it.copy(onboardingCompleted = true) }
         viewModelScope.launch { prefsRepo.completeOnboarding() }
     }
 
     fun markFeatureDiscovered(feature: String) {
+        _appPrefs.update { it.copy(discoveredFeatures = it.discoveredFeatures + feature) }
         viewModelScope.launch { prefsRepo.markFeatureDiscovered(feature) }
     }
 
     fun replayOnboarding() {
+        _appPrefs.update { it.copy(onboardingCompleted = false, discoveredFeatures = emptySet()) }
         viewModelScope.launch { prefsRepo.resetOnboardingAndDiscovery() }
     }
 
