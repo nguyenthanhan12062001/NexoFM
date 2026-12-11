@@ -1,6 +1,0 @@
-{
-  "name": "Nexo File",
-  "description": "High-performance Android file manager with SQLite FTS5 indexing, central task orchestrator, C++ native core, and multi-channel GitHub auto-update.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
