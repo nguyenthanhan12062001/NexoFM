@@ -3,34 +3,50 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "2.11.0",
-    "versionCode": 21102,
+    "versionName": "2.13.0",
+    "versionCode": 21302,
     "minimumSupportedVersionCode": 10000,
-    "releaseDate": "2026-12-10",
-    "tag": "v2.11.0",
+    "releaseDate": "2026-12-11",
+    "tag": "v2.13.0",
     "status": "released",
-    "apkName": "nexo-file-stable-2.11.0.apk",
+    "apkName": "nexo-file-stable-2.13.0.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 2.11.0: Ra mắt Hệ thống Plugin & Background Runtime — chuyển toàn bộ Power Tools thành Built-in Plugins với Plugin Center, bổ sung Web Server Plugin hỗ trợ Static Hosting và PHP 8.3.17 CGI Hosting kèm SQLite/PDO_SQLITE (đóng gói sẵn `libphp_cgi.so` ARM64 & ARMv7), quản lý tác vụ chạy nền độc lập, khóa truy cập Safe Vault khi vô hiệu hóa plugin và tự động đồng bộ `.so` qua GitHub Actions CI.",
-      "en": "Release 2.11.0: Introduced Nexo File Plugin System & Background Runtime — converted Power Tools into Built-in Plugins managed via Plugin Center, added Web Server Plugin supporting Static Hosting and PHP 8.3.17 CGI Hosting with SQLite/PDO_SQLITE (bundled ARM64 & ARMv7 `libphp_cgi.so`), persistent background runtime orchestration, strict Safe Vault gating when disabled, and automated CI `.so` artifact synchronization."
+      "vi": "Phiên bản 2.13.0: Tối ưu toàn diện hiệu năng Compose (tách State và precompute row trên Dispatchers.Default, nâng cấp Compose BOM 2025.11.01 & Compose 1.9.5), bổ sung Baseline Profile, quản lý chung 64MB LRU Cache cho toàn bộ thư mục tạm/thumbnail/preview/webserver, chuẩn hóa SQLite Database v2 (bảng dirs, integer category/mime, partial large file index), loại trừ mặc định .git/node_modules/cache khi quét, thêm trang 'Dung lượng của Nexo' trong Cài đặt và tự động hóa đồng bộ tệp .so qua GitHub Actions.",
+      "en": "Release 2.13.0: Comprehensive Compose performance overhaul (split State and precomputed rows on Dispatchers.Default, Compose BOM 2025.11.01 & Compose 1.9.5), Baseline Profile setup, unified 64MB LRU cache budget manager, normalized SQLite v2 database schema, default scan exclusions for .git/node_modules/cache, Nexo Storage breakdown settings page, and automated .so artifact synchronization."
     }
   },
   "beta": {
-    "versionName": "2.12.0-beta.1",
-    "versionCode": 21201,
+    "versionName": "2.14.0-beta.1",
+    "versionCode": 21401,
     "minimumSupportedVersionCode": 10000,
-    "releaseDate": "2026-12-10",
-    "tag": "v2.12.0-beta.1",
+    "releaseDate": "2026-12-11",
+    "tag": "v2.14.0-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-2.12.0-beta.1.apk",
+    "apkName": "nexo-file-beta-2.14.0-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 2.12.0-beta.1: Đồng bộ Hệ thống Plugin v2.11.0, Web Server Static + PHP 8.3.17 (PDO_SQLITE + OpenSSL), Background Runtime và tự động push các tệp `.so` (`libnexo_native.so`, `libphp_cgi.so`) sau khi build.",
-      "en": "Beta 2.12.0-beta.1: Syncs v2.11.0 Plugin System, Web Server Static + PHP 8.3.17 (PDO_SQLITE + OpenSSL), Background Runtime, and automated repository push for compiled `.so` libraries (`libnexo_native.so`, `libphp_cgi.so`)."
+      "vi": "Bản thử nghiệm 2.14.0-beta.1: Đồng bộ tối ưu Compose performance, Baseline Profile, 64MB LRU Cache, chuẩn hóa SQLite Database v2, exclusions .git/node_modules và tự động push tệp .so qua GitHub Actions CI.",
+      "en": "Beta 2.14.0-beta.1: Syncs Compose performance optimizations, Baseline Profile, 64MB LRU Cache, SQLite v2 database normalization, .git/node_modules scan exclusions, and automated .so artifact repository push."
     }
   },
   "history": [
+    {
+      "channel": "stable",
+      "versionName": "2.13.0",
+      "versionCode": 21302,
+      "releaseDate": "2026-12-11",
+      "tag": "v2.13.0",
+      "notes": "Comprehensive Compose performance overhaul, Baseline Profile, unified 64MB LRU cache budget, normalized SQLite v2 database, scan exclusions, and automated .so synchronization."
+    },
+    {
+      "channel": "beta",
+      "versionName": "2.14.0-beta.1",
+      "versionCode": 21401,
+      "releaseDate": "2026-12-11",
+      "tag": "v2.14.0-beta.1",
+      "notes": "Beta syncing Compose performance, Baseline Profile, LRU cache budget, SQLite v2, and .so sync."
+    },
     {
       "channel": "stable",
       "versionName": "1.0.0",
