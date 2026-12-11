@@ -3,176 +3,228 @@
 <p align="center">
   <img src="docs/screenshots/home.png" alt="Nexo File Logo" width="120"/>
 </p>
-<h3 align="center">A high-performance, feature-rich modern Android file manager powered by Kotlin and Native C++.</h3>
+<h3 align="center">A high-performance, extensible Android file manager & local server platform powered by Kotlin, Jetpack Compose, Native C++, and embedded PHP Runtime.</h3>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Platform-Android-green"/>
-  <img src="https://img.shields.io/badge/Language-Kotlin%20%2F%20C++-blue"/>
-  <img src="https://img.shields.io/badge/License-MIT-yellow"/>
-  <img src="https://img.shields.io/badge/Version-v2.6.2-success"/>
+  <img src="https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026%2B)-green?logo=android" alt="Platform"/>
+  <img src="https://img.shields.io/badge/Language-Kotlin%20%7C%20C%2B%2B17%20%7C%20PHP%208.3-blue?logo=kotlin" alt="Language"/>
+  <img src="https://img.shields.io/badge/UI-Jetpack%20Compose%20(M3)-purple?logo=jetpackcompose" alt="Jetpack Compose"/>
+  <img src="https://img.shields.io/badge/Stable-v2.11.0-success?logo=github" alt="Stable Version"/>
+  <img src="https://img.shields.io/badge/Beta-v2.12.0--beta.1-orange?logo=github" alt="Beta Version"/>
+  <img src="https://img.shields.io/badge/License-MIT-yellow" alt="License"/>
 </p>
 
 <p align="center">
   <a href="#-overview">Overview</a> •
-  <a href="#-features">Features</a> •
+  <a href="#-key-features">Key Features</a> •
+  <a href="#-plugin-system--background-runtime">Plugin System</a> •
   <a href="#-screenshots">Screenshots</a> •
   <a href="#-architecture">Architecture</a> •
-  <a href="#-installation">Installation</a> •
-  <a href="#-development">Development</a>
+  <a href="#-technology-stack">Tech Stack</a> •
+  <a href="#-building--development">Building</a> •
+  <a href="#-ci--automated-releases">CI/CD</a> •
+  <a href="#-license">License</a>
 </p>
 
 ---
 
 ## 📖 Overview
 
-**Nexo File** is a professional-grade Android file manager designed to deliver exceptional performance, advanced storage analysis, local network file sharing, and robust security. By combining Kotlin/Jetpack Compose with native C++ acceleration via Android NDK (`libnexo_native.so`), Nexo File handles massive storage indices (100k+ files) with lightning speed and minimal memory footprint.
+**Nexo File (NexoFM)** is an open-source, feature-packed Android file management platform designed for speed, security, and extensibility. Going beyond standard file operations, Nexo File pairs a high-speed SQLite FTS5 search engine and native C++ file crawler (`libnexo_native.so`) with a modular **Plugin Architecture** and a standalone **Background Runtime** capable of running static and PHP 8.x CGI web servers right from your Android device.
 
-The project focuses on:
-- High performance and native C++ optimization for recursive directory stats and hashing.
-- Clean, modular feature-oriented architecture.
-- Modern Material Design 3 user interface with dark/light theme support.
-- Reliability, privacy, and extensive file format support (.md, .jks, archives, media).
+Whether inspecting 100,000+ files instantly, running deep storage deduplication, managing compressed archives, sharing files over LAN/Wi-Fi, or developing local web applications with PHP & SQLite, Nexo File provides a modern, bloat-free Material Design 3 experience without telemetry or cloud lock-in.
 
-## ✨ Features
+---
 
-- **Quick Access & Categorization** – Instant filtering for Downloads, Images, Videos, Audio, Documents, Archives, and APKs.
-- **Power Tools** – Built-in Storage Analyzer with C++ native stats engine, Wi-Fi Transfer server, and LAN/Cloud integration.
-- **Security & Vault** – PIN lock, biometric authentication, recovery security questions, and encrypted file vault.
-- **Advanced File Operations** – Multi-format archive management (ZIP, 7z, TAR), batch operations, file hashing, and integrity checks.
-- **Shizuku & Root Support** – Advanced system access capabilities for managing protected directories.
-- **Recent Files & Pinned Folders** – Quick bookmarking and history tracking for efficient workflow.
+## ✨ Key Features
+
+### 🧩 Plugin System & Power Tools
+- **Plugin Center** – Built-in modular plugins that can be enabled, disabled, and configured independently with zero data loss.
+- **Web Server Plugin** – Standalone HTTP server supporting static web hosting and full **PHP 8.3.17 CGI** with SQLite3/PDO_SQLITE and OpenSSL.
+- **Storage Analyzer** – Visual donut chart distribution, largest file detection, and smart duplicate detection with automated retention policies.
+- **Wi-Fi Transfer & LAN Network** – Browser-based local file transfer and local network client discovery.
+- **Safe Vault** – Hardware-backed biometric + PIN encryption for sensitive files, with automatic access locking when the plugin is disabled.
+- **App Manager** – Inspect installed user and system packages, export APKs, view signatures, and explore APK internal assets.
+
+### ⚡ Blazing-Fast Indexing & Search
+- **Native C++ Tree Scanner** – Leverages multi-threaded POSIX `fstatat` system calls via JNI (`libnexo_native.so`) for near-instant recursive directory statistics.
+- **SQLite FTS5 Full-Text Search** – Ultra-responsive keyword search across file names and paths with MediaStore pre-warming and incremental `mtime` change pruning.
+- **Smart Query Filters** – Instant filtering by categories (Images, Videos, Audio, Documents, APKs, Archives) and color tags (e.g. `tag:red`, `tag:blue`).
+
+### 🗜️ Advanced Archive Operations
+- **Interactive ZIP Management** – Browse subdirectories inside ZIP files like regular folders, view file previews, add clipboard items into archives, and copy/move/delete entries directly without full extraction.
+- **Multi-Format Extraction** – Support for standard ZIP, password-protected AES-256 ZIP, 7Z, TAR, and RAR4 archives.
+- **Inspect APKs as ZIP** – Seamlessly open and inspect `.apk`, `.apks`, and `.xapk` bundles.
+
+### 🎬 Rich Media Viewers & Tools
+- **Aspect-Ratio Accurate Video Player** – Hardware-accelerated `TextureView` player with rotation correction, Fit/Crop toggling, ±10s double-tap seeking, and 0.5x–2.0x playback speed.
+- **Smooth Image Gallery** – Conflict-free zoom/swipe pager with ahead-of-time prefetching and EXIF metadata viewer.
+- **Rich File Previews** – Built-in previewers for Markdown (`.md`), Java KeyStores (`.jks`, `.p12`), Hex viewer, PDF viewer, text, code, and audio.
+
+### 🛡️ Storage Bloat Defense & Reliability
+- **Optimized Binary Size** – Production release R8 shrinking (reducing DEX from ~72.7 MB down to ~10.5 MB) with strict ABI filtering (`arm64-v8a`, `armeabi-v7a`).
+- **Disk Cache Quotas** – Bounded cache limits for image downscaling (Coil 48 MB, thumbnails 36 MB, archive previews 24 MB) and real disk-backed cache clearing.
+- **Database Self-Healing** – Incremental SQLite `auto_vacuum`, WAL truncation, index corruption recovery, and non-blocking background index rebuilds.
+- **Shared Trash Storage** – Non-duplicating `.NexoTrash` on shared storage with scheduled auto-cleanup (7, 14, 30 days) and single-tap Restore All / Empty Trash.
+
+### 🔓 Elevated System Access
+- **Shizuku Integration** – Manage protected `/Android/data` and `/Android/obb` directories without requiring full root access.
+
+---
+
+## 🔌 Plugin System & Background Runtime
+
+Nexo File features a decoupled runtime architecture designed for long-running and modular background services:
+
+```
+Nexo File Platform
+├── Plugin API & Registry (PluginRegistry, Built-in Plugins)
+│   ├── Storage Analyzer Plugin
+│   ├── Web Server Plugin (Static + PHP 8.3 CGI)
+│   ├── Wi-Fi Transfer Plugin
+│   ├── Safe Vault Plugin
+│   ├── App Manager Plugin
+│   └── LAN Network Plugin
+├── Nexo Runtime Manager (Lifecycle, Coroutine Scopes, Foreground Tasks)
+└── Background Services (TaskForegroundService, Web Server Daemon)
+```
+
+### Web Server Plugin & Embedded PHP Runtime
+The Web Server Plugin turns your Android device into a local development server:
+- **Static Hosting:** High-throughput HTTP static file server with custom port selection, document root binding, directory listings, and automatic MIME-type detection.
+- **Embedded PHP 8.3.17 CGI:** Cross-compiled natively with Android NDK 27 for `arm64-v8a` and `armeabi-v7a` (`libphp_cgi.so`).
+- **Standard Extensions:** Statically linked with **OpenSSL 3.3.2**, **SQLite 3.47.2** (`pdo_sqlite`, `sqlite3`), `zlib`, `mbstring`, `session`, `ctype`, `filter`, `tokenizer`, `fileinfo`, and `posix`.
+- **Zero External Dependencies:** Works out-of-the-box on non-rooted Android 8.0+ devices without requiring Termux, PRoot, or third-party package managers.
+- **Background Persistence:** Backed by `NexoRuntimeManager` and Android Foreground Services so your web application continues serving requests even when switching apps or locking the screen.
+
+---
 
 ## 📸 Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/home.png" width="240" alt="Home Screen"/>
-  <img src="docs/screenshots/detail.png" width="240" alt="Browse Screen"/>
-  <img src="docs/screenshots/settings.png" width="240" alt="Settings Screen"/>
+  <img src="docs/screenshots/home.png" width="260" alt="Home Screen"/>
+  <img src="docs/screenshots/detail.png" width="260" alt="Browse Screen"/>
+  <img src="docs/screenshots/settings.png" width="260" alt="Settings Screen"/>
 </p>
+
+---
 
 ## 🛠️ Technology Stack
 
-| Component | Technology |
+| Layer | Technologies |
 |---|---|
-| Language | Kotlin, C++ (NDK / JNI) |
-| UI | Jetpack Compose (Material 3) |
-| Architecture | MVVM + Feature-oriented modularization |
-| Database | Room / Local Indexing Engine |
-| Native Core | C++ directory scanner & hasher (`libnexo_native.so`) |
-| Async Processing | Kotlin Coroutines & Flows |
-| Build System | Gradle (Kotlin DSL) |
-| Minimum SDK | API 26 (Android 8.0+) |
+| **Language** | Kotlin 2.0+, C++17 (POSIX/NDK), PHP 8.3 |
+| **UI Framework** | Jetpack Compose, Material Design 3 (M3) |
+| **Concurrency** | Kotlin Coroutines, StateFlow, Channel Pipeline |
+| **Database & Indexing** | SQLite FTS5 (Bundled SQLite Driver), WAL Mode |
+| **Native Core (C++)** | `libnexo_native.so` (`fstatat` directory crawler, 64-bit fast hasher) |
+| **Native Web Runtime** | `libphp_cgi.so` (PHP 8.3.17 + OpenSSL 3.3.2 + SQLite 3.47.2) |
+| **Archive Engine** | Zip4j (AES-256 ZIP), Apache Commons Compress, 7-Zip |
+| **Image & Media** | Coil 2.7 (bounded disk cache), AndroidX Media3 / SurfaceView |
+| **System Access** | Shizuku API (v13+), Storage Access Framework (SAF) |
+| **Security & Auth** | AndroidX Biometric, EncryptedSharedPreferences |
+| **Build System** | Gradle 8.x (Kotlin DSL), Android NDK r27b, CMake 3.22 |
+
+---
 
 ## 🏗️ Architecture
 
-The project follows a modular, feature-oriented architecture with clean separation of presentation, domain, data, and native infrastructure.
+Nexo File adheres to a Clean, Feature-oriented Architecture with strict separation of presentation, domain logic, data persistence, and native modules:
 
 ```
-app/
-├── src/main/java/com/example/       # Main entry points, ViewModels, Services
-native/
-├── src/main/cpp/                    # C++ native core (dir_scanner, hasher, nexo_native)
-├── src/main/java/com/nexo/filemanager/nativecore/ # JNI wrapper
-feature-home/                        # Home screen & widgets
-feature-browse/                      # File browsing, rich viewers & dialogs
-feature-settings/                    # Settings, security & vault
-fileaccess/                          # Storage managers, Wi-Fi transfer, App inventory
-core/                                # Shared models, formatters & utilities
-designsystem/                        # M3 theme, components & icons
+├── app/                  # App shell, MainActivity, Navigation, Preferences, Services
+├── core/                 # Shared domain models, formatting, search query parser
+├── designsystem/         # Material 3 theme, adaptive colors, icons, thumbnail loader
+├── index/                # SQLite FTS5 indexing engine, cache engine, storage analyzer
+├── fileaccess/           # File operations, ArchiveManager, WebServer, Shizuku, Wi-Fi transfer
+├── orchestrator/         # Central background task queue & progress coordinator
+├── native/               # Native C++ core (libnexo_native.so) & JNI bridge
+├── feature-home/         # Home dashboard, storage summary, recent files, plugin launcher
+├── feature-browse/       # File explorer, breadcrumbs, multi-select, dual-pane, file viewers
+├── feature-search/       # Full-text search screen, category & color tag filters
+├── feature-tasks/        # Active background tasks, progress meters, cancellation
+└── feature-settings/     # Settings preferences, plugin center, security, about & updater
 ```
 
-Architecture principles:
-- Separation of concerns across feature modules.
-- Single source of truth with immutable state flows.
-- CPU-intensive recursive scans and hashing offloaded to native C++ threads.
-- Zero blocking on the main UI thread.
+---
 
-## 📋 Requirements
+## 🚀 Building & Development
 
-- Android Studio Koala / Ladybug or newer.
-- JDK 17 or compatible.
-- Android SDK with NDK and CMake support for compiling native C++ components.
-- Gradle compatible with project configuration.
+### Prerequisites
+- **Android Studio:** Ladybug / Meerkat or newer.
+- **JDK:** OpenJDK 17 or 21.
+- **Android SDK:** Platform API 36, Build-Tools 36.0.0.
+- **Android NDK:** Version `27.2.12479018` and CMake `3.22.1` (optional for standard app development; prebuilt native `.so` libraries are bundled in the repository).
 
-## 🚀 Installation
-
-### Clone repository
+### Clone & Build
 
 ```bash
-git clone https://github.com/thanhann224/nexo-file.git
-cd nexo-file
+# Clone the repository
+git clone https://github.com/nguyenthanhan12062001/NexoFM.git
+cd NexoFM
+
+# Validate version metadata and workflows
+./gradlew validateVersionHistory validateWorkflows
+
+# Run unit and Robolectric tests
+./gradlew :core:test :fileaccess:testDebugUnitTest :app:testDebugUnitTest
+
+# Build Debug APK
+./gradlew :app:assembleDebug
+
+# Build Release APK (with R8 shrinking & ABI filters)
+./gradlew :app:assembleRelease
 ```
 
-### Build Debug APK
+### Compiling PHP 8.x Runtime (Cross-Compilation)
+The automated script in `scripts/ci/build_php_android.sh` cross-compiles static zlib, OpenSSL, SQLite, and PHP 8.3.17 (`php-cgi`) using the Android NDK for `arm64-v8a` and `armeabi-v7a`:
 
 ```bash
-./gradlew assembleDebug
+export ANDROID_NDK_ROOT="/path/to/android-ndk-r27b"
+chmod +x scripts/ci/build_php_android.sh
+./scripts/ci/build_php_android.sh
 ```
+Output binaries are placed in `app/src/main/jniLibs/{arm64-v8a,armeabi-v7a}/libphp_cgi.so`.
 
-### Build Release APK
+---
 
-```bash
-./gradlew assembleRelease
-```
+## 🔄 CI/CD & Automated Releases
 
-## ⚙️ Configuration
+Nexo File utilizes a production-grade GitHub Actions pipeline with dual-channel versioning:
 
-No external API keys or cloud credentials are required for standard local operation. For custom builds or optional integrations:
+- **Centralized Metadata (`version.json`):** Single source of truth driving `versionName`, `versionCode`, release notes, and update manifests.
+- **Dual Channels:** Independent `stable` (e.g. `v2.11.0`) and `beta` (e.g. `v2.12.0-beta.1`) release streams.
+- **Automated Native Sync:** GitHub Actions builds native C++ (`libnexo_native.so`) and PHP (`libphp_cgi.so`), caches outputs, and pushes prebuilt binaries back to `jniLibs` with safe rebase-retry mechanisms.
+- **Built-in OTA Auto-Updater:** Nexo File checks `version.json` on GitHub Releases, notifies the user of new updates, verifies SHA-256 checksums, and installs updates directly in-app.
 
-```env
-# Optional environment variables
-DEBUG_MODE=true
-```
-
-Security: Never commit private keystores (`.jks`), passwords, or signing credentials to public repositories.
-
-## 🧪 Development
-
-Development guidelines:
-- Follow the existing feature-oriented architecture and coding conventions.
-- Keep changes focused and minimal.
-- Avoid unnecessary dependencies.
-- Verify native library loading and JNI method bindings when modifying C++ components.
-- Run `compile_applet` to verify builds before submitting.
-
-## 🗺️ Roadmap
-
-- [x] Initial project structure and M3 design system.
-- [x] Native C++ directory scanner and storage analyzer.
-- [x] Security Vault, PIN lock, and recovery questions.
-- [x] Wi-Fi file transfer and LAN network support.
-- [ ] Advanced cloud storage integrations (WebDAV, SFTP).
-- [ ] Enhanced code modularization and automated tests.
+---
 
 ## 🤝 Contributing
 
-Contributions are welcome.
+Contributions are warmly welcomed!
 
 1. Fork the repository.
-2. Create a feature branch (`git checkout -b feature/amazing-feature`).
-3. Commit your changes (`git commit -m 'Add amazing feature'`).
-4. Push to the branch (`git origin push feature/amazing-feature`).
-5. Submit a Pull Request.
+2. Create a feature branch: `git checkout -b feature/my-new-feature`.
+3. Commit your changes: `git commit -m 'feat: add support for XYZ'`.
+4. Run validation checks: `./gradlew validateVersionHistory validateWorkflows`.
+5. Push to the branch: `git push origin feature/my-new-feature`.
+6. Open a Pull Request.
 
-Please ensure your changes follow the project's architecture and coding standards.
+---
 
 ## 📄 License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) file for details.
+
+---
 
 ## 👨‍💻 Author
 
 **Nguyen Thanh An**
-
-- GitHub: [@thanhann224](https://github.com/thanhann224)
+- GitHub: [@nguyenthanhan12062001](https://github.com/nguyenthanhan12062001) / [@thanhann224](https://github.com/thanhann224)
+- Repository: [nguyenthanhan12062001/NexoFM](https://github.com/nguyenthanhan12062001/NexoFM)
 - Email: thanhann224@gmail.com
 
-⭐ Support
-
-If you find this project useful, consider giving it a star on GitHub.
-
----
-
 <p align="center">
-  Made with ❤️ by Nguyen Thanh An
+  Made with ❤️ for high-performance Android file management.
 </p>
