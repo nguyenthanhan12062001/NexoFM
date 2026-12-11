@@ -62,7 +62,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.nexo.filemanager.core.format.ByteSizeFormatter
 import com.nexo.filemanager.core.model.IndexProgress
+import com.nexo.filemanager.core.model.NexoStorageBreakdown
+import com.nexo.filemanager.core.model.NexoStorageCategory
 import com.nexo.filemanager.core.model.ShizukuStatusSnapshot
 import com.nexo.filemanager.core.model.TrashEntry
 import com.nexo.filemanager.core.versioning.UpdateChannel
@@ -71,7 +74,9 @@ import com.nexo.filemanager.designsystem.R
 import com.nexo.filemanager.designsystem.theme.LocalNexoCategories
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.NexoTheme
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nexo.filemanager.designsystem.theme.ThemeMode
+import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 
 enum class SettingsSubPage {
@@ -82,6 +87,7 @@ enum class SettingsSubPage {
     COMPRESSION,
     APPEARANCE,
     INDEXING,
+    NEXO_STORAGE,
     ACCESS,
     SECURITY,
     UPDATES,
@@ -188,6 +194,9 @@ data class SettingsUiState(
     val enabledPluginCount: Int = 6,
     val totalPluginCount: Int = 6,
     val isSafeVaultEnabled: Boolean = true,
+
+    // Nexo Storage
+    val storageBreakdown: NexoStorageBreakdown = NexoStorageBreakdown(),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -278,6 +287,11 @@ fun SettingsScreen(
     onDisableAppLock: () -> Unit = {},
     onOpenSafeVault: () -> Unit = {},
     onOpenPluginCenter: () -> Unit = {},
+    onRefreshStorageBreakdown: () -> Unit = {},
+    onClearStorageCategory: (NexoStorageCategory) -> Unit = {},
+    onClearAllRegenerableCaches: () -> Unit = {},
+    indexProgressFlow: StateFlow<IndexProgress>? = null,
+    storageBreakdownFlow: StateFlow<NexoStorageBreakdown>? = null,
 
     initialSubPage: SettingsSubPage = SettingsSubPage.HUB,
     modifier: Modifier = Modifier,
@@ -308,6 +322,7 @@ fun SettingsScreen(
         SettingsSubPage.FILE_MANAGEMENT -> stringResource(R.string.settings_group_file_mgmt)
         SettingsSubPage.COMPRESSION -> stringResource(R.string.settings_group_compression)
         SettingsSubPage.INDEXING -> stringResource(R.string.settings_indexing)
+        SettingsSubPage.NEXO_STORAGE -> stringResource(R.string.settings_nexo_storage)
         SettingsSubPage.ACCESS -> stringResource(R.string.settings_access_permissions)
         SettingsSubPage.SECURITY -> stringResource(R.string.settings_security_section)
         SettingsSubPage.UPDATES -> stringResource(R.string.settings_updates)
@@ -386,6 +401,7 @@ fun SettingsScreen(
                     val titleComp = stringResource(R.string.settings_group_compression)
                     val titleLanguage = stringResource(R.string.settings_language)
                     val titleIndexing = stringResource(R.string.settings_indexing)
+                    val titleNexoStorage = stringResource(R.string.settings_nexo_storage)
                     val titleVerifyCopy = stringResource(R.string.settings_verify_copy)
                     val titleAccess = stringResource(R.string.settings_access_permissions)
                     val titleSecurity = stringResource(R.string.settings_security_section)
@@ -404,6 +420,7 @@ fun SettingsScreen(
                     val showLanguage = matches("${titleLanguage.lowercase()} language locale tiếng việt english ngôn ngữ")
 
                     val showIndexing = matches("${titleIndexing.lowercase()} storage indexing cache search history boost rebuild chỉ mục đệm lịch sử tìm kiếm")
+                    val showNexoStorage = matches("${titleNexoStorage.lowercase()} nexo storage cache thumbnails archive preview database wal dung lượng bộ nhớ đệm ảnh thu nhỏ")
                     val showVerifyCopy = matches("${titleVerifyCopy.lowercase()} verify copy checksum hash sao chép kiểm tra mã băm")
                     val showAccess = matches("${titleAccess.lowercase()} access permissions shizuku storage saf folder onboarding quyền truy cập bộ nhớ hướng dẫn")
                     val showSecurity = matches("${titleSecurity.lowercase()} security pin lock biometric fingerprint recovery question vault bảo mật khóa vân tay két an toàn")
@@ -414,7 +431,7 @@ fun SettingsScreen(
                     val showAbout = matches("${titleAbout.lowercase()} about author nguyen thanh an version license wipe data reset giới thiệu tác giả phiên bản xóa dữ liệu")
 
                     val showWorkspaceCard = showGeneral || showInterface || showFileMgmt || showComp || showLanguage
-                    val showSystemCard = showIndexing || showVerifyCopy || showAccess || showSecurity || showPluginCenter
+                    val showSystemCard = showIndexing || showNexoStorage || showVerifyCopy || showAccess || showSecurity || showPluginCenter
                     val showAppCard = showUpdates || showTrash || showAbout
 
                     val currentLang = languageDisplayName(state.selectedLanguageTag)
@@ -498,13 +515,25 @@ fun SettingsScreen(
                                     var hasPrev = false
                                     if (showIndexing) {
                                         hasPrev = true
-                                        SettingsRow(
-                                            icon = Icons.Rounded.Storage,
-                                            iconTint = MaterialTheme.colorScheme.primary,
+                                        IndexingHubSettingsRow(
                                             title = titleIndexing,
-                                            subtitle = stringResource(R.string.index_ready, state.indexProgress.indexedCount),
+                                            fallbackProgress = state.indexProgress,
+                                            indexProgressFlow = indexProgressFlow,
                                             onClick = { activePage = SettingsSubPage.INDEXING },
-                                            trailing = { Chevron() },
+                                        )
+                                    }
+                                    if (showNexoStorage) {
+                                        if (hasPrev) HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
+                                        hasPrev = true
+                                        NexoStorageHubSettingsRow(
+                                            title = titleNexoStorage,
+                                            tint = palette.imageTint,
+                                            fallbackBreakdown = state.storageBreakdown,
+                                            storageBreakdownFlow = storageBreakdownFlow,
+                                            onClick = {
+                                                onRefreshStorageBreakdown()
+                                                activePage = SettingsSubPage.NEXO_STORAGE
+                                            },
                                         )
                                     }
                                     if (showVerifyCopy) {
@@ -703,12 +732,26 @@ fun SettingsScreen(
                 )
                 SettingsSubPage.INDEXING -> IndexingDetailPage(
                     state = state,
+                    indexProgressFlow = indexProgressFlow,
                     onToggleVerifyCopy = onToggleVerifyCopy,
                     onToggleBoostFrequent = onToggleBoostFrequent,
                     onToggleSaveHistory = onToggleSaveHistory,
                     onClearCache = onClearCache,
                     onRebuildIndex = onRebuildIndex,
                 )
+                SettingsSubPage.NEXO_STORAGE -> {
+                    val liveBreakdown = if (storageBreakdownFlow != null) {
+                        storageBreakdownFlow.collectAsStateWithLifecycle().value
+                    } else {
+                        state.storageBreakdown
+                    }
+                    NexoStorageDetailPage(
+                        breakdown = liveBreakdown,
+                        onRefresh = onRefreshStorageBreakdown,
+                        onClearCategory = onClearStorageCategory,
+                        onClearAllCaches = onClearAllRegenerableCaches,
+                    )
+                }
                 SettingsSubPage.ACCESS -> AccessDetailPage(
                     state = state,
                     onGrantStoragePermission = onGrantStoragePermission,
@@ -814,3 +857,66 @@ private fun Chevron() {
         modifier = Modifier.size(20.dp),
     )
 }
+
+@Composable
+private fun IndexingHubSettingsRow(
+    title: String,
+    fallbackProgress: IndexProgress,
+    indexProgressFlow: StateFlow<IndexProgress>?,
+    onClick: () -> Unit,
+) {
+    val progress = if (indexProgressFlow != null) {
+        indexProgressFlow.collectAsStateWithLifecycle().value
+    } else {
+        fallbackProgress
+    }
+    val subtitle = if (progress.isScanning) {
+        stringResource(R.string.index_scanning, progress.indexedCount)
+    } else {
+        stringResource(R.string.index_ready, progress.indexedCount)
+    }
+    SettingsRow(
+        icon = Icons.Rounded.Search,
+        iconTint = MaterialTheme.colorScheme.primary,
+        title = title,
+        subtitle = subtitle,
+        onClick = onClick,
+        trailing = { Chevron() },
+        modifier = Modifier.testTag("settings_indexing_card"),
+    )
+}
+
+@Composable
+private fun NexoStorageHubSettingsRow(
+    title: String,
+    tint: androidx.compose.ui.graphics.Color,
+    fallbackBreakdown: NexoStorageBreakdown,
+    storageBreakdownFlow: StateFlow<NexoStorageBreakdown>?,
+    onClick: () -> Unit,
+) {
+    val breakdown = if (storageBreakdownFlow != null) {
+        storageBreakdownFlow.collectAsStateWithLifecycle().value
+    } else {
+        fallbackBreakdown
+    }
+    val subtitle = if (breakdown.isLoading && breakdown.totalManagedBytes == 0L) {
+        stringResource(R.string.settings_nexo_storage_desc)
+    } else {
+        stringResource(
+            R.string.settings_nexo_storage_summary,
+            ByteSizeFormatter.format(breakdown.totalManagedBytes),
+            ByteSizeFormatter.format(breakdown.sharedRegenerableBytes),
+            ByteSizeFormatter.format(breakdown.sharedBudgetLimitBytes),
+        )
+    }
+    SettingsRow(
+        icon = Icons.Rounded.Storage,
+        iconTint = tint,
+        title = title,
+        subtitle = subtitle,
+        onClick = onClick,
+        trailing = { Chevron() },
+        modifier = Modifier.testTag("settings_nexo_storage_card"),
+    )
+}
+

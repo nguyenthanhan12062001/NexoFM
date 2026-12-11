@@ -232,6 +232,7 @@ class WebServerEngine(
     }
 
     suspend fun stop() {
+        val stoppedProfileId = _status.value.activeProfileId
         val sock = serverSocket
         serverSocket = null
         runCatching { sock?.close() }
@@ -245,6 +246,9 @@ class WebServerEngine(
                 isRunning = false,
                 activeConnections = 0,
             )
+        }
+        withContext(Dispatchers.IO) {
+            runCatching { phpExecutor.clearWorkspaceTemp(stoppedProfileId?.takeIf { it.isNotBlank() }) }
         }
         if (wasRunning) {
             appendLog(

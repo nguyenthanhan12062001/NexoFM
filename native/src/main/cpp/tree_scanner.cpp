@@ -189,7 +189,33 @@ public:
     }
 
 private:
+    static bool isDefaultExcludedDirName(const char* name) {
+        if (!name || name[0] == '\0') return false;
+        return std::strcmp(name, ".git") == 0 ||
+               std::strcmp(name, "node_modules") == 0 ||
+               std::strcmp(name, ".cache") == 0 ||
+               std::strcmp(name, ".gradle") == 0 ||
+               std::strcmp(name, "__pycache__") == 0 ||
+               std::strcmp(name, ".thumbnails") == 0 ||
+               std::strcmp(name, ".thumbs") == 0 ||
+               std::strcmp(name, ".NexoTrash") == 0;
+    }
+
+    static bool endsWithAndroidMediaPkg(const std::string& parentDirPath) {
+        // Matches .../Android/media/<pkg>
+        const size_t pos = parentDirPath.rfind("/Android/media/");
+        if (pos == std::string::npos) return false;
+        const size_t after = pos + 15; // strlen("/Android/media/")
+        if (after >= parentDirPath.size()) return false;
+        return parentDirPath.find('/', after) == std::string::npos;
+    }
+
     bool isExcluded(const std::string& path) const {
+        if (path.find("/Android/media/") != std::string::npos &&
+            path.size() >= 6 &&
+            path.compare(path.size() - 6, 6, "/cache") == 0) {
+            return true;
+        }
         for (const auto& prefix : excludedPrefixes_) {
             if (!prefix.empty() && path.rfind(prefix, 0) == 0) {
                 return true;
@@ -355,6 +381,10 @@ private:
                     }
                 }
                 if (isDir) {
+                    if (isDefaultExcludedDirName(name) ||
+                        (std::strcmp(name, "cache") == 0 && endsWithAndroidMediaPkg(dirPath))) {
+                        continue;
+                    }
                     outSubdirs.emplace_back(prefix + name);
                 }
             }
@@ -419,8 +449,12 @@ private:
                 hasStat = true;
             }
 
-            if (isDir && !isSymlink) {
-                if (!(skipAndroidDir_ && std::strcmp(name, "Android") == 0)) {
+            if (isDir) {
+                if (isDefaultExcludedDirName(name) ||
+                    (std::strcmp(name, "cache") == 0 && endsWithAndroidMediaPkg(dirPath))) {
+                    continue;
+                }
+                if (!isSymlink && !(skipAndroidDir_ && std::strcmp(name, "Android") == 0)) {
                     outSubdirs.emplace_back(prefix + name);
                 }
             }

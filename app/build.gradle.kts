@@ -6,8 +6,8 @@ plugins {
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.google.devtools.ksp)
-  alias(libs.plugins.secrets)
   alias(libs.plugins.google.services)
+  alias(libs.plugins.androidx.baselineprofile)
 }
 
 // Read centralized version metadata directly from root version.json
@@ -126,13 +126,11 @@ android {
   }
 }
 
-secrets {
-  propertiesFileName = ".env"
-  defaultPropertiesFileName = ".env.example"
-  ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
-}
-
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
+
+composeCompiler {
+  stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("stability_config.conf"))
+}
 
 dependencies {
   implementation(project(":core"))
@@ -173,6 +171,8 @@ dependencies {
   implementation(libs.rikka.shizuku.api)
   implementation(libs.rikka.shizuku.provider)
   implementation(libs.androidx.biometric)
+  implementation(libs.androidx.profileinstaller)
+  baselineProfile(project(":baselineprofile"))
 
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

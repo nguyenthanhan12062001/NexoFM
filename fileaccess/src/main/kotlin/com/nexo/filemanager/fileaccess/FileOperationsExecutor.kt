@@ -38,7 +38,10 @@ class FileOperationsExecutor(
     private val context: Context,
     private val shizukuManager: ShizukuManager? = null,
     private val isShizukuEnabled: () -> Boolean = { false },
+    private val volumeRootsProvider: (() -> List<String>)? = null,
 ) {
+
+    private val storageRegistry by lazy { StorageSourceRegistry(context) }
 
     val trashRootDir: File
         get() = File(context.filesDir, ".nexo_trash").apply { mkdirs() }
@@ -46,13 +49,49 @@ class FileOperationsExecutor(
     val externalTrashRootDir: File?
         get() = context.getExternalFilesDir(".nexo_trash")?.apply { mkdirs() }
 
-    private fun sharedTrashDirFor(sourcePath: String): File? {
-        val primaryRoot = "/storage/emulated/0"
-        if (!sourcePath.startsWith("$primaryRoot/")) return null
-        val rootDir = File(primaryRoot)
+    private fun discoverLocalVolumeRoots(): List<String> {
+        val roots = linkedSetOf<String>()
+        volumeRootsProvider?.invoke()?.forEach { raw ->
+            if (raw.startsWith("/")) roots.add(raw.trimEnd('/').ifEmpty { "/" })
+        }
+        runCatching {
+            storageRegistry.discoverVolumes().forEach { vol ->
+                if (!vol.rootPath.startsWith("content://") && vol.rootPath.startsWith("/")) {
+                    roots.add(vol.rootPath.trimEnd('/').ifEmpty { "/" })
+                }
+            }
+        }
+        runCatching {
+            android.os.Environment.getExternalStorageDirectory()?.absolutePath?.let { p ->
+                roots.add(p.trimEnd('/').ifEmpty { "/" })
+            }
+        }
+        runCatching {
+            context.getExternalFilesDirs(null).filterNotNull().forEach { appDir ->
+                val marker = "/Android/data/"
+                val rootPath = appDir.absolutePath.substringBefore(marker, "")
+                if (rootPath.startsWith("/")) {
+                    roots.add(rootPath.trimEnd('/').ifEmpty { "/" })
+                }
+            }
+        }
+        roots.add("/storage/emulated/0")
+        return roots.sortedByDescending { it.length }
+    }
+
+    internal fun sharedTrashDirFor(sourcePath: String): File? {
+        if (sourcePath.startsWith("content://") || !sourcePath.startsWith("/")) return null
+        val normalizedSrc = sourcePath.trimEnd('/').ifEmpty { "/" }
+        val matchedRoot = discoverLocalVolumeRoots().firstOrNull { root ->
+            val prefix = if (root == "/") "/" else "$root/"
+            normalizedSrc == root || normalizedSrc.startsWith(prefix)
+        } ?: return null
+
+        val rootDir = File(matchedRoot)
         if (!rootDir.exists() || !rootDir.canWrite()) return null
         val trashDir = File(rootDir, ".NexoTrash")
         if (!trashDir.exists() && !trashDir.mkdirs()) return null
+        if (!trashDir.canWrite()) return null
         val nomedia = File(trashDir, ".nomedia")
         if (!nomedia.exists()) {
             runCatching { nomedia.createNewFile() }
@@ -62,9 +101,15 @@ class FileOperationsExecutor(
 
     fun allTrashDirectories(): List<File> {
         val dirs = mutableListOf<File>()
-        File("/storage/emulated/0/.NexoTrash").takeIf { it.exists() && it.isDirectory }?.let(dirs::add)
+        discoverLocalVolumeRoots().forEach { root ->
+            File(root, ".NexoTrash").takeIf { it.exists() && it.isDirectory }?.let(dirs::add)
+        }
         File(context.filesDir, ".nexo_trash").takeIf { it.exists() && it.isDirectory }?.let(dirs::add)
-        context.getExternalFilesDir(".nexo_trash")?.takeIf { it.exists() && it.isDirectory }?.let(dirs::add)
+        runCatching { context.getExternalFilesDirs(".nexo_trash") }
+            .getOrDefault(emptyArray())
+            .filterNotNull()
+            .filter { it.exists() && it.isDirectory }
+            .forEach(dirs::add)
         return dirs.distinctBy { it.absolutePath }
     }
 

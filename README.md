@@ -47,8 +47,8 @@ Whether inspecting 100,000+ files instantly, running deep storage deduplication,
 - **App Manager** – Inspect installed user and system packages, export APKs, view signatures, and explore APK internal assets.
 
 ### ⚡ Blazing-Fast Indexing & Search
-- **Native C++ Tree Scanner** – Leverages multi-threaded POSIX `fstatat` system calls via JNI (`libnexo_native.so`) for near-instant recursive directory statistics.
-- **SQLite FTS5 Full-Text Search** – Ultra-responsive keyword search across file names and paths with MediaStore pre-warming and incremental `mtime` change pruning.
+- **Native C++ Tree Scanner** – Leverages multi-threaded POSIX `fstatat` system calls via JNI (`libnexo_native.so`) for near-instant recursive directory statistics, excluding noisy trees (`.git`, `node_modules`, `.cache`, `Android/media/*/cache`) by default.
+- **Normalized SQLite v2 + FTS5 Search** – Uses a normalized `dirs` table, integer category/MIME codes, partial size index (`>= 1 MB`), MediaStore pre-warming, and incremental `mtime` change pruning to cut index footprint by 50–60% while keeping keyword & filter searches instant.
 - **Smart Query Filters** – Instant filtering by categories (Images, Videos, Audio, Documents, APKs, Archives) and color tags (e.g. `tag:red`, `tag:blue`).
 
 ### 🗜️ Advanced Archive Operations
@@ -56,16 +56,22 @@ Whether inspecting 100,000+ files instantly, running deep storage deduplication,
 - **Multi-Format Extraction** – Support for standard ZIP, password-protected AES-256 ZIP, 7Z, TAR, and RAR4 archives.
 - **Inspect APKs as ZIP** – Seamlessly open and inspect `.apk`, `.apks`, and `.xapk` bundles.
 
-### 🎬 Rich Media Viewers & Tools
+### 🎬 Rich Media Viewers & Compose Smoothness
+- **Pre-Compiled Baseline Profile** – Dedicated `:baselineprofile` Macrobenchmark module + `profileinstaller` for AOT compilation of cold start, Browse scrolling, ZIP inspection, and Search without Play Store cloud profiles.
+- **Zero-Jank UI Pipeline** – Compose 1.9 BOM (`2025.11.01`) with stability configuration, decoupled route-scoped `StateFlow` collection, 250ms throttled indexing progress, precomputed row metadata on `Dispatchers.Default`, and 20-item-ahead Coil thumbnail prefetching.
 - **Aspect-Ratio Accurate Video Player** – Hardware-accelerated `TextureView` player with rotation correction, Fit/Crop toggling, ±10s double-tap seeking, and 0.5x–2.0x playback speed.
 - **Smooth Image Gallery** – Conflict-free zoom/swipe pager with ahead-of-time prefetching and EXIF metadata viewer.
 - **Rich File Previews** – Built-in previewers for Markdown (`.md`), Java KeyStores (`.jks`, `.p12`), Hex viewer, PDF viewer, text, code, and audio.
 
-### 🛡️ Storage Bloat Defense & Reliability
+### 🛡️ Storage Bloat Defense & Transparency
+- **Unified 64 MB Cache Budget** – `CacheBudgetManager` enforces a shared 64 MB disk LRU cap across Coil image/thumbnail cache (192px WebP q70), archive previews, share/open staging, and web server temp files (with automatic `tmp/` cleanup on server stop).
+- **Nexo Storage Inspector** – Dedicated **Settings → Nexo Storage** page displaying exact per-category disk usage (thumbnails, archive previews, staging, web server temp/sessions, update APKs, SQLite index + WAL, fallback trash) with per-category clear/compact controls.
 - **Optimized Binary Size** – Production release R8 shrinking (reducing DEX from ~72.7 MB down to ~10.5 MB) with strict ABI filtering (`arm64-v8a`, `armeabi-v7a`).
-- **Disk Cache Quotas** – Bounded cache limits for image downscaling (Coil 48 MB, thumbnails 36 MB, archive previews 24 MB) and real disk-backed cache clearing.
 - **Database Self-Healing** – Incremental SQLite `auto_vacuum`, WAL truncation, index corruption recovery, and non-blocking background index rebuilds.
-- **Shared Trash Storage** – Non-duplicating `.NexoTrash` on shared storage with scheduled auto-cleanup (7, 14, 30 days) and single-tap Restore All / Empty Trash.
+- **Volume-Local Trash** – Non-duplicating `.NexoTrash` directly on each storage volume/SD card with scheduled auto-cleanup (7, 14, 30 days) and single-tap Restore All / Empty Trash.
+
+### ☁️ Cloud Storage (Đang cập nhật)
+- **Google Drive / OneDrive / Dropbox:** *Đang cập nhật* — Hiện tại Nexo File tập trung tối ưu lưu trữ cục bộ, LAN (SMB/FTP/SFTP/WebDAV) và Wi-Fi Transfer; tích hợp lưu trữ đám mây đang được cập nhật trong các phiên bản tới.
 
 ### 🔓 Elevated System Access
 - **Shizuku Integration** – Manage protected `/Android/data` and `/Android/obb` directories without requiring full root access.
@@ -114,16 +120,17 @@ The Web Server Plugin turns your Android device into a local development server:
 | Layer | Technologies |
 |---|---|
 | **Language** | Kotlin 2.0+, C++17 (POSIX/NDK), PHP 8.3 |
-| **UI Framework** | Jetpack Compose, Material Design 3 (M3) |
-| **Concurrency** | Kotlin Coroutines, StateFlow, Channel Pipeline |
-| **Database & Indexing** | SQLite FTS5 (Bundled SQLite Driver), WAL Mode |
+| **UI Framework** | Jetpack Compose (BOM `2025.11.01` / Compose 1.9), Material Design 3 (M3) |
+| **Performance** | Baseline Profile (`:baselineprofile` + `profileinstaller`), Compose Stability Config |
+| **Concurrency** | Kotlin Coroutines, Scoped `StateFlow`, Sampled Pipeline |
+| **Database & Indexing** | Normalized SQLite v2 + FTS5 (Bundled SQLite Driver), WAL Mode |
 | **Native Core (C++)** | `libnexo_native.so` (`fstatat` directory crawler, 64-bit fast hasher) |
 | **Native Web Runtime** | `libphp_cgi.so` (PHP 8.3.17 + OpenSSL 3.3.2 + SQLite 3.47.2) |
 | **Archive Engine** | Zip4j (AES-256 ZIP), Apache Commons Compress, 7-Zip |
-| **Image & Media** | Coil 2.7 (bounded disk cache), AndroidX Media3 / SurfaceView |
+| **Image & Media** | Coil 2.7 (unified 64 MB LRU, 192px WebP decoders), SurfaceView |
 | **System Access** | Shizuku API (v13+), Storage Access Framework (SAF) |
 | **Security & Auth** | AndroidX Biometric, EncryptedSharedPreferences |
-| **Build System** | Gradle 8.x (Kotlin DSL), Android NDK r27b, CMake 3.22 |
+| **Build System** | Gradle (Kotlin DSL), AGP 9.x, Android NDK r27b, CMake 3.22 |
 
 ---
 
@@ -133,17 +140,19 @@ Nexo File adheres to a Clean, Feature-oriented Architecture with strict separati
 
 ```
 ├── app/                  # App shell, MainActivity, Navigation, Preferences, Services
+├── baselineprofile/      # Macrobenchmark Baseline Profile & Startup Profile generator
+├── benchmark/            # Core & index microbenchmarks
 ├── core/                 # Shared domain models, formatting, search query parser
-├── designsystem/         # Material 3 theme, adaptive colors, icons, thumbnail loader
-├── index/                # SQLite FTS5 indexing engine, cache engine, storage analyzer
-├── fileaccess/           # File operations, ArchiveManager, WebServer, Shizuku, Wi-Fi transfer
+├── designsystem/         # Material 3 theme, adaptive colors, icons, Coil WebP loaders
+├── index/                # Normalized SQLite v2 + FTS5 indexing engine, cache & analyzer
+├── fileaccess/           # File ops, CacheBudgetManager (64 MB LRU), Archive, WebServer, LAN
 ├── orchestrator/         # Central background task queue & progress coordinator
 ├── native/               # Native C++ core (libnexo_native.so) & JNI bridge
 ├── feature-home/         # Home dashboard, storage summary, recent files, plugin launcher
-├── feature-browse/       # File explorer, breadcrumbs, multi-select, dual-pane, file viewers
+├── feature-browse/       # File explorer, split states, breadcrumbs, dual-pane, viewers
 ├── feature-search/       # Full-text search screen, category & color tag filters
 ├── feature-tasks/        # Active background tasks, progress meters, cancellation
-└── feature-settings/     # Settings preferences, plugin center, security, about & updater
+└── feature-settings/     # Settings, Nexo Storage breakdown, plugin center, security, OTA
 ```
 
 ---

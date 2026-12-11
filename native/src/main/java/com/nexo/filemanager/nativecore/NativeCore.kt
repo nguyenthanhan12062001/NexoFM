@@ -389,9 +389,10 @@ object NativeCore {
                 if (!isActive) break
                 onPauseCheck()
 
-                val isExcluded = excludedPrefixes.any { prefix ->
-                    prefix.isNotEmpty() && dirPath.startsWith(prefix)
-                }
+                val isExcluded = isDefaultExcludedScanDir(dirPath) ||
+                    excludedPrefixes.any { prefix ->
+                        prefix.isNotEmpty() && dirPath.startsWith(prefix)
+                    }
                 if (!isExcluded) {
                     val dir = File(dirPath)
                     val dirMtime = dir.lastModified()
@@ -407,8 +408,14 @@ object NativeCore {
                             val hidden = name.startsWith(".")
                             if (!includeHidden && hidden) continue
                             val isDir = child.isDirectory
+                            val childPath = child.absolutePath
+                            val skipDefaultExcluded = isDir && (
+                                isDefaultExcludedScanName(name) ||
+                                    isAndroidMediaCachePath(childPath)
+                                )
+                            if (skipDefaultExcluded) continue
                             if (isDir && !(skipAndroidDir && name == "Android")) {
-                                subdirs.add(child.absolutePath)
+                                subdirs.add(childPath)
                             }
                             if (scannedEntries != null) {
                                 scannedEntries.add(
@@ -596,5 +603,36 @@ object NativeCore {
             if (java.nio.file.attribute.PosixFilePermission.OTHERS_EXECUTE in perms) mode = mode or 1
             mode
         }.getOrDefault(-1)
+    }
+
+    private fun isDefaultExcludedScanName(name: String): Boolean {
+        return name.equals(".git", ignoreCase = true) ||
+            name.equals("node_modules", ignoreCase = true) ||
+            name.equals(".cache", ignoreCase = true) ||
+            name.equals(".gradle", ignoreCase = true) ||
+            name.equals("__pycache__", ignoreCase = true) ||
+            name.equals(".thumbnails", ignoreCase = true) ||
+            name.equals(".thumbs", ignoreCase = true) ||
+            name.equals(".NexoTrash", ignoreCase = true)
+    }
+
+    private fun isAndroidMediaCachePath(path: String): Boolean {
+        val segments = path.split('/').filter { it.isNotEmpty() }
+        for (i in 2 until segments.size) {
+            if (segments[i].equals("cache", ignoreCase = true) &&
+                segments[i - 2].equals("Android", ignoreCase = true) &&
+                segments[i - 1].equals("media", ignoreCase = true)
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun isDefaultExcludedScanDir(dirPath: String): Boolean {
+        if (isAndroidMediaCachePath(dirPath)) return true
+        return dirPath.split('/').any { seg ->
+            seg.isNotEmpty() && isDefaultExcludedScanName(seg)
+        }
     }
 }

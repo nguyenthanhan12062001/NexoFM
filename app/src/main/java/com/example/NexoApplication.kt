@@ -6,17 +6,22 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.nexo.filemanager.designsystem.components.NexoMediaThumbFetcher
+import com.nexo.filemanager.designsystem.components.NexoMediaThumbKeyer
 import java.io.File
 
 /**
- * Configures a bounded Coil ImageLoader (48 MB disk cache, 15% heap memory cache)
- * so browsing large photo libraries never lets Coil's default 2%-of-free-storage
- * cache balloon into gigabytes on disk.
+ * Configures a bounded Coil ImageLoader (48 MB disk cache inside the 64 MB shared cache budget,
+ * 15% heap memory cache) with unified 192px WebP fetchers for Video, PDF, Audio, and APK thumbnails.
  */
 class NexoApplication : Application(), ImageLoaderFactory {
 
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
+            .components {
+                add(NexoMediaThumbKeyer())
+                add(NexoMediaThumbFetcher.Factory(this@NexoApplication))
+            }
             .memoryCache {
                 MemoryCache.Builder(this)
                     .maxSizePercent(0.15)

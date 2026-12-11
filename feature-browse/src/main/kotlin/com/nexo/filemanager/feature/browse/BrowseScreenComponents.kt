@@ -1,0 +1,1065 @@
+package com.nexo.filemanager.feature.browse
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LinearScale
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Splitscreen
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nexo.filemanager.core.model.BatchRenamePreviewItem
+import com.nexo.filemanager.core.model.FileCategory
+import com.nexo.filemanager.core.model.FileEntry
+import com.nexo.filemanager.core.model.SortField
+import com.nexo.filemanager.core.model.StorageVolumeInfo
+import com.nexo.filemanager.designsystem.R
+import com.nexo.filemanager.designsystem.components.FileRowUiModel
+import com.nexo.filemanager.designsystem.components.NexoFileRow
+import com.nexo.filemanager.designsystem.components.NexoGridTile
+import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
+import com.nexo.filemanager.orchestrator.FileErrorResolution
+import kotlinx.coroutines.flow.StateFlow
+import java.io.File
+
+@Composable
+internal fun BrowseBackHandlers(
+    selectionStateFlow: StateFlow<BrowseSelectionState>,
+    overlayStateFlow: StateFlow<BrowseOverlayState>,
+    currentPath: String,
+    volumes: List<StorageVolumeInfo>,
+    backButtonBehavior: String,
+    canNavigateUp: Boolean,
+    onClearSelection: () -> Unit,
+    onNavigateToPath: (String) -> Unit,
+    onNavigateUp: () -> Unit,
+) {
+    val selectionState by selectionStateFlow.collectAsStateWithLifecycle()
+    val overlayState by overlayStateFlow.collectAsStateWithLifecycle()
+    val isSelectionMode = selectionState.selectedPaths.isNotEmpty()
+    BackHandler(enabled = isSelectionMode) {
+        onClearSelection()
+    }
+    BackHandler(
+        enabled = !isSelectionMode &&
+            overlayState.previewEntry == null &&
+            overlayState.activeArchiveForViewing == null &&
+            overlayState.pendingArchiveActionEntry == null &&
+            canNavigateUp,
+    ) {
+        if (backButtonBehavior == "Storage Root" || backButtonBehavior == "Root") {
+            val root = volumes.firstOrNull()?.rootPath ?: "/storage/emulated/0"
+            if (currentPath.trimEnd('/') != root.trimEnd('/')) {
+                onNavigateToPath(root)
+            } else {
+                onNavigateUp()
+            }
+        } else {
+            onNavigateUp()
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun BrowseTopBarHost(
+    listState: BrowseListState,
+    selectionStateFlow: StateFlow<BrowseSelectionState>,
+    canNavigateUp: Boolean,
+    onNavigateUp: () -> Unit,
+    onNavigateBackDestination: () -> Unit,
+    onClearSelection: () -> Unit,
+    onRangeSelect: () -> Unit,
+    onOpenBatchRename: () -> Unit,
+    onSelectAll: () -> Unit,
+    onInvertSelection: () -> Unit,
+    onToggleDualPane: () -> Unit,
+    onOpenSearchInFolder: () -> Unit,
+    onOpenNewFolder: () -> Unit,
+    onOpenNewFile: () -> Unit,
+    onNewTab: () -> Unit,
+    onTogglePin: () -> Unit,
+    onPinHomeShortcut: (FileEntry) -> Unit,
+    onOpenPathInput: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    val surfaces = LocalNexoSurfaces.current
+    val selectionState by selectionStateFlow.collectAsStateWithLifecycle()
+    val selectedCount = selectionState.selectedPaths.size
+    var showOverflowMenu by remember { mutableStateOf(false) }
+
+    if (selectedCount > 0) {
+        TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = surfaces.panelElevated),
+            title = {
+                Text(
+                    text = stringResource(R.string.browse_selected_count, selectedCount),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            },
+            navigationIcon = {
+                IconButton(
+                    onClick = onClearSelection,
+                    modifier = Modifier.minimumInteractiveComponentSize(),
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close))
+                }
+            },
+            actions = {
+                if (selectedCount >= 2) {
+                    IconButton(
+                        onClick = onRangeSelect,
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
+                        Icon(Icons.Rounded.LinearScale, contentDescription = stringResource(R.string.action_range_select))
+                    }
+                    IconButton(
+                        onClick = onOpenBatchRename,
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
+                        Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = stringResource(R.string.action_batch_rename))
+                    }
+                }
+                IconButton(
+                    onClick = onSelectAll,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("select_all_button"),
+                ) {
+                    Icon(Icons.Rounded.SelectAll, contentDescription = stringResource(R.string.action_select_all))
+                }
+                TextButton(
+                    onClick = onInvertSelection,
+                    modifier = Modifier.minimumInteractiveComponentSize(),
+                ) {
+                    Text(stringResource(R.string.action_invert_selection))
+                }
+            },
+        )
+    } else {
+        TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            navigationIcon = {
+                IconButton(
+                    onClick = {
+                        if (canNavigateUp) onNavigateUp() else onNavigateBackDestination()
+                    },
+                    modifier = Modifier.minimumInteractiveComponentSize(),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.cd_back),
+                    )
+                }
+            },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val titleText = listState.volumes
+                        .firstOrNull { it.rootPath.trimEnd('/') == listState.currentPath.trimEnd('/') }
+                        ?.label
+                        ?: listState.currentPath.trimEnd('/').substringAfterLast('/').ifBlank { "/" }
+                    Text(
+                        text = titleText,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (listState.isCachedData) {
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.browse_cached_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            actions = {
+                IconButton(
+                    onClick = onToggleDualPane,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("browse_dual_pane_button"),
+                ) {
+                    Icon(
+                        Icons.Rounded.Splitscreen,
+                        contentDescription = stringResource(R.string.browse_dual_pane),
+                        tint = if (listState.dualPaneEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(
+                    onClick = onOpenSearchInFolder,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("browse_search_button"),
+                ) {
+                    Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.nav_search))
+                }
+                IconButton(
+                    onClick = onOpenNewFolder,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("new_folder_button"),
+                ) {
+                    Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.action_new_folder))
+                }
+                Box {
+                    IconButton(
+                        onClick = { showOverflowMenu = true },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("browse_overflow_button"),
+                    ) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.cd_folder_actions))
+                    }
+                    DropdownMenu(
+                        expanded = showOverflowMenu,
+                        onDismissRequest = { showOverflowMenu = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_new_file)) },
+                            leadingIcon = { Icon(Icons.Rounded.NoteAdd, contentDescription = null) },
+                            onClick = {
+                                showOverflowMenu = false
+                                onOpenNewFile()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.browse_new_tab)) },
+                            leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                            onClick = {
+                                showOverflowMenu = false
+                                onNewTab()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (listState.isPinned) stringResource(R.string.browse_unpin_folder)
+                                    else stringResource(R.string.browse_pin_folder)
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Rounded.PushPin,
+                                    contentDescription = null,
+                                    tint = if (listState.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            onClick = {
+                                showOverflowMenu = false
+                                onTogglePin()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_pin_home_shortcut)) },
+                            leadingIcon = { Icon(Icons.Rounded.Home, contentDescription = null) },
+                            onClick = {
+                                showOverflowMenu = false
+                                val curFolderEntry = FileEntry(
+                                    volumeId = "internal",
+                                    parentPath = File(listState.currentPath).parent ?: "/",
+                                    name = File(listState.currentPath).name.ifBlank { listState.currentPath },
+                                    path = listState.currentPath,
+                                    extension = "",
+                                    sizeBytes = 0L,
+                                    modifiedAtMillis = 0L,
+                                    isDirectory = true,
+                                    isHidden = false,
+                                    category = FileCategory.FOLDERS,
+                                    mimeType = "vnd.android.document/directory",
+                                )
+                                onPinHomeShortcut(curFolderEntry)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_select_all)) },
+                            leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null) },
+                            onClick = {
+                                showOverflowMenu = false
+                                onSelectAll()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.browse_go_to_path)) },
+                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                            onClick = {
+                                showOverflowMenu = false
+                                onOpenPathInput()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_rescan)) },
+                            leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
+                            onClick = {
+                                showOverflowMenu = false
+                                onRefresh()
+                            },
+                        )
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+internal fun BrowseBottomBarHost(
+    listState: BrowseListState,
+    selectionStateFlow: StateFlow<BrowseSelectionState>,
+    displayPrefs: BrowseDisplayPrefs,
+    overlayStateFlow: StateFlow<BrowseOverlayState>,
+    onCopyOrMoveToOtherPane: (Boolean) -> Unit,
+    onClearSelection: () -> Unit,
+    onShareSelected: () -> Unit,
+    onStartClipboardCopy: () -> Unit,
+    onStartClipboardMove: () -> Unit,
+    onPendingTransfer: (String) -> Unit,
+    onOpenCompress: () -> Unit,
+    onDeleteSelected: () -> Unit,
+    onRename: (FileEntry) -> Unit,
+    onOpenDeepProperties: (FileEntry) -> Unit,
+    onOpenInteractivePaste: () -> Unit,
+    onPasteClipboardHere: () -> Unit,
+    onCancelClipboard: () -> Unit,
+) {
+    val surfaces = LocalNexoSurfaces.current
+    val selectionState by selectionStateFlow.collectAsStateWithLifecycle()
+    val overlayState by overlayStateFlow.collectAsStateWithLifecycle()
+    val selectedPaths = selectionState.selectedPaths
+
+    when {
+        selectedPaths.isNotEmpty() -> {
+            Column {
+                if (listState.dualPaneEnabled) {
+                    Surface(
+                        color = surfaces.panelBase,
+                        border = BorderStroke(0.5.dp, surfaces.subtleBorder),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            TextButton(
+                                onClick = { onCopyOrMoveToOtherPane(false) },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(stringResource(R.string.browse_copy_to_other_pane), maxLines = 1)
+                            }
+                            TextButton(
+                                onClick = { onCopyOrMoveToOtherPane(true) },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(stringResource(R.string.browse_move_to_other_pane), maxLines = 1)
+                            }
+                        }
+                    }
+                }
+                ContextualSelectionBar(
+                    singleEntry = if (selectedPaths.size == 1) {
+                        listState.entries.firstOrNull { it.path in selectedPaths }
+                    } else null,
+                    onClearSelection = onClearSelection,
+                    onShare = onShareSelected,
+                    onCopy = {
+                        if (listState.entries.isNotEmpty()) onStartClipboardCopy()
+                        else onPendingTransfer("COPY")
+                    },
+                    onMove = {
+                        if (listState.entries.isNotEmpty()) onStartClipboardMove()
+                        else onPendingTransfer("MOVE")
+                    },
+                    onCompress = onOpenCompress,
+                    onDelete = onDeleteSelected,
+                    onRename = onRename,
+                    onProperties = onOpenDeepProperties,
+                )
+            }
+        }
+        overlayState.clipboard != null -> {
+            FloatingPasteBar(
+                clipboard = overlayState.clipboard!!,
+                onPasteHere = {
+                    if (displayPrefs.interactivePaste) {
+                        onOpenInteractivePaste()
+                    } else {
+                        onPasteClipboardHere()
+                    }
+                },
+                onCancel = onCancelClipboard,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun BrowseFabHost(
+    displayPrefs: BrowseDisplayPrefs,
+    selectionStateFlow: StateFlow<BrowseSelectionState>,
+    overlayStateFlow: StateFlow<BrowseOverlayState>,
+    onOpenNewFolder: () -> Unit,
+) {
+    if (!displayPrefs.showFab) return
+    val selectionState by selectionStateFlow.collectAsStateWithLifecycle()
+    val overlayState by overlayStateFlow.collectAsStateWithLifecycle()
+    if (selectionState.selectedPaths.isEmpty() && overlayState.clipboard == null) {
+        FloatingActionButton(
+            onClick = onOpenNewFolder,
+            containerColor = if (displayPrefs.transparentAddButtons) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+            } else {
+                MaterialTheme.colorScheme.primary
+            },
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.action_new_folder))
+        }
+    }
+}
+
+@Composable
+internal fun BrowseSelectableRowSlot(
+    entry: FileEntry,
+    precomputedMeta: String?,
+    isColumnCard: Boolean,
+    selectionStateFlow: StateFlow<BrowseSelectionState>,
+    displayPrefs: BrowseDisplayPrefs,
+    onToggleSelect: (String) -> Unit,
+    onEntryClick: (FileEntry) -> Unit,
+    onMoreClick: (FileEntry) -> Unit,
+) {
+    val selectionState = selectionStateFlow.collectAsStateWithLifecycle()
+    val isSelected by remember(entry.path) {
+        derivedStateOf { entry.path in selectionState.value.selectedPaths }
+    }
+    val isSelectionMode by remember {
+        derivedStateOf { selectionState.value.selectedPaths.isNotEmpty() }
+    }
+    val rowModel = FileRowUiModel(
+        entry = entry,
+        isSelected = isSelected,
+        isSelectionMode = isSelectionMode,
+        listItemSize = displayPrefs.listItemSize,
+        fontSize = displayPrefs.fontSize,
+        showFileSize = displayPrefs.showFileSize,
+        showFileDate = displayPrefs.showFileDate,
+        showFileTime = displayPrefs.showFileTime,
+        showThumbnails = displayPrefs.showThumbnails,
+        pdfThumbnails = displayPrefs.pdfThumbnails,
+        videoThumbnails = displayPrefs.videoThumbnails,
+        musicArtwork = displayPrefs.musicArtwork,
+        apkIcons = displayPrefs.apkIcons,
+        precomputedMeta = precomputedMeta,
+    )
+    NexoFileRow(
+        model = rowModel,
+        onClick = {
+            if (isSelectionMode) {
+                onToggleSelect(entry.path)
+            } else {
+                onEntryClick(entry)
+            }
+        },
+        onLongClick = { onToggleSelect(entry.path) },
+        onMoreClick = { onMoreClick(entry) },
+        showDivider = !isColumnCard,
+    )
+}
+
+@Composable
+internal fun BrowseSelectableGridSlot(
+    entry: FileEntry,
+    precomputedMeta: String?,
+    selectionStateFlow: StateFlow<BrowseSelectionState>,
+    displayPrefs: BrowseDisplayPrefs,
+    onToggleSelect: (String) -> Unit,
+    onEntryClick: (FileEntry) -> Unit,
+    onMoreClick: (FileEntry) -> Unit,
+) {
+    val selectionState = selectionStateFlow.collectAsStateWithLifecycle()
+    val isSelected by remember(entry.path) {
+        derivedStateOf { entry.path in selectionState.value.selectedPaths }
+    }
+    val isSelectionMode by remember {
+        derivedStateOf { selectionState.value.selectedPaths.isNotEmpty() }
+    }
+    val rowModel = FileRowUiModel(
+        entry = entry,
+        isSelected = isSelected,
+        isSelectionMode = isSelectionMode,
+        listItemSize = displayPrefs.listItemSize,
+        fontSize = displayPrefs.fontSize,
+        showFileSize = displayPrefs.showFileSize,
+        showFileDate = displayPrefs.showFileDate,
+        showFileTime = displayPrefs.showFileTime,
+        showThumbnails = displayPrefs.showThumbnails,
+        pdfThumbnails = displayPrefs.pdfThumbnails,
+        videoThumbnails = displayPrefs.videoThumbnails,
+        musicArtwork = displayPrefs.musicArtwork,
+        apkIcons = displayPrefs.apkIcons,
+        precomputedMeta = precomputedMeta,
+    )
+    NexoGridTile(
+        model = rowModel,
+        onClick = {
+            if (isSelectionMode) {
+                onToggleSelect(entry.path)
+            } else {
+                onEntryClick(entry)
+            }
+        },
+        onLongClick = { onToggleSelect(entry.path) },
+        onMoreClick = { onMoreClick(entry) },
+    )
+}
+
+@Composable
+internal fun BrowseOverlayDialogsHost(
+    listState: BrowseListState,
+    selectionStateFlow: StateFlow<BrowseSelectionState>,
+    displayPrefs: BrowseDisplayPrefs,
+    overlayStateFlow: StateFlow<BrowseOverlayState>,
+    contextMenuTarget: FileEntry?,
+    onDismissContextMenu: () -> Unit,
+    colorTagTarget: FileEntry?,
+    onSetColorTagTarget: (FileEntry?) -> Unit,
+    showCompressDialog: Boolean,
+    onDismissCompressDialog: () -> Unit,
+    onOpenCompressDialog: () -> Unit,
+    showInteractivePasteDialog: Boolean,
+    onDismissInteractivePasteDialog: () -> Unit,
+    showNewFolderDialog: Boolean,
+    onDismissNewFolderDialog: () -> Unit,
+    showNewFileDialog: Boolean,
+    onDismissNewFileDialog: () -> Unit,
+    showPathInputDialog: Boolean,
+    onDismissPathInputDialog: () -> Unit,
+    renameTarget: FileEntry?,
+    onSetRenameTarget: (FileEntry?) -> Unit,
+    showBatchRenameDialog: Boolean,
+    onDismissBatchRenameDialog: () -> Unit,
+    pendingTransferMode: String?,
+    onDismissTransferMode: () -> Unit,
+    onEntryClick: (FileEntry) -> Unit,
+    onOpenWithSystem: (FileEntry) -> Unit,
+    onStartClipboardSingle: (FileEntry, Boolean) -> Unit,
+    onToggleSelect: (String) -> Unit,
+    onPromptArchiveOrApk: (FileEntry) -> Unit,
+    onBrowseArchiveContents: (FileEntry) -> Unit,
+    onShareSingle: (FileEntry) -> Unit,
+    onCopyPathToClipboard: (String) -> Unit,
+    onTogglePinPath: (String) -> Unit,
+    onPinHomeShortcut: (FileEntry) -> Unit,
+    onToggleVault: (FileEntry) -> Unit,
+    onOpenDeepProperties: (FileEntry) -> Unit,
+    onDeleteSingle: (FileEntry) -> Unit,
+    onSetEntryTagColor: (FileEntry, Int) -> Unit,
+    onCompressSelected: (name: String, format: String, destDir: String, password: String?) -> Unit,
+    onCopyMissingDiffItems: (toRight: Boolean) -> Unit,
+    onDismissFolderDiff: () -> Unit,
+    onPasteClipboardHere: () -> Unit,
+    onResolveConflict: (resolution: FileErrorResolution, applyToAll: Boolean) -> Unit,
+    onCreateFolder: (String) -> Unit,
+    onCreateEmptyFile: (String) -> Unit,
+    onNavigateToPath: (String) -> Unit,
+    onRenameEntry: (FileEntry, String) -> Unit,
+    onBatchRename: (List<BatchRenamePreviewItem>) -> Unit,
+    onStartClipboardCopy: () -> Unit,
+    onStartClipboardMove: () -> Unit,
+    onCopySelected: (String) -> Unit,
+    onMoveSelected: (String) -> Unit,
+) {
+    val overlayState by overlayStateFlow.collectAsStateWithLifecycle()
+
+    contextMenuTarget?.let { target ->
+        val extLower = target.extension.lowercase()
+        val isArch = !target.isDirectory && (
+            target.category == FileCategory.ARCHIVES ||
+                extLower in setOf("zip", "7z", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "rar", "apk", "apks", "xapk")
+            )
+        EntryContextMenuSheet(
+            entry = target,
+            onDismiss = onDismissContextMenu,
+            onOpen = {
+                if (target.isDirectory) onEntryClick(target) else onOpenWithSystem(target)
+            },
+            onCopy = { onStartClipboardSingle(target, false) },
+            onMove = { onStartClipboardSingle(target, true) },
+            onCompress = {
+                onDismissContextMenu()
+                if (target.path !in selectionStateFlow.value.selectedPaths) {
+                    onToggleSelect(target.path)
+                }
+                onOpenCompressDialog()
+            },
+            onExtract = if (isArch) {
+                {
+                    onDismissContextMenu()
+                    onPromptArchiveOrApk(target)
+                }
+            } else null,
+            onBrowseAsZip = if (isArch) {
+                {
+                    onDismissContextMenu()
+                    onBrowseArchiveContents(target)
+                }
+            } else null,
+            onRename = { onSetRenameTarget(target) },
+            onShare = { onShareSingle(target) },
+            onCopyPath = { onCopyPathToClipboard(target.path) },
+            onPinFolder = { onTogglePinPath(target.path) },
+            isInVault = target.path in displayPrefs.vaultPaths,
+            showVaultAction = displayPrefs.isSafeVaultEnabled,
+            onPinHomeShortcut = { onPinHomeShortcut(target) },
+            onToggleVault = { onToggleVault(target) },
+            onColorTag = { onSetColorTagTarget(target) },
+            onProperties = { onOpenDeepProperties(target) },
+            onDelete = { onDeleteSingle(target) },
+        )
+    }
+
+    colorTagTarget?.let { target ->
+        ColorTagPickerDialog(
+            entryName = target.name,
+            currentTag = target.tagColor,
+            onDismiss = { onSetColorTagTarget(null) },
+            onSelectTag = { tagColor ->
+                onSetEntryTagColor(target, tagColor)
+            },
+        )
+    }
+
+    if (showCompressDialog) {
+        val selectedPaths = selectionStateFlow.collectAsStateWithLifecycle().value.selectedPaths
+        val initialName = if (selectedPaths.size == 1) {
+            listState.entries.firstOrNull { it.path in selectedPaths }?.name ?: "archive"
+        } else {
+            "archive_${System.currentTimeMillis() / 1000}"
+        }
+        val defaultDest = if (displayPrefs.useCustomArchiveDir && displayPrefs.archiveDirectory.isNotBlank()) {
+            displayPrefs.archiveDirectory
+        } else {
+            listState.currentPath
+        }
+        CompressDialog(
+            initialName = initialName,
+            destinationDir = defaultDest,
+            onDismiss = onDismissCompressDialog,
+            onConfirm = { name, format, destDir, password ->
+                onDismissCompressDialog()
+                onCompressSelected(name, format, destDir, password)
+            },
+        )
+    }
+
+    overlayState.folderDiffSnapshot?.let { diff ->
+        FolderDiffDialog(
+            snapshot = diff,
+            onCopyMissingRight = { onCopyMissingDiffItems(true) },
+            onCopyMissingLeft = { onCopyMissingDiffItems(false) },
+            onDismiss = onDismissFolderDiff,
+        )
+    }
+
+    if (showInteractivePasteDialog && overlayState.clipboard != null) {
+        val clip = overlayState.clipboard!!
+        InteractivePasteDialog(
+            count = clip.count,
+            isMove = clip.isMove,
+            sourceDir = clip.sourceDir,
+            destinationDir = listState.currentPath,
+            onDismiss = onDismissInteractivePasteDialog,
+            onConfirm = {
+                onDismissInteractivePasteDialog()
+                onPasteClipboardHere()
+            },
+        )
+    }
+
+    overlayState.activeConflict?.let { conflict ->
+        ConflictResolutionDialog(
+            targetFileName = conflict.fileName,
+            onDismiss = {
+                onResolveConflict(FileErrorResolution.SKIP, false)
+            },
+            onResolve = { resolution, applyToAll ->
+                onResolveConflict(resolution, applyToAll)
+            },
+        )
+    }
+
+    if (showNewFolderDialog) {
+        TextPromptDialog(
+            title = stringResource(R.string.action_new_folder),
+            initialValue = "",
+            onDismiss = onDismissNewFolderDialog,
+            onConfirm = { name ->
+                if (name.isNotBlank()) onCreateFolder(name)
+                onDismissNewFolderDialog()
+            },
+        )
+    }
+
+    if (showNewFileDialog) {
+        TextPromptDialog(
+            title = stringResource(R.string.action_new_file),
+            initialValue = "note.txt",
+            onDismiss = onDismissNewFileDialog,
+            onConfirm = { name ->
+                if (name.isNotBlank()) onCreateEmptyFile(name)
+                onDismissNewFileDialog()
+            },
+        )
+    }
+
+    if (showPathInputDialog) {
+        TextPromptDialog(
+            title = stringResource(R.string.browse_go_to_path),
+            initialValue = listState.currentPath,
+            onDismiss = onDismissPathInputDialog,
+            onConfirm = { path ->
+                if (path.isNotBlank()) onNavigateToPath(path.trim())
+                onDismissPathInputDialog()
+            },
+        )
+    }
+
+    renameTarget?.let { target ->
+        TextPromptDialog(
+            title = stringResource(R.string.action_rename),
+            initialValue = target.name,
+            onDismiss = { onSetRenameTarget(null) },
+            onConfirm = { newName ->
+                if (newName.isNotBlank() && newName != target.name) {
+                    onRenameEntry(target, newName)
+                }
+                onSetRenameTarget(null)
+            },
+        )
+    }
+
+    if (showBatchRenameDialog) {
+        val selectedPaths = selectionStateFlow.collectAsStateWithLifecycle().value.selectedPaths
+        val selectedEntries = remember(listState.entries, selectedPaths) {
+            listState.entries.filter { it.path in selectedPaths }
+        }
+        BatchRenameDialog(
+            entries = selectedEntries,
+            onDismiss = onDismissBatchRenameDialog,
+            onApply = { items ->
+                onDismissBatchRenameDialog()
+                onBatchRename(items)
+            },
+        )
+    }
+
+    pendingTransferMode?.let { mode ->
+        DestinationPickerDialog(
+            title = if (mode == "COPY") stringResource(R.string.action_copy) else stringResource(R.string.action_move),
+            currentPath = listState.currentPath,
+            recentDestinations = overlayState.recentDestinations,
+            onDismiss = onDismissTransferMode,
+            onBrowseAndPaste = {
+                if (mode == "COPY") onStartClipboardCopy() else onStartClipboardMove()
+            },
+            onSelectDestination = { dest ->
+                if (mode == "COPY") onCopySelected(dest) else onMoveSelected(dest)
+                onDismissTransferMode()
+            },
+        )
+    }
+}
+
+@Composable
+internal fun ToolbarPill(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailingIcon: ImageVector? = null,
+) {
+    val surfaces = LocalNexoSurfaces.current
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(10.dp),
+        color = if (active) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+        } else {
+            surfaces.panelBase
+        },
+        border = BorderStroke(
+            1.dp,
+            if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else surfaces.subtleBorder,
+        ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+            if (trailingIcon != null) {
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = trailingIcon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ContextualSelectionBar(
+    singleEntry: FileEntry?,
+    onClearSelection: () -> Unit,
+    onShare: () -> Unit,
+    onCopy: () -> Unit,
+    onMove: () -> Unit,
+    onCompress: () -> Unit,
+    onDelete: () -> Unit,
+    onRename: (FileEntry) -> Unit,
+    onProperties: (FileEntry) -> Unit,
+) {
+    val surfaces = LocalNexoSurfaces.current
+    Surface(
+        color = surfaces.panelElevated,
+        border = BorderStroke(1.dp, surfaces.subtleBorder),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ContextualActionButton(
+                icon = Icons.Rounded.Close,
+                label = stringResource(R.string.action_close),
+                onClick = onClearSelection,
+                modifier = Modifier.weight(1f),
+            )
+            ContextualActionButton(
+                icon = Icons.Rounded.Share,
+                label = stringResource(R.string.action_share),
+                onClick = onShare,
+                modifier = Modifier.weight(1f).testTag("action_share"),
+            )
+            ContextualActionButton(
+                icon = Icons.Rounded.ContentCopy,
+                label = stringResource(R.string.action_copy),
+                onClick = onCopy,
+                modifier = Modifier.weight(1f).testTag("action_copy"),
+            )
+            ContextualActionButton(
+                icon = Icons.AutoMirrored.Rounded.DriveFileMove,
+                label = stringResource(R.string.action_move),
+                onClick = onMove,
+                modifier = Modifier.weight(1f).testTag("action_move"),
+            )
+            ContextualActionButton(
+                icon = Icons.Rounded.FolderZip,
+                label = stringResource(R.string.action_compress),
+                onClick = onCompress,
+                modifier = Modifier.weight(1f).testTag("action_compress"),
+            )
+            if (singleEntry != null) {
+                ContextualActionButton(
+                    icon = Icons.Rounded.DriveFileRenameOutline,
+                    label = stringResource(R.string.action_rename),
+                    onClick = { onRename(singleEntry) },
+                    modifier = Modifier.weight(1f),
+                )
+                ContextualActionButton(
+                    icon = Icons.Rounded.Info,
+                    label = stringResource(R.string.action_properties),
+                    onClick = { onProperties(singleEntry) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            ContextualActionButton(
+                icon = Icons.Rounded.Delete,
+                label = stringResource(R.string.action_delete),
+                tint = MaterialTheme.colorScheme.error,
+                onClick = onDelete,
+                modifier = Modifier.weight(1f).testTag("action_delete"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ContextualActionButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+internal fun FloatingPasteBar(
+    clipboard: BrowseClipboardUi,
+    onPasteHere: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val surfaces = LocalNexoSurfaces.current
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("browse_paste_bar"),
+        shape = MaterialTheme.shapes.medium,
+        color = surfaces.panelElevated,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ContentPaste,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = if (clipboard.isMove) {
+                    stringResource(R.string.browse_clipboard_move, clipboard.count)
+                } else {
+                    stringResource(R.string.browse_clipboard_copy, clipboard.count)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onCancel, modifier = Modifier.minimumInteractiveComponentSize()) {
+                Text(stringResource(R.string.action_cancel))
+            }
+            Button(
+                onClick = onPasteHere,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("browse_paste_here_button"),
+            ) {
+                Text(stringResource(R.string.browse_paste_here))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun sortFieldLabel(field: SortField): String = when (field) {
+    SortField.NAME -> stringResource(R.string.sort_name)
+    SortField.SIZE -> stringResource(R.string.sort_size)
+    SortField.MODIFIED -> stringResource(R.string.sort_date)
+    SortField.TYPE -> stringResource(R.string.sort_type)
+    SortField.FREQUENCY -> stringResource(R.string.sort_frequency)
+}

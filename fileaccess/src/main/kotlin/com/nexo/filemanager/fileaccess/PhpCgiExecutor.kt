@@ -180,7 +180,7 @@ class PhpCgiExecutor(
         profile: WebsiteProfile,
         canonicalRoot: String,
     ): File {
-        val safeId = profile.id.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "default" }
+        val safeId = sanitizeProfileId(profile.id)
         val baseDir = File(context.cacheDir, "nexo_webserver/$safeId").apply { mkdirs() }
         val tmpDir = File(baseDir, "tmp").apply { mkdirs() }
         val sessionDir = File(baseDir, "sessions").apply { mkdirs() }
@@ -188,6 +188,28 @@ class PhpCgiExecutor(
         iniFile.writeText(buildIniContent(profile, canonicalRoot, tmpDir, sessionDir), Charsets.UTF_8)
         return iniFile
     }
+
+    fun clearWorkspaceTemp(profileId: String? = null): Long {
+        val webRoot = File(context.cacheDir, "nexo_webserver")
+        if (!webRoot.isDirectory) return 0L
+        var reclaimed = 0L
+        val targetDirs = if (!profileId.isNullOrBlank()) {
+            listOf(File(File(webRoot, sanitizeProfileId(profileId)), "tmp"))
+        } else {
+            webRoot.listFiles().orEmpty().filter { it.isDirectory }.map { File(it, "tmp") }
+        }
+        for (tmpDir in targetDirs) {
+            if (!tmpDir.isDirectory) continue
+            tmpDir.listFiles().orEmpty().forEach { child ->
+                val len = if (child.isFile) child.length() else child.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+                if (child.deleteRecursively()) reclaimed += len
+            }
+        }
+        return reclaimed
+    }
+
+    private fun sanitizeProfileId(id: String): String =
+        id.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "default" }
 
     suspend fun execute(
         scriptFile: File,

@@ -1,0 +1,30 @@
+# Baseline Profile rules for Nexo File
+# Precompiles cold startup, MainActivity/Navigation, Home, Browse list scrolling,
+# Search FTS5 queries, Coil WebP thumbnails, and SQLite index access on first install.
+
+HSPLcom/example/NexoApplication;->**(**)**
+HSPLcom/example/MainActivity;->**(**)**
+HSPLcom/example/MainActivityKt;->**(**)**
+HSPLcom/example/NexoMainViewModel;->**(**)**
+HSPLcom/example/NexoMainViewModel$**->**(**)**
+HSPLcom/example/prefs/**->**(**)**
+HSPLcom/nexo/filemanager/designsystem/theme/**->**(**)**
+HSPLcom/nexo/filemanager/designsystem/components/**->**(**)**
+HSPLcom/nexo/filemanager/feature/home/**->**(**)**
+HSPLcom/nexo/filemanager/feature/browse/**->**(**)**
+HSPLcom/nexo/filemanager/feature/search/**->**(**)**
+HSPLcom/nexo/filemanager/feature/tasks/**->**(**)**
+HSPLcom/nexo/filemanager/feature/settings/**->**(**)**
+HSPLcom/nexo/filemanager/core/**->**(**)**
+HSPLcom/nexo/filemanager/index/**->**(**)**
+HSPLcom/nexo/filemanager/fileaccess/FileAccessGateway;->**(**)**
+HSPLcom/nexo/filemanager/fileaccess/CacheBudgetManager;->**(**)**
+HSPLcom/nexo/filemanager/fileaccess/ArchiveManager;->**(**)**
+Lcom/example/NexoApplication;
+Lcom/example/MainActivity;
+Lcom/example/NexoMainViewModel;
+Lcom/nexo/filemanager/designsystem/components/NexoFileItemsKt;
+Lcom/nexo/filemanager/designsystem/components/ThumbnailLoaderKt;
+Lcom/nexo/filemanager/feature/browse/BrowseScreenKt;
+Lcom/nexo/filemanager/feature/home/HomeScreenKt;
+Lcom/nexo/filemanager/feature/search/SearchScreenKt;

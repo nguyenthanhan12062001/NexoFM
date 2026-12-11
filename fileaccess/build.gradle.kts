@@ -20,6 +20,19 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all { testTask ->
+                val localRoboDir = file("/home/appuser/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7")
+                if (localRoboDir.exists()) {
+                    testTask.systemProperty("robolectric.offline", "true")
+                    testTask.systemProperty("robolectric.dependency.dir", localRoboDir.absolutePath)
+                }
+            }
+        }
+    }
 }
 
 dependencies {
@@ -40,4 +53,6 @@ dependencies {
     implementation(libs.jsch)
     implementation(libs.smbj)
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
 }

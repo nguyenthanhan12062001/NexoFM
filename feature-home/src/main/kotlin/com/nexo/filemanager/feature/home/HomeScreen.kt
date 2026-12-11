@@ -111,6 +111,8 @@ import com.nexo.filemanager.designsystem.theme.LocalNexoSpacing
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.NexoTheme
 import com.nexo.filemanager.designsystem.theme.ThemeMode
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
 
 @Immutable
@@ -160,6 +162,7 @@ fun HomeScreen(
     totalAnalyzedBytes: Long = 0L,
     isAnalyzingBreakdown: Boolean = false,
     onLoadStorageBreakdown: () -> Unit = {},
+    indexProgressFlow: StateFlow<IndexProgress>? = null,
     modifier: Modifier = Modifier,
 ) {
     val spacing = LocalNexoSpacing.current
@@ -475,10 +478,15 @@ fun HomeScreen(
                 }
             }
 
-            // 5. Compact Indexing Status Strip
+            // 5. Compact Indexing Status Strip (collects sampled progress locally to avoid full-screen recomposition)
             item(key = "index_status_compact") {
+                val progress = if (indexProgressFlow != null) {
+                    indexProgressFlow.collectAsStateWithLifecycle().value
+                } else {
+                    state.indexProgress
+                }
                 CompactIndexBanner(
-                    progress = state.indexProgress,
+                    progress = progress,
                     onPause = onPauseIndex,
                     onResume = onResumeIndex,
                     onRescan = onRescanIndex,

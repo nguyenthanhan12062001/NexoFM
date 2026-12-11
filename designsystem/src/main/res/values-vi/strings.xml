@@ -609,4 +609,31 @@
     <string name="webserver_msg_stopped">Đã dừng Web Server</string>
     <string name="webserver_msg_starter_created">Đã tạo tệp web mẫu tại %1$s</string>
     <string name="webserver_msg_db_created">Đã tạo cơ sở dữ liệu SQLite: %1$s</string>
+
+    <!-- Dung lượng của Nexo & Ngân sách Cache -->
+    <string name="settings_nexo_storage">Dung lượng của Nexo</string>
+    <string name="settings_nexo_storage_summary">Đang dùng %1$s · Đệm %2$s / %3$s</string>
+    <string name="settings_nexo_storage_desc">Xem và dọn ảnh thu nhỏ, xem trước tệp nén, tệp tạm và CSDL</string>
+    <string name="nexo_storage_budget_title">Ngân sách bộ nhớ đệm chung</string>
+    <string name="nexo_storage_budget_usage">%1$s / %2$s giới hạn LRU có thể tạo lại</string>
+    <string name="nexo_storage_total_managed">Tổng dữ liệu &amp; đệm Nexo quản lý: %1$s</string>
+    <string name="nexo_storage_clear_all_caches">Xóa toàn bộ bộ nhớ đệm</string>
+    <string name="nexo_storage_action_clear">Xóa</string>
+    <string name="nexo_storage_action_compact">Thu gọn</string>
+    <string name="nexo_storage_action_refresh">Làm mới</string>
+    <string name="nexo_storage_cat_thumbnails">Ảnh thu nhỏ &amp; Đệm hình ảnh</string>
+    <string name="nexo_storage_cat_thumbnails_desc">Ảnh xem trước WebP cho ảnh, video, PDF, nhạc &amp; APK</string>
+    <string name="nexo_storage_cat_archive">Xem trước tệp nén</string>
+    <string name="nexo_storage_cat_archive_desc">Tệp giải nén tạm khi xem nội dung ZIP/7Z/RAR</string>
+    <string name="nexo_storage_cat_intent">Tệp tạm chia sẻ &amp; mở ngoài</string>
+    <string name="nexo_storage_cat_intent_desc">Bản sao tạm khi nhận hoặc mở tệp từ ứng dụng khác</string>
+    <string name="nexo_storage_cat_webserver">Web Server tạm &amp; Phiên PHP</string>
+    <string name="nexo_storage_cat_webserver_desc">Tệp tạm tải lên của PHP và dữ liệu phiên đăng nhập</string>
+    <string name="nexo_storage_cat_updates">Gói APK cập nhật</string>
+    <string name="nexo_storage_cat_updates_desc">Trình cài đặt cập nhật đã tải xuống trong ứng dụng</string>
+    <string name="nexo_storage_cat_index_db">Cơ sở dữ liệu chỉ mục &amp; WAL</string>
+    <string name="nexo_storage_cat_index_db_desc">CSDL tìm kiếm tệp chuẩn hóa, nhãn màu và nhật ký FTS5</string>
+    <string name="nexo_storage_cat_internal_trash">Thùng rác bộ nhớ ứng dụng</string>
+    <string name="nexo_storage_cat_internal_trash_desc">Thùng rác dự phòng nằm trong bộ nhớ riêng của ứng dụng</string>
+    <string name="msg_nexo_storage_compacted">Đã thu gọn CSDL chỉ mục (giải phóng %1$s)</string>
 </resources>

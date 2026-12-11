@@ -126,14 +126,14 @@ class PluginSystemRobolectricTest {
         vm.prefsRepo.addVaultPath(vaultSample.path)
         pumpMainAndIo()
         assertTrue(vaultSample.path in vm.appPrefs.value.vaultPaths)
-        assertTrue(vm.browseState.value.isSafeVaultEnabled)
+        assertTrue(vm.browseDisplayPrefs.value.isSafeVaultEnabled)
 
         // Disable safe_vault plugin
         vm.setPluginEnabled(BuiltInPluginIds.SAFE_VAULT, false)
         pumpMainAndIo()
 
         assertFalse(vm.isPluginEnabled(BuiltInPluginIds.SAFE_VAULT))
-        assertFalse(vm.browseState.value.isSafeVaultEnabled)
+        assertFalse(vm.browseDisplayPrefs.value.isSafeVaultEnabled)
         assertFalse(vm.settingsState.value.isSafeVaultEnabled)
 
         // Vault paths MUST remain intact in DataStore
@@ -150,7 +150,7 @@ class PluginSystemRobolectricTest {
         vm.setPluginEnabled(BuiltInPluginIds.SAFE_VAULT, true)
         pumpMainAndIo()
         assertTrue(vm.isPluginEnabled(BuiltInPluginIds.SAFE_VAULT))
-        assertTrue(vm.browseState.value.isSafeVaultEnabled)
+        assertTrue(vm.browseDisplayPrefs.value.isSafeVaultEnabled)
         assertTrue(vaultSample.path in vm.appPrefs.value.vaultPaths)
     }
 

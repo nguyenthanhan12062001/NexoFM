@@ -14,6 +14,10 @@ android {
     }
 }
 
+composeCompiler {
+    stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("stability_config.conf"))
+}
+
 dependencies {
     implementation(project(":core"))
     implementation(project(":designsystem"))

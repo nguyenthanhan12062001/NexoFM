@@ -782,4 +782,31 @@
     <string name="webserver_msg_stopped">Web server stopped</string>
     <string name="webserver_msg_starter_created">Starter website files created in %1$s</string>
     <string name="webserver_msg_db_created">Created SQLite database: %1$s</string>
+
+    <!-- Nexo Storage & Unified Cache Budget -->
+    <string name="settings_nexo_storage">Nexo Storage</string>
+    <string name="settings_nexo_storage_summary">%1$s used · %2$s / %3$s cache budget</string>
+    <string name="settings_nexo_storage_desc">Inspect and clear thumbnails, previews, temp files, and database space</string>
+    <string name="nexo_storage_budget_title">Shared Cache Budget</string>
+    <string name="nexo_storage_budget_usage">%1$s of %2$s regenerable LRU limit</string>
+    <string name="nexo_storage_total_managed">Total Nexo internal data &amp; cache: %1$s</string>
+    <string name="nexo_storage_clear_all_caches">Clear All Caches</string>
+    <string name="nexo_storage_action_clear">Clear</string>
+    <string name="nexo_storage_action_compact">Compact</string>
+    <string name="nexo_storage_action_refresh">Refresh</string>
+    <string name="nexo_storage_cat_thumbnails">Thumbnails &amp; Image Cache</string>
+    <string name="nexo_storage_cat_thumbnails_desc">Coil WebP previews for photos, videos, PDFs, audio &amp; APKs</string>
+    <string name="nexo_storage_cat_archive">Archive Previews</string>
+    <string name="nexo_storage_cat_archive_desc">Temporary files extracted for viewing inside archives</string>
+    <string name="nexo_storage_cat_intent">Share &amp; Open Staging</string>
+    <string name="nexo_storage_cat_intent_desc">Temporary files materialized from external apps</string>
+    <string name="nexo_storage_cat_webserver">Web Server Temp &amp; Sessions</string>
+    <string name="nexo_storage_cat_webserver_desc">PHP upload/temp files and active session storage</string>
+    <string name="nexo_storage_cat_updates">Update APKs</string>
+    <string name="nexo_storage_cat_updates_desc">Downloaded in-app update installers</string>
+    <string name="nexo_storage_cat_index_db">Index Database &amp; WAL</string>
+    <string name="nexo_storage_cat_index_db_desc">Normalized file search index, tags, and FTS5 journal</string>
+    <string name="nexo_storage_cat_internal_trash">Internal App Trash</string>
+    <string name="nexo_storage_cat_internal_trash_desc">Fallback trash stored inside private app storage</string>
+    <string name="msg_nexo_storage_compacted">Compacted Index Database (%1$s reclaimed)</string>
 </resources>

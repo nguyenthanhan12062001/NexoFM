@@ -242,7 +242,9 @@ class IndexingEngine(
                             for (blocks in chunkChannel) {
                                 execCtx.checkPauseOrCancel()
                                 for (block in blocks) {
-                                    if (isThumbnailArtifactPath(block.parentPath, "")) {
+                                    if (isDefaultExcludedPath(block.parentPath, "") ||
+                                        isThumbnailArtifactPath(block.parentPath, "")
+                                    ) {
                                         continue
                                     }
                                     val parentBase = block.parentPath.trimEnd('/')
@@ -260,7 +262,9 @@ class IndexingEngine(
                                     for (item in block.entries) {
                                         val fullPath = prefix + item.name
                                         prunePaths?.add(fullPath)
-                                        if (isThumbnailArtifactPath(block.parentPath, item.name)) {
+                                        if (isDefaultExcludedPath(block.parentPath, item.name) ||
+                                            isThumbnailArtifactPath(block.parentPath, item.name)
+                                        ) {
                                             continue
                                         }
                                         val isHiddenEffective = item.isHidden || hasHiddenSegment(block.parentPath, vol.rootPath)
@@ -423,7 +427,9 @@ class IndexingEngine(
                     if (lastSlash <= 0 || lastSlash >= fullPath.length - 1) continue
                     val parentPath = fullPath.substring(0, lastSlash)
                     val name = fullPath.substring(lastSlash + 1)
-                    if (isThumbnailArtifactPath(parentPath, name)) continue
+                    if (isDefaultExcludedPath(parentPath, name) ||
+                        isThumbnailArtifactPath(parentPath, name)
+                    ) continue
                     val mtimeMillis = if (modIdx >= 0) cursor.getLong(modIdx) * 1000L else 0L
                     val ext = FileClassifier.extractExtension(name, isDirectory = false)
                     val (category, guessedMime) = FileClassifier.classifyAndMimeNormalized(ext, isDirectory = false)
@@ -548,6 +554,47 @@ class IndexingEngine(
             parentPath
         }
         return relative.split('/').any { it.startsWith('.') }
+    }
+
+    private fun isDefaultExcludedPath(parentPath: String, name: String): Boolean {
+        val segments = parentPath.split('/').filter { it.isNotEmpty() }
+        if (name.isNotEmpty()) {
+            val lowerName = name.lowercase()
+            if (lowerName == ".git" ||
+                lowerName == "node_modules" ||
+                lowerName == ".cache" ||
+                lowerName == ".gradle" ||
+                lowerName == "__pycache__" ||
+                lowerName == ".nexotrash"
+            ) {
+                return true
+            }
+            if (lowerName == "cache" && segments.size >= 3 &&
+                segments[segments.size - 3].equals("Android", ignoreCase = true) &&
+                segments[segments.size - 2].equals("media", ignoreCase = true)
+            ) {
+                return true
+            }
+        }
+        for (i in segments.indices) {
+            val seg = segments[i].lowercase()
+            if (seg == ".git" ||
+                seg == "node_modules" ||
+                seg == ".cache" ||
+                seg == ".gradle" ||
+                seg == "__pycache__" ||
+                seg == ".nexotrash"
+            ) {
+                return true
+            }
+            if (seg == "cache" && i >= 2 &&
+                segments[i - 2].equals("Android", ignoreCase = true) &&
+                segments[i - 1].equals("media", ignoreCase = true)
+            ) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun isThumbnailArtifactPath(parentPath: String, name: String): Boolean {

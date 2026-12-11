@@ -656,5 +656,141 @@ class IndexingOptimizationTest {
             db.close()
         }
     }
+
+    @Test
+    fun `default exclusions skip git node_modules cache and Android media cache while browse still lists them`() = runBlocking {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val root = tempFolder.newFolder("exclusion_root")
+        val normalDir = File(root, "Projects/nexo").apply { mkdirs() }
+        val gitDir = File(normalDir, ".git/objects").apply { mkdirs() }
+        val nodeModulesDir = File(normalDir, "node_modules/pkg").apply { mkdirs() }
+        val dotCacheDir = File(root, "Projects/.cache/pip").apply { mkdirs() }
+        val mediaCacheDir = File(root, "Backup/Android/media/com.chat/cache").apply { mkdirs() }
+
+        File(normalDir, "README.md").writeText("# Nexo")
+        File(gitDir, "pack_index.idx").writeBytes(ByteArray(32))
+        File(nodeModulesDir, "index.js").writeText("console.log('hi');")
+        File(dotCacheDir, "wheel.bin").writeBytes(ByteArray(64))
+        File(mediaCacheDir, "sticker.webp").writeBytes(ByteArray(48))
+
+        val dbFile = File(tempFolder.root, "exclusion_test.db")
+        val db = NexoIndexDatabase(dbFile.absolutePath, AndroidSQLiteDriver())
+        val gateway = FileAccessGateway(context)
+        val cache = CacheEngine()
+        val orchestrator = CentralTaskOrchestrator()
+        val engine = IndexingEngine(db, gateway, cache, orchestrator, context = null)
+
+        try {
+            val vol = StorageVolumeInfo(
+                id = "excl_vol",
+                label = "Test",
+                rootPath = root.absolutePath,
+                type = StorageSourceType.INTERNAL,
+                totalBytes = 1_000_000L,
+                availableBytes = 500_000L,
+                isAvailable = true,
+            )
+            engine.startBackgroundIndex(listOf(vol), rebuild = true)
+            var waited = 0
+            while (!engine.progress.value.isComplete && waited < 100) {
+                delay(50)
+                waited++
+            }
+            assertTrue(engine.progress.value.isComplete)
+
+            assertTrue(
+                db.searchEntries(SearchQueryParser.parse("pack_index"), SearchScope.ALL_DEVICE, root.absolutePath).isEmpty()
+            )
+            assertTrue(
+                db.searchEntries(SearchQueryParser.parse("index.js"), SearchScope.ALL_DEVICE, root.absolutePath).isEmpty()
+            )
+            assertTrue(
+                db.searchEntries(SearchQueryParser.parse("wheel"), SearchScope.ALL_DEVICE, root.absolutePath).isEmpty()
+            )
+            assertTrue(
+                db.searchEntries(SearchQueryParser.parse("sticker"), SearchScope.ALL_DEVICE, root.absolutePath).isEmpty()
+            )
+            val readmeResults = db.searchEntries(
+                SearchQueryParser.parse("README"),
+                SearchScope.ALL_DEVICE,
+                root.absolutePath,
+            )
+            assertEquals(listOf("README.md"), readmeResults.map { it.name })
+
+            // Direct folder browsing MUST still show .git and node_modules
+            val browsed = gateway.listDirectory(normalDir.absolutePath, volumeId = vol.id, showHidden = true)
+            val browsedNames = browsed.map { it.name }.toSet()
+            assertTrue(".git" in browsedNames)
+            assertTrue("node_modules" in browsedNames)
+            assertTrue("README.md" in browsedNames)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `schema v2 creates normalized dirs and mime_types tables and queries large files via partial index`() = runBlocking {
+        val dbFile = File(tempFolder.root, "schema_v2.db")
+        val driver = AndroidSQLiteDriver()
+        val db = NexoIndexDatabase(dbFile.absolutePath, driver)
+        try {
+            val root = "/storage/emulated/0"
+            val downloads = "$root/Download"
+            db.upsertEntriesBatch(
+                listOf(
+                    FileEntry(
+                        volumeId = "internal",
+                        parentPath = downloads,
+                        name = "ubuntu.iso",
+                        path = "$downloads/ubuntu.iso",
+                        extension = "iso",
+                        sizeBytes = 64L * 1024L * 1024L,
+                        modifiedAtMillis = 1765000001000L,
+                        isDirectory = false,
+                        isHidden = false,
+                        category = FileCategory.OTHER,
+                        mimeType = "application/x-iso9660-image",
+                    ),
+                    FileEntry(
+                        volumeId = "internal",
+                        parentPath = downloads,
+                        name = "small_note.txt",
+                        path = "$downloads/small_note.txt",
+                        extension = "txt",
+                        sizeBytes = 128L,
+                        modifiedAtMillis = 1765000002000L,
+                        isDirectory = false,
+                        isHidden = false,
+                        category = FileCategory.DOCUMENTS,
+                        mimeType = "text/plain",
+                    ),
+                )
+            )
+            val analysis = db.queryStorageAnalysisFromIndex(root)
+            assertEquals(listOf("ubuntu.iso"), analysis.largeFiles.map { it.name })
+        } finally {
+            db.close()
+        }
+
+        driver.open(dbFile.absolutePath).use { conn ->
+            val tables = HashSet<String>()
+            conn.prepare("SELECT name FROM sqlite_master WHERE type='table';").use { stmt ->
+                while (stmt.step()) tables.add(stmt.getText(0))
+            }
+            assertTrue("dirs" in tables)
+            assertTrue("mime_types" in tables)
+            assertFalse("dir_mtimes" in tables)
+
+            val hasPartialIndex = conn.prepare(
+                "SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_entries_large_size';"
+            ).use { it.step() }
+            assertTrue(hasPartialIndex)
+
+            val userVersion = conn.prepare("PRAGMA user_version;").use { stmt ->
+                if (stmt.step()) stmt.getLong(0) else 0L
+            }
+            assertEquals(2L, userVersion)
+        }
+    }
 }
 
