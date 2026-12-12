@@ -3,34 +3,50 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "2.15.0",
-    "versionCode": 21500,
+    "versionName": "2.17.0",
+    "versionCode": 21700,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-11",
-    "tag": "v2.15.0",
+    "tag": "v2.17.0",
     "status": "released",
-    "apkName": "nexo-file-stable-2.15.0.apk",
+    "apkName": "nexo-file-stable-2.17.0.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 2.15.0: Tích hợp tự động trích xuất và hiển thị icon ứng dụng thực tế cho các thư mục gói dữ liệu bên trong Android/data và Android/obb (tương tự ZArchiver), kết hợp với bộ đệm ẩn Coil WebP và tối ưu hiển thị danh sách tệp.",
-      "en": "Release 2.15.0: Integrated automatic extraction and rendering of actual application icons for package folders inside Android/data and Android/obb (similar to ZArchiver), powered by Coil WebP caching and optimized file list views."
+      "vi": "Phiên bản 2.17.0: Giới hạn chỉ hiển thị icon ứng dụng cho đúng thư mục gốc của package (cấp trực tiếp dưới Android/data và Android/obb), còn các thư mục con bên trong sẽ hiển thị icon thư mục chuẩn.",
+      "en": "Release 2.17.0: Restricted application icon rendering strictly to direct package root folders under Android/data and Android/obb, while nested subdirectories retain standard folder icons."
     }
   },
   "beta": {
-    "versionName": "2.16.0-beta.1",
-    "versionCode": 21601,
+    "versionName": "2.18.0-beta.1",
+    "versionCode": 21801,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-11",
-    "tag": "v2.16.0-beta.1",
+    "tag": "v2.18.0-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-2.16.0-beta.1.apk",
+    "apkName": "nexo-file-beta-2.18.0-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 2.16.0-beta.1: Thêm tính năng hiển thị icon ứng dụng trong thư mục Android/data và Android/obb, tối ưu hóa bộ nhớ đệm hình ảnh và đồng bộ mã nguồn tệp .so.",
-      "en": "Beta 2.16.0-beta.1: Added application icon rendering for Android/data and Android/obb folders, optimized image caching, and synchronized native .so binaries."
+      "vi": "Bản thử nghiệm 2.18.0-beta.1: Tinh chỉnh hiển thị icon gói ứng dụng chỉ ở cấp thư mục gốc Android/data và Android/obb.",
+      "en": "Beta 2.18.0-beta.1: Refined app icon rendering to apply exclusively at the package root level in Android/data and Android/obb."
     }
   },
   "history": [
+    {
+      "channel": "stable",
+      "versionName": "2.17.0",
+      "versionCode": 21700,
+      "releaseDate": "2026-12-11",
+      "tag": "v2.17.0",
+      "notes": "Restricted app icon rendering strictly to direct package root folders under Android/data and Android/obb."
+    },
+    {
+      "channel": "beta",
+      "versionName": "2.18.0-beta.1",
+      "versionCode": 21801,
+      "releaseDate": "2026-12-11",
+      "tag": "v2.18.0-beta.1",
+      "notes": "Beta release refining package root app icon filtering."
+    },
     {
       "channel": "stable",
       "versionName": "2.15.0",

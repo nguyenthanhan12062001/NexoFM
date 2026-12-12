@@ -139,9 +139,10 @@ class NexoAppIconFetcher(
 fun buildAppIconRequest(context: Context, entry: FileEntry): ImageRequest? {
     if (!entry.isDirectory) return null
     val path = entry.path.replace('\\', '/')
-    val segments = path.split('/')
+    val segments = path.split('/').filter { it.isNotEmpty() }
     val androidIdx = segments.indexOf("Android")
-    if (androidIdx >= 0 && androidIdx + 2 < segments.size) {
+    // Only match direct package root under Android/data or Android/obb (e.g., /Android/data/com.pkg)
+    if (androidIdx >= 0 && segments.size == androidIdx + 3) {
         val parentFolder = segments[androidIdx + 1]
         if (parentFolder.equals("data", ignoreCase = true) || parentFolder.equals("obb", ignoreCase = true)) {
             val pkg = segments[androidIdx + 2]
