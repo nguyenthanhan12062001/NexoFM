@@ -6,6 +6,8 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.nexo.filemanager.designsystem.components.NexoAppIconFetcher
+import com.nexo.filemanager.designsystem.components.NexoAppIconKeyer
 import com.nexo.filemanager.designsystem.components.NexoMediaThumbFetcher
 import com.nexo.filemanager.designsystem.components.NexoMediaThumbKeyer
 import java.io.File
@@ -21,6 +23,8 @@ class NexoApplication : Application(), ImageLoaderFactory {
             .components {
                 add(NexoMediaThumbKeyer())
                 add(NexoMediaThumbFetcher.Factory(this@NexoApplication))
+                add(NexoAppIconKeyer())
+                add(NexoAppIconFetcher.Factory(this@NexoApplication))
             }
             .memoryCache {
                 MemoryCache.Builder(this)

@@ -323,7 +323,7 @@ fun NexoFileThumbnailOrBadge(
     }
 }
 
-private fun encodeBitmapToWebp192(source: Bitmap): ByteArray? {
+internal fun encodeBitmapToWebp192(source: Bitmap): ByteArray? {
     val scaled = downscaleBitmap(source, NexoMediaThumbFetcher.THUMB_MAX_EDGE_PX)
     return try {
         val baos = ByteArrayOutputStream(8192)
@@ -443,7 +443,7 @@ private fun downscaleBitmap(src: Bitmap, maxEdge: Int): Bitmap {
     return Bitmap.createScaledBitmap(src, nw, nh, true)
 }
 
-private fun drawableToBitmap(drawable: Drawable): Bitmap? {
+internal fun drawableToBitmap(drawable: Drawable): Bitmap? {
     if (drawable is BitmapDrawable && drawable.bitmap != null) {
         val bmp = drawable.bitmap
         return bmp.copy(bmp.config ?: Bitmap.Config.ARGB_8888, false)

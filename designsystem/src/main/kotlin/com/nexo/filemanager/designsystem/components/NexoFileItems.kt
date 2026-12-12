@@ -308,15 +308,22 @@ fun NexoFileRow(
                     Modifier
                 },
             ) {
-                NexoFileThumbnailOrBadge(
-                    entry = entry,
-                    showThumbnails = model.showThumbnails,
-                    pdfThumbnails = model.pdfThumbnails,
-                    videoThumbnails = model.videoThumbnails,
-                    musicArtwork = model.musicArtwork,
-                    apkIcons = model.apkIcons,
-                    boxSize = iconBoxSize,
-                )
+                if (entry.isDirectory) {
+                    NexoFolderThumbnailOrBadge(
+                        entry = entry,
+                        boxSize = iconBoxSize,
+                    )
+                } else {
+                    NexoFileThumbnailOrBadge(
+                        entry = entry,
+                        showThumbnails = model.showThumbnails,
+                        pdfThumbnails = model.pdfThumbnails,
+                        videoThumbnails = model.videoThumbnails,
+                        musicArtwork = model.musicArtwork,
+                        apkIcons = model.apkIcons,
+                        boxSize = iconBoxSize,
+                    )
+                }
                 if (model.isSelected) {
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
@@ -441,16 +448,24 @@ fun NexoGridTile(
                     .clip(RoundedCornerShape(10.dp))
                     .background(surfaces.panelElevated),
             ) {
-                NexoFileThumbnailOrBadge(
-                    entry = entry,
-                    showThumbnails = model.showThumbnails,
-                    pdfThumbnails = model.pdfThumbnails,
-                    videoThumbnails = model.videoThumbnails,
-                    musicArtwork = model.musicArtwork,
-                    apkIcons = model.apkIcons,
-                    boxSize = 52.dp,
-                    modifier = Modifier.align(Alignment.Center),
-                )
+                if (entry.isDirectory) {
+                    NexoFolderThumbnailOrBadge(
+                        entry = entry,
+                        boxSize = 52.dp,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                } else {
+                    NexoFileThumbnailOrBadge(
+                        entry = entry,
+                        showThumbnails = model.showThumbnails,
+                        pdfThumbnails = model.pdfThumbnails,
+                        videoThumbnails = model.videoThumbnails,
+                        musicArtwork = model.musicArtwork,
+                        apkIcons = model.apkIcons,
+                        boxSize = 52.dp,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                }
 
                 if (model.isSelected) {
                     Icon(
