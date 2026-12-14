@@ -99,6 +99,8 @@ fun StorageAnalyzerModal(
     onDeletePaths: (List<String>) -> Unit,
     onCleanAllDuplicates: () -> Unit,
     onCleanEmptyFolders: () -> Unit,
+    showCleanupAction: Boolean = false,
+    onOpenCleanup: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
@@ -133,6 +135,20 @@ fun StorageAnalyzerModal(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                if (showCleanupAction) {
+                    IconButton(
+                        onClick = onOpenCleanup,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("analyzer_open_cleanup_button"),
+                    ) {
+                        Icon(
+                            Icons.Rounded.CleaningServices,
+                            contentDescription = stringResource(R.string.cleanup_title),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
                 IconButton(
                     onClick = onRescan,

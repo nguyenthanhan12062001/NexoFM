@@ -126,6 +126,30 @@ object BuiltInPluginCatalog {
         ),
     )
 
+    fun registerAllImmediate(
+        registry: PluginRegistry,
+        disabledPluginIds: Set<String>,
+        onStopWifiTransfer: suspend () -> Unit,
+        onStopWebServer: suspend () -> Unit,
+        onDisableStorageAnalyzer: suspend () -> Unit,
+        onDisableLanClient: suspend () -> Unit,
+    ) {
+        val plugins = createAll(
+            onStopWifiTransfer = onStopWifiTransfer,
+            onStopWebServer = onStopWebServer,
+            onDisableStorageAnalyzer = onDisableStorageAnalyzer,
+            onDisableLanClient = onDisableLanClient,
+        )
+        for (plugin in plugins) {
+            if (registry.getPlugin(plugin.metadata.id) == null) {
+                registry.registerImmediate(
+                    plugin = plugin,
+                    initialEnabled = plugin.metadata.id !in disabledPluginIds,
+                )
+            }
+        }
+    }
+
     suspend fun registerAll(
         registry: PluginRegistry,
         disabledPluginIds: Set<String>,

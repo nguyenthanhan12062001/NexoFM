@@ -186,6 +186,8 @@ fun BrowseScreen(
     onCompareDualPanes: () -> Unit = {},
     onDismissFolderDiff: () -> Unit = {},
     onCopyMissingDiffItems: (toRight: Boolean) -> Unit = {},
+    onEncryptToNxVault: (FileEntry) -> Unit = {},
+    onDecryptNxVault: (FileEntry) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val listState = remember(state) { state.toListState() }
@@ -262,6 +264,8 @@ fun BrowseScreen(
         onCompareDualPanes = onCompareDualPanes,
         onDismissFolderDiff = onDismissFolderDiff,
         onCopyMissingDiffItems = onCopyMissingDiffItems,
+        onEncryptToNxVault = onEncryptToNxVault,
+        onDecryptNxVault = onDecryptNxVault,
         modifier = modifier,
     )
 }
@@ -331,6 +335,8 @@ fun BrowseScreen(
     onCompareDualPanes: () -> Unit = {},
     onDismissFolderDiff: () -> Unit = {},
     onCopyMissingDiffItems: (toRight: Boolean) -> Unit = {},
+    onEncryptToNxVault: (FileEntry) -> Unit = {},
+    onDecryptNxVault: (FileEntry) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val surfaces = LocalNexoSurfaces.current
@@ -1158,6 +1164,8 @@ fun BrowseScreen(
         onStartClipboardMove = onStartClipboardMove,
         onCopySelected = onCopySelected,
         onMoveSelected = onMoveSelected,
+        onEncryptToNxVault = onEncryptToNxVault,
+        onDecryptNxVault = onDecryptNxVault,
     )
 }
 

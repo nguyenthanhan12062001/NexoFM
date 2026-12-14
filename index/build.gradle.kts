@@ -39,6 +39,7 @@ dependencies {
     implementation(libs.androidx.sqlite.bundled)
     implementation(libs.androidx.sqlite.framework)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)

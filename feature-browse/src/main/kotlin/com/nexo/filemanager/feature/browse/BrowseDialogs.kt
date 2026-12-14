@@ -39,6 +39,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import com.nexo.filemanager.designsystem.components.nexoTagColor
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -200,6 +201,8 @@ fun EntryContextMenuSheet(
     onPinHomeShortcut: () -> Unit = {},
     onToggleVault: () -> Unit = {},
     onColorTag: (() -> Unit)? = null,
+    onEncryptToNxVault: (() -> Unit)? = null,
+    onDecryptNxVault: (() -> Unit)? = null,
     onProperties: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -323,6 +326,23 @@ fun EntryContextMenuSheet(
                         Icon(if (isInVault) Icons.Rounded.LockOpen else Icons.Rounded.Lock, contentDescription = null)
                     },
                     modifier = Modifier.clickableRow { onDismiss(); onToggleVault() },
+                )
+            }
+            if (!entry.isDirectory && extLower == "nxvault" && onDecryptNxVault != null) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.action_decrypt_nxvault)) },
+                    leadingContent = { Icon(Icons.Rounded.LockOpen, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier
+                        .clickableRow { onDismiss(); onDecryptNxVault() }
+                        .testTag("ctx_decrypt_nxvault"),
+                )
+            } else if (!entry.isSafUri && extLower != "nxvault" && onEncryptToNxVault != null) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.action_encrypt_nxvault)) },
+                    leadingContent = { Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier
+                        .clickableRow { onDismiss(); onEncryptToNxVault() }
+                        .testTag("ctx_encrypt_nxvault"),
                 )
             }
             ListItem(

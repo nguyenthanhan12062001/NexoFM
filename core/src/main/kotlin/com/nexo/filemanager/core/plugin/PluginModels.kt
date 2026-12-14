@@ -87,6 +87,7 @@ interface NexoPlugin {
 class PluginRegistry {
 
     private val mutex = Mutex()
+    private val stateLock = Any()
     private val orderedIds = mutableListOf<String>()
     private val pluginsById = linkedMapOf<String, NexoPlugin>()
     private val recordsById = linkedMapOf<String, PluginRecord>()
@@ -96,6 +97,33 @@ class PluginRegistry {
 
     val enabledPlugins: Flow<List<PluginRecord>> = _plugins.map { list ->
         list.filter { it.enabled }
+    }
+
+    /**
+     * Synchronous non-blocking registration for ViewModel/Application startup without runBlocking.
+     */
+    fun registerImmediate(
+        plugin: NexoPlugin,
+        initialEnabled: Boolean = true,
+    ): Result<PluginRecord> = synchronized(stateLock) {
+        val id = plugin.metadata.id.trim()
+        if (id.isEmpty()) {
+            return@synchronized Result.failure(IllegalArgumentException("Plugin ID must not be blank"))
+        }
+        if (pluginsById.containsKey(id)) {
+            return@synchronized Result.failure(IllegalStateException("Duplicate plugin ID '$id'"))
+        }
+        val initialState = if (initialEnabled) PluginState.ENABLED else PluginState.DISABLED
+        val record = PluginRecord(
+            metadata = plugin.metadata.copy(id = id),
+            enabled = initialEnabled,
+            state = initialState,
+        )
+        orderedIds.add(id)
+        pluginsById[id] = plugin
+        recordsById[id] = record
+        publishLocked()
+        Result.success(record)
     }
 
     suspend fun register(
@@ -252,6 +280,8 @@ class PluginRegistry {
     }
 
     private fun publishLocked() {
-        _plugins.value = orderedIds.mapNotNull { recordsById[it] }
+        synchronized(stateLock) {
+            _plugins.value = orderedIds.mapNotNull { recordsById[it] }
+        }
     }
 }

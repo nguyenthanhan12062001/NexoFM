@@ -2,6 +2,7 @@ package com.example
 
 import android.app.Application
 import android.content.ComponentCallbacks2
+import android.os.StrictMode
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
@@ -13,10 +14,31 @@ import com.nexo.filemanager.designsystem.components.NexoMediaThumbKeyer
 import java.io.File
 
 /**
- * Configures a bounded Coil ImageLoader (48 MB disk cache inside the 64 MB shared cache budget,
- * 15% heap memory cache) with unified 192px WebP fetchers for Video, PDF, Audio, and APK thumbnails.
+ * Configures StrictMode in debug builds and a bounded Coil ImageLoader (48 MB disk cache inside
+ * the 64 MB shared cache budget, 15% heap memory cache) with unified 192px WebP fetchers.
  */
 class NexoApplication : Application(), ImageLoaderFactory {
+
+    override fun onCreate() {
+        super.onCreate()
+        if (BuildConfig.DEBUG) {
+            StrictMode.setThreadPolicy(
+                StrictMode.ThreadPolicy.Builder()
+                    .detectDiskReads()
+                    .detectDiskWrites()
+                    .detectNetwork()
+                    .penaltyLog()
+                    .build()
+            )
+            StrictMode.setVmPolicy(
+                StrictMode.VmPolicy.Builder()
+                    .detectLeakedClosableObjects()
+                    .detectActivityLeaks()
+                    .penaltyLog()
+                    .build()
+            )
+        }
+    }
 
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)

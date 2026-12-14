@@ -90,6 +90,7 @@ data class SearchUiState(
     val isIndexScanning: Boolean = false,
     val showDiscoveryCoachmark: Boolean = false,
     val autoFocusOnEnter: Boolean = false,
+    val interpretedChips: List<String> = emptyList(),
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -268,6 +269,37 @@ fun SearchScreen(
                         ),
                         modifier = Modifier.testTag("filter_chip_$token"),
                     )
+                }
+            }
+
+            if (state.interpretedChips.isNotEmpty() && state.query.isNotBlank()) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.testTag("nl_interpreted_bar"),
+                ) {
+                    item(key = "nl_label") {
+                        Text(
+                            text = stringResource(R.string.search_nl_interpreted_label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    items(state.interpretedChips, key = { it }) { chipText ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(8.dp),
+                        ) {
+                            Text(
+                                text = chipText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
                 }
             }
 

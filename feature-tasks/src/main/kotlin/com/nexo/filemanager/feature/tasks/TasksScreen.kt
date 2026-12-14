@@ -79,10 +79,15 @@ import com.nexo.filemanager.designsystem.theme.LocalNexoSpacing
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.NexoTheme
 import com.nexo.filemanager.designsystem.theme.ThemeMode
+import com.nexo.filemanager.core.journal.FileOpJournalRecord
+import com.nexo.filemanager.core.journal.JournalOpStatus
+import com.nexo.filemanager.core.journal.JournalOpType
 import com.nexo.filemanager.orchestrator.TaskGroup
 import com.nexo.filemanager.orchestrator.TaskPriority
 import com.nexo.filemanager.orchestrator.TaskRecord
 import com.nexo.filemanager.orchestrator.TaskStatus
+import java.text.DateFormat
+import java.util.Date
 import kotlin.math.roundToInt
 
 private enum class TaskFilter { ALL, RUNNING, COMPLETED, FAILED }
@@ -100,6 +105,9 @@ fun TasksScreen(
     onOpenTrash: () -> Unit,
     onDismissCoachmark: () -> Unit,
     confirmBeforeCancel: Boolean = true,
+    journalRecords: List<FileOpJournalRecord> = emptyList(),
+    showUndoJournal: Boolean = true,
+    onUndoJournalRecord: (FileOpJournalRecord) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val spacing = LocalNexoSpacing.current
@@ -287,7 +295,19 @@ fun TasksScreen(
                     }
                 }
 
-                if (tasks.isEmpty()) {
+                if (showUndoJournal && journalRecords.isNotEmpty() && selectedFilter == TaskFilter.ALL) {
+                    item(key = "undo_journal_header") {
+                        NexoSectionHeader(title = stringResource(R.string.journal_section_title))
+                    }
+                    items(journalRecords, key = { "journal_${it.id}" }) { record ->
+                        UndoJournalRow(
+                            record = record,
+                            onUndo = { onUndoJournalRecord(record) },
+                        )
+                    }
+                }
+
+                if (tasks.isEmpty() && (!showUndoJournal || journalRecords.isEmpty())) {
                     item(key = "tasks_empty") {
                         NexoEmptyOrErrorState(
                             title = stringResource(R.string.tasks_empty_title),
@@ -528,6 +548,77 @@ private fun SummaryMetric(
             fontWeight = FontWeight.Bold,
             color = valueColor,
         )
+    }
+}
+
+@Composable
+private fun UndoJournalRow(
+    record: FileOpJournalRecord,
+    onUndo: () -> Unit,
+) {
+    val surfaces = LocalNexoSurfaces.current
+    val opLabel = when (record.opType) {
+        JournalOpType.COPY -> stringResource(R.string.journal_op_copy)
+        JournalOpType.MOVE -> stringResource(R.string.journal_op_move)
+        JournalOpType.RENAME -> stringResource(R.string.journal_op_rename)
+        JournalOpType.BATCH_RENAME -> stringResource(R.string.journal_op_batch_rename)
+    }
+    val dateLabel = remember(record.createdAtMillis) {
+        DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(record.createdAtMillis))
+    }
+    val firstTarget = record.items.firstOrNull()?.destPath?.substringAfterLast('/')
+        ?: record.destFolder.orEmpty()
+
+    NexoWorkspacePanel(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("journal_row_${record.id}"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (firstTarget.isNotBlank()) "$opLabel · $firstTarget" else opLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.journal_items_meta, record.items.size, dateLabel),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (record.status == JournalOpStatus.COMMITTED) {
+                TextButton(
+                    onClick = onUndo,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("undo_journal_${record.id}"),
+                ) {
+                    Text(stringResource(R.string.journal_undo_btn))
+                }
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = surfaces.subtleBorder.copy(alpha = 0.45f),
+                ) {
+                    Text(
+                        text = stringResource(R.string.journal_status_undone),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
     }
 }
 

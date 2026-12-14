@@ -809,4 +809,83 @@
     <string name="nexo_storage_cat_internal_trash">Internal App Trash</string>
     <string name="nexo_storage_cat_internal_trash_desc">Fallback trash stored inside private app storage</string>
     <string name="msg_nexo_storage_compacted">Compacted Index Database (%1$s reclaimed)</string>
+
+    <!-- Natural Language Search -->
+    <string name="search_nl_interpreted_label">Smart filter:</string>
+
+    <!-- Confirmed Temp & Junk Cleanup -->
+    <string name="cleanup_title">Confirmed Cleanup</string>
+    <string name="cleanup_scan_btn">Scan Junk</string>
+    <string name="cleanup_scanning">Scanning %1$s…</string>
+    <string name="cleanup_empty">No temporary files, stale APKs, or empty folders found.</string>
+    <string name="cleanup_cat_temp">Temp &amp; Logs</string>
+    <string name="cleanup_cat_apk">Stale APKs (7d+)</string>
+    <string name="cleanup_cat_thumb">Thumbnails &amp; OS Junk</string>
+    <string name="cleanup_cat_empty">Empty Folders</string>
+    <string name="cleanup_move_to_trash">Move to Trash instead of permanent delete</string>
+    <string name="cleanup_confirm_btn">Clean %1$d items (%2$s)</string>
+    <string name="cleanup_summary_reclaim">Selected %1$d of %2$d items · Reclaim %3$s (from %4$d scanned files)</string>
+    <string name="cleanup_done_snackbar">Cleaned %1$d items (%2$s reclaimed)</string>
+    <string name="cleanup_select_all">Select All</string>
+
+    <!-- Operations Undo Journal -->
+    <string name="journal_section_title">Operations Undo Journal</string>
+    <string name="journal_op_copy">Copy</string>
+    <string name="journal_op_move">Move</string>
+    <string name="journal_op_rename">Rename</string>
+    <string name="journal_op_batch_rename">Batch Rename</string>
+    <string name="journal_status_undone">Undone</string>
+    <string name="journal_undo_btn">Undo</string>
+    <string name="journal_undo_blocked">Cannot undo: %1$s</string>
+    <string name="journal_undo_success">Reverted %1$d item(s)</string>
+    <string name="journal_items_meta">%1$d item(s) · %2$s</string>
+
+    <!-- Safe Vault Auto-Lock & .nxvault Encryption -->
+    <string name="settings_vault_autolock">Auto-lock Timeout</string>
+    <string name="autolock_immediate">Immediately</string>
+    <string name="autolock_1m">1 min</string>
+    <string name="autolock_5m">5 min</string>
+    <string name="autolock_15m">15 min</string>
+    <string name="autolock_never">Never</string>
+    <string name="action_encrypt_nxvault">Encrypt to .nxvault</string>
+    <string name="action_decrypt_nxvault">Decrypt .nxvault</string>
+    <string name="nxvault_encrypt_title">Encrypt to .nxvault</string>
+    <string name="nxvault_decrypt_title">Decrypt .nxvault Container</string>
+    <string name="nxvault_passphrase_hint">Passphrase (min 4 characters)</string>
+    <string name="nxvault_passphrase_confirm">Confirm passphrase</string>
+    <string name="nxvault_passphrase_mismatch">Passphrases do not match</string>
+    <string name="nxvault_passphrase_short">Passphrase must be at least 4 characters</string>
+    <string name="msg_nxvault_no_sources">No valid source files selected for .nxvault encryption</string>
+    <string name="msg_nxvault_created">Created encrypted container: %1$s</string>
+    <string name="msg_nxvault_decrypted">Decrypted %1$d item(s) into %2$s</string>
+    <string name="msg_nxvault_wrong_passphrase">Incorrect passphrase or corrupted .nxvault container</string>
+
+    <!-- Feature Flags & Diagnostics Benchmark & Licenses -->
+    <string name="settings_feature_flags">Feature Flags</string>
+    <string name="settings_feature_flags_sub">Toggle stable and experimental subsystems</string>
+    <string name="flag_stability_stable">Stable</string>
+    <string name="flag_stability_experimental">Experimental</string>
+    <string name="flag_stability_disabled">Disabled</string>
+    <string name="about_diag_tap_remaining">Tap %1$d more times to open Diagnostics &amp; Benchmarks</string>
+    <string name="diag_title">Diagnostics &amp; Benchmarks</string>
+    <string name="diag_run_btn">Run Benchmarks</string>
+    <string name="diag_running">Running benchmarks…</string>
+    <string name="diag_device_info">Device &amp; Runtime</string>
+    <string name="diag_archive_metrics">10k Archive Tree Indexer</string>
+    <string name="diag_db_metrics">5k SQLite FTS5 Engine</string>
+    <string name="diag_saved_path">Saved JSON report: %1$s</string>
+    <string name="diag_empty_hint">Run offline 10k-entry Archive Tree and 5k-entry SQLite FTS5 benchmarks directly on this device.</string>
+    <string name="diag_share_json">Share JSON</string>
+    <string name="settings_open_source_licenses">Open Source Licenses</string>
+    <string name="settings_open_source_licenses_sub">%1$d bundled libraries &amp; licenses</string>
+    <string name="licenses_empty">No license manifest found in assets.</string>
+
+    <!-- Enhanced Device Wipe -->
+    <string name="settings_wipe_device_title">Remove Nexo Data from Device</string>
+    <string name="settings_wipe_device_summary">Review what will be erased from this device. Your user files outside Nexo private storage remain untouched.</string>
+    <string name="settings_wipe_item_cache">Caches &amp; thumbnails: %1$s</string>
+    <string name="settings_wipe_item_db">Search Index DB &amp; Undo Journal: %1$s</string>
+    <string name="settings_wipe_item_prefs">App preferences &amp; history</string>
+    <string name="settings_wipe_vault_checkbox">Also erase Safe Vault list &amp; App Lock PIN</string>
+    <string name="cd_toggle_visibility">Toggle password visibility</string>
 </resources>

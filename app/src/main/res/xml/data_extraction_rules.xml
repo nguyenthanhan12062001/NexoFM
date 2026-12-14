@@ -5,11 +5,17 @@
         <exclude domain="file" path="nexo_index.db-wal" />
         <exclude domain="file" path="nexo_index.db-shm" />
         <exclude domain="file" path=".nexo_trash" />
+        <exclude domain="file" path="datastore/nexo_prefs.preferences_pb" />
+        <exclude domain="sharedpref" path="nexo_startup_sync.xml" />
+        <exclude domain="sharedpref" path="nexo_locale_sync.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="nexo_index.db" />
         <exclude domain="file" path="nexo_index.db-wal" />
         <exclude domain="file" path="nexo_index.db-shm" />
         <exclude domain="file" path=".nexo_trash" />
+        <exclude domain="file" path="datastore/nexo_prefs.preferences_pb" />
+        <exclude domain="sharedpref" path="nexo_startup_sync.xml" />
+        <exclude domain="sharedpref" path="nexo_locale_sync.xml" />
     </device-transfer>
 </data-extraction-rules>

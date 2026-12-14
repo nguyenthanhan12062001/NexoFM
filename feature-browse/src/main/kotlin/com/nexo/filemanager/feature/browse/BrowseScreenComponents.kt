@@ -102,7 +102,7 @@ internal fun BrowseBackHandlers(
     BackHandler(
         enabled = !isSelectionMode &&
             overlayState.previewEntry == null &&
-            overlayState.activeArchiveForViewing == null &&
+            !overlayState.isArchiveViewerOpen &&
             overlayState.pendingArchiveActionEntry == null &&
             canNavigateUp,
     ) {
@@ -639,6 +639,8 @@ internal fun BrowseOverlayDialogsHost(
     onStartClipboardMove: () -> Unit,
     onCopySelected: (String) -> Unit,
     onMoveSelected: (String) -> Unit,
+    onEncryptToNxVault: (FileEntry) -> Unit = {},
+    onDecryptNxVault: (FileEntry) -> Unit = {},
 ) {
     val overlayState by overlayStateFlow.collectAsStateWithLifecycle()
 
@@ -684,6 +686,12 @@ internal fun BrowseOverlayDialogsHost(
             onPinHomeShortcut = { onPinHomeShortcut(target) },
             onToggleVault = { onToggleVault(target) },
             onColorTag = { onSetColorTagTarget(target) },
+            onEncryptToNxVault = if (displayPrefs.isNxVaultEnabled && !target.isSafUri && extLower != "nxvault") {
+                { onEncryptToNxVault(target) }
+            } else null,
+            onDecryptNxVault = if (displayPrefs.isNxVaultEnabled && !target.isDirectory && extLower == "nxvault") {
+                { onDecryptNxVault(target) }
+            } else null,
             onProperties = { onOpenDeepProperties(target) },
             onDelete = { onDeleteSingle(target) },
         )

@@ -230,4 +230,55 @@ class GitHubAutoUpdaterRobolectricTest {
 
         updater.clearCachedUpdates()
     }
+
+    @Test
+    fun `downloadAndVerify rejects empty sha256 and tampered apk payload`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val payload = "PK\u0003\u0004valid-payload".toByteArray()
+        val client = buildClient { req ->
+            when {
+                req.url.encodedPath.endsWith(".apk.sha256") -> jsonResponse(req, 404, "missing")
+                req.url.encodedPath.endsWith(".apk") -> bytesResponse(req, 200, payload)
+                else -> jsonResponse(req, 404, "{}")
+            }
+        }
+        val updater = GitHubAutoUpdater(
+            context = context,
+            currentVersionCode = 10000,
+            currentVersionName = "1.0.0",
+            customClient = client,
+        )
+        updater.clearCachedUpdates()
+
+        val release = com.nexo.filemanager.core.versioning.ChannelReleaseInfo(
+            versionName = "2.9.9",
+            versionCode = 29900,
+            minimumSupportedVersionCode = 10000,
+            releaseDate = "2026-12-14",
+            tag = "v2.9.9",
+            status = "released",
+            apkName = "nexo-file-stable-2.9.9.apk",
+            sha256 = "",
+        )
+        val noShaAvail = UpdateStatus.UpdateAvailable(
+            channel = UpdateChannel.STABLE,
+            release = release,
+            downloadUrl = "https://github.com/nguyenthanhan12062001/NexoFM/releases/download/v2.9.9/nexo-file-stable-2.9.9.apk",
+            expectedSha256 = "",
+            isMandatory = false,
+            notes = "",
+            expectedSizeBytes = payload.size.toLong(),
+            releaseUrl = "https://github.com/nguyenthanhan12062001/NexoFM/releases/tag/v2.9.9",
+        )
+        val missingRes = updater.downloadAndVerify(noShaAvail)
+        assertTrue(missingRes is UpdateStatus.Error)
+        assertTrue((missingRes as UpdateStatus.Error).message.contains("SHA-256", ignoreCase = true))
+
+        val badShaAvail = noShaAvail.copy(expectedSha256 = "0".repeat(64))
+        val mismatchRes = updater.downloadAndVerify(badShaAvail)
+        assertTrue(mismatchRes is UpdateStatus.Error)
+        assertTrue((mismatchRes as UpdateStatus.Error).message.contains("mismatch", ignoreCase = true))
+
+        updater.clearCachedUpdates()
+    }
 }

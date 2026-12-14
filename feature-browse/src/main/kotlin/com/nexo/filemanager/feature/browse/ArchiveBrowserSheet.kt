@@ -29,7 +29,6 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Unarchive
@@ -42,7 +41,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -64,29 +62,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.nexo.filemanager.core.format.ByteSizeFormatter
+import com.nexo.filemanager.core.archive.ArchiveDisplayNode
 import com.nexo.filemanager.core.model.ArchiveEntry
 import com.nexo.filemanager.designsystem.R
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import java.util.Locale
 
-private data class ZipDisplayNode(
-    val name: String,
-    val entryPath: String,
-    val isDirectory: Boolean,
-    val sizeBytes: Long,
-    val sourceEntry: ArchiveEntry?,
-)
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ArchiveBrowserSheet(
-    archivePath: String,
+    state: ArchiveViewerUiState,
     archiveName: String,
-    entries: List<ArchiveEntry>,
-    isLoading: Boolean,
     currentBrowsePath: String,
-    recentDestinations: List<String>,
+    recentDestinations: StableStringList,
     clipboardCount: Int,
     onDismiss: () -> Unit,
     onOpenEntry: (ArchiveEntry) -> Unit,
@@ -96,6 +84,9 @@ fun ArchiveBrowserSheet(
     onCopyOrMoveInsideZip: (selectedPaths: List<String>, sourceSubPath: String, targetFolderInZip: String, isMove: Boolean) -> Unit,
     onPasteClipboardIntoZip: (targetFolderInZip: String) -> Unit,
 ) {
+    val archivePath = state.archivePath
+    val listing = state.listing
+    val isLoading = state.isLoading
     val isZip = remember(archivePath) { archivePath.lowercase(Locale.ROOT).endsWith(".zip") }
     var currentSubPath by remember(archivePath) { mutableStateOf("") }
     var selectedPaths by remember(archivePath) { mutableStateOf<Set<String>>(emptySet()) }
@@ -111,11 +102,8 @@ fun ArchiveBrowserSheet(
         }
     }
 
-    val visibleNodes = remember(entries, currentSubPath) {
-        buildArchiveFolderChildren(entries, currentSubPath)
-    }
-    val allFoldersInZip = remember(entries) {
-        collectAllFoldersInZip(entries)
+    val visibleNodes = remember(listing, currentSubPath) {
+        listing.childrenOf(currentSubPath)
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -195,7 +183,7 @@ fun ArchiveBrowserSheet(
 
             HorizontalDivider()
 
-            if (entries.isEmpty() && isLoading) {
+            if (listing.totalEntryCount == 0 && isLoading) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -221,7 +209,7 @@ fun ArchiveBrowserSheet(
                         .weight(1f, fill = false),
                 ) {
                     if (currentSubPath.isNotEmpty()) {
-                        item(key = "__zip_parent__") {
+                        item(key = "__zip_parent__", contentType = "archive_parent") {
                             ListItem(
                                 headlineContent = { Text(stringResource(R.string.zip_up_folder), fontWeight = FontWeight.Medium) },
                                 leadingContent = {
@@ -240,61 +228,37 @@ fun ArchiveBrowserSheet(
                             )
                         }
                     }
-                    items(visibleNodes, key = { it.entryPath }) { node ->
+                    items(
+                        items = visibleNodes,
+                        key = { it.entryPath },
+                        contentType = { if (it.isDirectory) "archive_folder" else "archive_file" },
+                    ) { node ->
                         val isSelected = node.entryPath in selectedPaths
-                        ListItem(
-                            headlineContent = {
-                                Text(
-                                    text = node.name,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    fontWeight = if (node.isDirectory) FontWeight.SemiBold else FontWeight.Normal,
-                                )
-                            },
-                            supportingContent = {
-                                Text(
-                                    text = if (node.isDirectory) stringResource(R.string.folder_label) else ByteSizeFormatter.format(node.sizeBytes),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            },
-                            leadingContent = {
-                                Icon(
-                                    imageVector = if (node.isDirectory) Icons.Rounded.FolderOpen else Icons.Rounded.Description,
-                                    contentDescription = null,
-                                    tint = if (node.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            },
-                            trailingContent = if (isZip) {
-                                {
-                                    Checkbox(
-                                        checked = isSelected,
-                                        onCheckedChange = { checked ->
-                                            selectedPaths = if (checked) selectedPaths + node.entryPath else selectedPaths - node.entryPath
-                                        },
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("zip_checkbox_${node.name}"),
-                                    )
+                        ArchiveNodeRow(
+                            node = node,
+                            isZip = isZip,
+                            isSelected = isSelected,
+                            onToggleSelect = { checked ->
+                                selectedPaths = if (checked) {
+                                    selectedPaths + node.entryPath
+                                } else {
+                                    selectedPaths - node.entryPath
                                 }
-                            } else null,
-                            modifier = Modifier
-                                .combinedClickable(
-                                    onClick = {
-                                        if (isZip && selectedPaths.isNotEmpty()) {
-                                            selectedPaths = if (isSelected) selectedPaths - node.entryPath else selectedPaths + node.entryPath
-                                        } else if (node.isDirectory) {
-                                            currentSubPath = node.entryPath.trimEnd('/')
-                                        } else {
-                                            node.sourceEntry?.let { onOpenEntry(it) }
-                                        }
-                                    },
-                                    onLongClick = {
-                                        if (isZip) {
-                                            selectedPaths = if (isSelected) selectedPaths - node.entryPath else selectedPaths + node.entryPath
-                                        }
-                                    },
-                                )
-                                .testTag("zip_row_${node.name}"),
+                            },
+                            onClick = {
+                                if (isZip && selectedPaths.isNotEmpty()) {
+                                    selectedPaths = if (isSelected) selectedPaths - node.entryPath else selectedPaths + node.entryPath
+                                } else if (node.isDirectory) {
+                                    currentSubPath = node.entryPath.trimEnd('/')
+                                } else {
+                                    node.sourceEntry?.let { onOpenEntry(it) }
+                                }
+                            },
+                            onLongClick = {
+                                if (isZip) {
+                                    selectedPaths = if (isSelected) selectedPaths - node.entryPath else selectedPaths + node.entryPath
+                                }
+                            },
                         )
                     }
                 }
@@ -368,7 +332,7 @@ fun ArchiveBrowserSheet(
         DestinationPickerDialog(
             title = stringResource(if (moveOut) R.string.zip_action_move_out else R.string.zip_action_copy_out),
             currentPath = currentBrowsePath,
-            recentDestinations = recentDestinations,
+            recentDestinations = recentDestinations.items,
             onDismiss = { pendingExtractOutMove = null },
             onBrowseAndPaste = {
                 val chosen = selectedPaths.toList()
@@ -388,7 +352,7 @@ fun ArchiveBrowserSheet(
     pendingInsideMove?.let { isMove ->
         ZipFolderPickerDialog(
             title = stringResource(if (isMove) R.string.zip_action_move_inside else R.string.zip_action_copy_inside),
-            folders = allFoldersInZip,
+            folders = listing.allFolders,
             currentFolder = currentSubPath,
             onDismiss = { pendingInsideMove = null },
             onConfirm = { targetFolder ->
@@ -430,6 +394,58 @@ fun ArchiveBrowserSheet(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ArchiveNodeRow(
+    node: ArchiveDisplayNode,
+    isZip: Boolean,
+    isSelected: Boolean,
+    onToggleSelect: (Boolean) -> Unit,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    ListItem(
+        headlineContent = {
+            Text(
+                text = node.name,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontWeight = if (node.isDirectory) FontWeight.SemiBold else FontWeight.Normal,
+            )
+        },
+        supportingContent = {
+            Text(
+                text = if (node.isDirectory) stringResource(R.string.folder_label) else node.sizeLabel,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        },
+        leadingContent = {
+            Icon(
+                imageVector = if (node.isDirectory) Icons.Rounded.FolderOpen else Icons.Rounded.Description,
+                contentDescription = null,
+                tint = if (node.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        trailingContent = if (isZip) {
+            {
+                Checkbox(
+                    checked = isSelected,
+                    onCheckedChange = onToggleSelect,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("zip_checkbox_${node.name}"),
+                )
+            }
+        } else null,
+        modifier = Modifier
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
+            .testTag("zip_row_${node.name}"),
+    )
+}
+
 @Composable
 private fun ZipFolderPickerDialog(
     title: String,
@@ -452,7 +468,7 @@ private fun ZipFolderPickerDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
-                    item(key = "__zip_root_target__") {
+                    item(key = "__zip_root_target__", contentType = "zip_folder_root") {
                         val isPicked = selectedFolder.isEmpty() && customFolder.isBlank()
                         ListItem(
                             headlineContent = { Text(stringResource(R.string.zip_root_label), fontWeight = if (isPicked) FontWeight.Bold else FontWeight.Normal) },
@@ -469,7 +485,7 @@ private fun ZipFolderPickerDialog(
                             },
                         )
                     }
-                    items(folders, key = { it }) { folderPath ->
+                    items(folders, key = { it }, contentType = { "zip_folder_target" }) { folderPath ->
                         val isPicked = selectedFolder == folderPath && customFolder.isBlank()
                         ListItem(
                             headlineContent = { Text("/$folderPath", maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -512,67 +528,4 @@ private fun ZipFolderPickerDialog(
             }
         },
     )
-}
-
-private fun buildArchiveFolderChildren(
-    allEntries: List<ArchiveEntry>,
-    subPath: String,
-): List<ZipDisplayNode> {
-    val cleanPrefix = subPath.trim('/').let { if (it.isEmpty()) "" else "$it/" }
-    val folderMap = LinkedHashMap<String, ZipDisplayNode>()
-    val files = ArrayList<ZipDisplayNode>()
-
-    for (entry in allEntries) {
-        val normPath = entry.path.replace('\\', '/').trimStart('/')
-        if (normPath.isEmpty()) continue
-        if (cleanPrefix.isNotEmpty() && !normPath.startsWith(cleanPrefix)) continue
-        val remainder = normPath.removePrefix(cleanPrefix).trimEnd('/')
-        if (remainder.isEmpty()) continue
-
-        val slashIdx = remainder.indexOf('/')
-        if (slashIdx >= 0 || entry.isDirectory) {
-            val childFolderName = if (slashIdx >= 0) remainder.substring(0, slashIdx) else remainder
-            val childFolderPath = "$cleanPrefix$childFolderName/"
-            if (!folderMap.containsKey(childFolderName)) {
-                folderMap[childFolderName] = ZipDisplayNode(
-                    name = childFolderName,
-                    entryPath = childFolderPath,
-                    isDirectory = true,
-                    sizeBytes = 0L,
-                    sourceEntry = if (slashIdx < 0 && entry.isDirectory) entry else null,
-                )
-            }
-        } else {
-            files.add(
-                ZipDisplayNode(
-                    name = remainder,
-                    entryPath = normPath,
-                    isDirectory = false,
-                    sizeBytes = entry.sizeBytes,
-                    sourceEntry = entry,
-                )
-            )
-        }
-    }
-
-    val sortedFolders = folderMap.values.sortedBy { it.name.lowercase(Locale.ROOT) }
-    val sortedFiles = files.sortedBy { it.name.lowercase(Locale.ROOT) }
-    return sortedFolders + sortedFiles
-}
-
-private fun collectAllFoldersInZip(allEntries: List<ArchiveEntry>): List<String> {
-    val set = sortedSetOf<String>()
-    for (entry in allEntries) {
-        val norm = entry.path.replace('\\', '/').trim('/')
-        if (norm.isEmpty()) continue
-        val parts = norm.split('/')
-        val folderLimit = if (entry.isDirectory) parts.size else (parts.size - 1)
-        val acc = StringBuilder()
-        for (i in 0 until folderLimit) {
-            if (i > 0) acc.append('/')
-            acc.append(parts[i])
-            set.add(acc.toString())
-        }
-    }
-    return set.toList()
 }

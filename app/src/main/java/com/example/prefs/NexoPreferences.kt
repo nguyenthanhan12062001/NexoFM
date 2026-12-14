@@ -100,13 +100,15 @@ data class NexoAppPreferences(
     val securityQuestion: String = "",
     val securityAnswerHash: String = "",
     val vaultPaths: Set<String> = emptySet(),
+    val vaultAutoLockTimeoutMinutes: Int = 5,
     val lanConnections: List<LanConnectionConfig> = emptyList(),
 
-    // 6. Plugin System & Web Server
+    // 6. Plugin System, Web Server & Feature Flags
     val disabledPluginIds: Set<String> = emptySet(),
     val websiteProfiles: List<WebsiteProfile> = emptyList(),
     val activeWebsiteProfileId: String = "",
     val webServerWasRunning: Boolean = false,
+    val featureFlagOverrides: Map<String, Boolean> = emptyMap(),
 )
 
 class NexoPreferencesRepository(private val context: Context) {
@@ -207,13 +209,15 @@ class NexoPreferencesRepository(private val context: Context) {
         val SECURITY_QUESTION = stringPreferencesKey("security_question")
         val SECURITY_ANSWER_HASH = stringPreferencesKey("security_answer_hash")
         val VAULT_PATHS = stringSetPreferencesKey("vault_paths")
+        val VAULT_AUTO_LOCK_MINUTES = intPreferencesKey("vault_auto_lock_minutes")
         val LAN_CONNECTIONS_JSON = stringPreferencesKey("lan_connections_json")
 
-        // Plugin System & Web Server keys
+        // Plugin System, Web Server & Feature Flags keys
         val DISABLED_PLUGIN_IDS = stringSetPreferencesKey("disabled_plugin_ids")
         val WEBSITE_PROFILES_JSON = stringPreferencesKey("website_profiles_json")
         val ACTIVE_WEBSITE_PROFILE_ID = stringPreferencesKey("active_website_profile_id")
         val WEB_SERVER_WAS_RUNNING = booleanPreferencesKey("web_server_was_running")
+        val FEATURE_FLAG_OVERRIDES_JSON = stringPreferencesKey("feature_flag_overrides_json")
     }
 
     fun readStartupSnapshot(): StartupPrefsSnapshot {
@@ -363,11 +367,13 @@ class NexoPreferencesRepository(private val context: Context) {
             securityQuestion = prefs[Keys.SECURITY_QUESTION] ?: "",
             securityAnswerHash = prefs[Keys.SECURITY_ANSWER_HASH] ?: "",
             vaultPaths = prefs[Keys.VAULT_PATHS] ?: emptySet(),
+            vaultAutoLockTimeoutMinutes = prefs[Keys.VAULT_AUTO_LOCK_MINUTES] ?: 5,
             lanConnections = decodeLanConnections(prefs[Keys.LAN_CONNECTIONS_JSON].orEmpty()),
             disabledPluginIds = prefs[Keys.DISABLED_PLUGIN_IDS] ?: emptySet(),
             websiteProfiles = decodeWebsiteProfiles(prefs[Keys.WEBSITE_PROFILES_JSON].orEmpty()),
             activeWebsiteProfileId = prefs[Keys.ACTIVE_WEBSITE_PROFILE_ID] ?: "",
             webServerWasRunning = prefs[Keys.WEB_SERVER_WAS_RUNNING] ?: false,
+            featureFlagOverrides = decodeFeatureFlags(prefs[Keys.FEATURE_FLAG_OVERRIDES_JSON].orEmpty()),
         ).also(::syncStartupCache)
     }
 
@@ -549,6 +555,16 @@ class NexoPreferencesRepository(private val context: Context) {
             prefs[Keys.VAULT_PATHS] = current - path
         }
     }
+    suspend fun setVaultAutoLockTimeoutMinutes(minutes: Int) {
+        context.nexoDataStore.edit { it[Keys.VAULT_AUTO_LOCK_MINUTES] = minutes }
+    }
+    suspend fun setFeatureFlagOverride(flagId: String, enabled: Boolean) {
+        context.nexoDataStore.edit { prefs ->
+            val existing = decodeFeatureFlags(prefs[Keys.FEATURE_FLAG_OVERRIDES_JSON].orEmpty()).toMutableMap()
+            existing[flagId] = enabled
+            prefs[Keys.FEATURE_FLAG_OVERRIDES_JSON] = runCatching { jsonCodec.encodeToString(existing) }.getOrDefault("{}")
+        }
+    }
     suspend fun saveLanConnections(list: List<LanConnectionConfig>) {
         val encoded = runCatching { jsonCodec.encodeToString(list) }.getOrDefault("[]")
         context.nexoDataStore.edit { it[Keys.LAN_CONNECTIONS_JSON] = encoded }
@@ -621,16 +637,43 @@ class NexoPreferencesRepository(private val context: Context) {
         return runCatching { jsonCodec.decodeFromString<List<WebsiteProfile>>(raw) }.getOrDefault(emptyList())
     }
 
-    suspend fun clearAll() {
+    private fun decodeFeatureFlags(raw: String): Map<String, Boolean> {
+        if (raw.isBlank()) return emptyMap()
+        return runCatching { jsonCodec.decodeFromString<Map<String, Boolean>>(raw) }.getOrDefault(emptyMap())
+    }
+
+    suspend fun clearAll(preserveVaultAndLock: Boolean = false) {
         context.getSharedPreferences(LOCALE_PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .remove(LOCALE_PREF_KEY)
             .apply()
+        val keepAppLock = if (preserveVaultAndLock) {
+            startupPrefs.getBoolean(StartupKeys.APP_LOCK_ENABLED, false)
+        } else false
         startupPrefs.edit()
             .clear()
             .putBoolean(StartupKeys.CACHE_PRIMED, true)
+            .putBoolean(StartupKeys.APP_LOCK_ENABLED, keepAppLock)
             .apply()
-        context.nexoDataStore.edit { it.clear() }
+        context.nexoDataStore.edit { prefs ->
+            val savedVault = prefs[Keys.VAULT_PATHS]
+            val savedAppLock = prefs[Keys.APP_LOCK_ENABLED]
+            val savedBiometric = prefs[Keys.BIOMETRIC_UNLOCK_ENABLED]
+            val savedPin = prefs[Keys.PIN_HASH]
+            val savedQ = prefs[Keys.SECURITY_QUESTION]
+            val savedA = prefs[Keys.SECURITY_ANSWER_HASH]
+            val savedTimeout = prefs[Keys.VAULT_AUTO_LOCK_MINUTES]
+            prefs.clear()
+            if (preserveVaultAndLock) {
+                if (savedVault != null) prefs[Keys.VAULT_PATHS] = savedVault
+                if (savedAppLock != null) prefs[Keys.APP_LOCK_ENABLED] = savedAppLock
+                if (savedBiometric != null) prefs[Keys.BIOMETRIC_UNLOCK_ENABLED] = savedBiometric
+                if (savedPin != null) prefs[Keys.PIN_HASH] = savedPin
+                if (savedQ != null) prefs[Keys.SECURITY_QUESTION] = savedQ
+                if (savedA != null) prefs[Keys.SECURITY_ANSWER_HASH] = savedA
+                if (savedTimeout != null) prefs[Keys.VAULT_AUTO_LOCK_MINUTES] = savedTimeout
+            }
+        }
     }
 
     companion object {

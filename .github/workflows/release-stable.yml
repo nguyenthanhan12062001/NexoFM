@@ -10,6 +10,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 concurrency:
   group: nexo-release-stable
@@ -72,3 +74,8 @@ jobs:
             --title "Nexo File ${TAG} (Stable)" \
             --notes "Stable Release ${TAG} (versionCode: ${{ needs.validate-and-build.outputs.version_code }})\n\nSHA-256: \`${SHA}\`" \
             --latest
+
+      - name: Attest APK Build Provenance
+        uses: actions/attest-build-provenance@v1
+        with:
+          subject-path: "dist/${{ needs.validate-and-build.outputs.apk_name }}"

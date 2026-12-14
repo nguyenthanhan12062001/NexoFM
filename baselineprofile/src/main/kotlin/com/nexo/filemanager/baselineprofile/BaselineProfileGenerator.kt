@@ -64,11 +64,26 @@ class BaselineProfileGenerator {
                 device.waitForIdle()
             }
 
-            // 3. Exercise ZIP / Archive creation or inspection menu path if selectable.
+            // 3. Exercise ZIP / Archive browsing or view-mode dialogs if present on device.
             device.findObject(By.res("browse_view_mode_button"))?.let {
                 it.click()
                 device.waitForIdle()
                 device.pressBack()
+            }
+            val zipEntry = device.findObject(By.textEndsWith(".zip"))
+                ?: device.findObject(By.textEndsWith(".apk"))
+            zipEntry?.let { archiveRow ->
+                archiveRow.click()
+                device.waitForIdle()
+                device.findObject(By.textContains("Browse"))?.let { browseBtn ->
+                    browseBtn.click()
+                    device.wait(Until.hasObject(By.res("zip_extract_all_button")), 3_000)
+                    device.findObject(By.scrollable(true))?.let { zipList ->
+                        zipList.fling(Direction.DOWN)
+                        device.waitForIdle()
+                    }
+                    device.pressBack()
+                }
             }
 
             // 4. Navigate to Search tab and run a lightweight query.

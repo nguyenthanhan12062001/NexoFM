@@ -190,6 +190,12 @@ class NexoIndexDatabase(
         }
     }
 
+    internal suspend fun <T> withExternalWrite(block: (SQLiteConnection) -> T): T =
+        withWriteRecovery { conn -> block(conn) }
+
+    internal suspend fun <T> withExternalRead(block: (SQLiteConnection) -> T): T =
+        withReadRecovery { conn -> block(conn) }
+
     private suspend inline fun <T> withWriteRecovery(crossinline block: (SQLiteConnection) -> T): T {
         ensureInitialized()
         return dbMutex.withLock {

@@ -1,4 +1,3 @@
-import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 import groovy.json.JsonSlurper
 
 plugins {
@@ -6,7 +5,6 @@ plugins {
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.google.devtools.ksp)
-  alias(libs.plugins.google.services)
   alias(libs.plugins.androidx.baselineprofile)
 }
 
@@ -125,8 +123,6 @@ android {
     }
   }
 }
-
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
 composeCompiler {
   stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("stability_config.conf"))

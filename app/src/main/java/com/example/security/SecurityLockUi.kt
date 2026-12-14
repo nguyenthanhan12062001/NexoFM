@@ -699,3 +699,108 @@ fun SafeVaultModal(
         }
     }
 }
+
+@Composable
+fun NxVaultPassphraseDialog(
+    fileName: String,
+    isEncryptMode: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (passphrase: String) -> Unit,
+) {
+    BackHandler(onBack = onDismiss)
+    var passphrase by remember { mutableStateOf("") }
+    var confirmPassphrase by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val shortErr = stringResource(DesignR.string.nxvault_passphrase_short)
+    val mismatchErr = stringResource(DesignR.string.nxvault_passphrase_mismatch)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = stringResource(
+                    if (isEncryptMode) DesignR.string.nxvault_encrypt_title else DesignR.string.nxvault_decrypt_title
+                ),
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = fileName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                OutlinedTextField(
+                    value = passphrase,
+                    onValueChange = {
+                        passphrase = it
+                        errorMsg = null
+                    },
+                    label = { Text(stringResource(DesignR.string.nxvault_passphrase_hint)) },
+                    singleLine = true,
+                    visualTransformation = if (showPassword) VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    trailingIcon = {
+                        IconButton(onClick = { showPassword = !showPassword }) {
+                            Icon(
+                                if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = stringResource(DesignR.string.cd_toggle_visibility),
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("nxvault_passphrase_input"),
+                )
+                if (isEncryptMode) {
+                    OutlinedTextField(
+                        value = confirmPassphrase,
+                        onValueChange = {
+                            confirmPassphrase = it
+                            errorMsg = null
+                        },
+                        label = { Text(stringResource(DesignR.string.nxvault_passphrase_confirm)) },
+                        singleLine = true,
+                        visualTransformation = if (showPassword) VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("nxvault_passphrase_confirm_input"),
+                    )
+                }
+                errorMsg?.let { msg ->
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    when {
+                        passphrase.length < 4 -> errorMsg = shortErr
+                        isEncryptMode && passphrase != confirmPassphrase -> errorMsg = mismatchErr
+                        else -> onConfirm(passphrase)
+                    }
+                },
+                modifier = Modifier.testTag("nxvault_confirm_button"),
+            ) {
+                Text(stringResource(DesignR.string.action_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(DesignR.string.action_cancel))
+            }
+        },
+    )
+}
+

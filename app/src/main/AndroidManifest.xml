@@ -84,6 +84,11 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <service
+            android:name="com.nexo.filemanager.fileaccess.ArchiveIsolationService"
+            android:exported="false"
+            android:process=":archive" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

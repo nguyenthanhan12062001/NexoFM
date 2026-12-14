@@ -90,22 +90,16 @@ import com.example.security.RecoverPinDialog
 import com.example.security.SafeVaultModal
 import com.example.security.SecurityLockOverlay
 import com.example.security.SetupPinWizardDialog
-import com.nexo.filemanager.core.model.FileCategory
+import com.example.ui.GlobalBrowseAndSearchOverlaysHost
+import com.example.ui.PluginDisabledModalSyncHost
+import com.nexo.filemanager.core.features.NexoFeatureFlagCatalog
 import com.nexo.filemanager.core.model.FileEntry
 import com.nexo.filemanager.designsystem.R as DesignR
 import com.nexo.filemanager.designsystem.components.NexoBrandMark
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.NexoTheme
-import com.nexo.filemanager.feature.browse.ArchiveBrowserSheet
-import com.nexo.filemanager.feature.browse.ArchivePasswordPromptDialog
 import com.nexo.filemanager.feature.browse.BrowseScreen
-import com.nexo.filemanager.feature.browse.DeepPropertiesDialog
-import com.nexo.filemanager.feature.browse.DestinationPickerDialog
-import com.nexo.filemanager.feature.browse.EntryContextMenuSheet
-import com.nexo.filemanager.feature.browse.ExtractActionDialog
 import com.nexo.filemanager.core.plugin.BuiltInPluginIds
-import com.nexo.filemanager.feature.browse.RichFileViewerDialog
-import com.nexo.filemanager.feature.browse.TextPromptDialog
 import com.nexo.filemanager.feature.home.HomeScreen
 import com.nexo.filemanager.feature.home.LanClientsModal
 import com.nexo.filemanager.feature.home.PluginCenterModal
@@ -377,6 +371,15 @@ class MainActivity : FragmentActivity() {
                             onDeletePaths = { viewModel.deleteAnalyzerPaths(it) },
                             onCleanAllDuplicates = { viewModel.cleanAllDuplicates() },
                             onCleanEmptyFolders = { viewModel.cleanEmptyFolders() },
+                            showCleanupAction = viewModel.isFlagEnabled(
+                                NexoFeatureFlagCatalog.FLAG_CONFIRMED_CLEANUP,
+                                prefs.featureFlagOverrides,
+                            ),
+                            onOpenCleanup = {
+                                if (analyzerSnapshot.isScanning) viewModel.cancelStorageAnalysis()
+                                showStorageAnalyzer = false
+                                viewModel.openCleanupModal()
+                            },
                             onDismiss = {
                                 if (analyzerSnapshot.isScanning) viewModel.cancelStorageAnalysis()
                                 showStorageAnalyzer = false
@@ -507,6 +510,11 @@ class MainActivity : FragmentActivity() {
         viewModel.handleIncomingIntent(intent)
     }
 
+    override fun onPause() {
+        super.onPause()
+        viewModel.onAppBackgrounded()
+    }
+
     override fun onResume() {
         super.onResume()
         viewModel.onAppResumed()
@@ -545,27 +553,6 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-@Composable
-private fun PluginDisabledModalSyncHost(
-    pluginRecordsFlow: kotlinx.coroutines.flow.StateFlow<List<com.nexo.filemanager.core.plugin.PluginRecord>>,
-    onDisableStorageAnalyzer: () -> Unit,
-    onDisableWifiTransfer: () -> Unit,
-    onDisableLanClients: () -> Unit,
-    onDisableAppManager: () -> Unit,
-    onDisableSafeVault: () -> Unit,
-    onDisableWebServer: () -> Unit,
-) {
-    val pluginRecords by pluginRecordsFlow.collectAsStateWithLifecycle()
-    LaunchedEffect(pluginRecords) {
-        val disabled = pluginRecords.filterNot { it.enabled }.map { it.metadata.id }.toSet()
-        if (BuiltInPluginIds.STORAGE_ANALYZER in disabled) onDisableStorageAnalyzer()
-        if (BuiltInPluginIds.WIFI_TRANSFER in disabled) onDisableWifiTransfer()
-        if (BuiltInPluginIds.LAN_CLIENT in disabled) onDisableLanClients()
-        if (BuiltInPluginIds.APP_MANAGER in disabled) onDisableAppManager()
-        if (BuiltInPluginIds.SAFE_VAULT in disabled) onDisableSafeVault()
-        if (BuiltInPluginIds.WEB_SERVER in disabled) onDisableWebServer()
-    }
-}
 
 @Composable
 private fun MainAppShell(
@@ -831,6 +818,7 @@ private fun MainAppShell(
                     composable<NexoRoute.Home> {
                         val homeState by viewModel.homeState.collectAsStateWithLifecycle()
                         val analyzerSnapshot by viewModel.analyzerSnapshot.collectAsStateWithLifecycle()
+                        val appPrefs by viewModel.appPrefs.collectAsStateWithLifecycle()
                         HomeScreen(
                             state = homeState,
                             onOpenVolume = { vol ->
@@ -888,6 +876,11 @@ private fun MainAppShell(
                             totalAnalyzedBytes = analyzerSnapshot.totalScannedBytes,
                             isAnalyzingBreakdown = analyzerSnapshot.isScanning,
                             onLoadStorageBreakdown = { viewModel.runStorageAnalysis(forceFullScan = false) },
+                            showCleanupAction = viewModel.isFlagEnabled(
+                                NexoFeatureFlagCatalog.FLAG_CONFIRMED_CLEANUP,
+                                appPrefs.featureFlagOverrides,
+                            ),
+                            onOpenCleanup = { viewModel.openCleanupModal() },
                             indexProgressFlow = viewModel.sampledIndexProgress,
                         )
                     }
@@ -977,6 +970,8 @@ private fun MainAppShell(
                             onCompareDualPanes = { viewModel.compareDualPanes() },
                             onDismissFolderDiff = { viewModel.dismissFolderDiff() },
                             onCopyMissingDiffItems = { toRight -> viewModel.copyMissingDiffItems(toRight) },
+                            onEncryptToNxVault = { viewModel.promptEncryptToNxVault(it) },
+                            onDecryptNxVault = { viewModel.promptDecryptNxVault(it) },
                         )
                     }
 
@@ -1011,11 +1006,18 @@ private fun MainAppShell(
                         val tasksState by viewModel.tasksState.collectAsStateWithLifecycle()
                         val trashCount by viewModel.trashCount.collectAsStateWithLifecycle()
                         val appPrefs by viewModel.appPrefs.collectAsStateWithLifecycle()
+                        val journalRecords by viewModel.journalRecords.collectAsStateWithLifecycle()
                         TasksScreen(
                             tasks = tasksState,
                             trashItemCount = trashCount,
                             showDiscoveryCoachmark = onboardingCompleted && "tasks" !in discoveredFeatures,
                             confirmBeforeCancel = appPrefs.confirmBeforeCancel,
+                            journalRecords = journalRecords,
+                            showUndoJournal = viewModel.isFlagEnabled(
+                                NexoFeatureFlagCatalog.FLAG_FILE_OPS_UNDO_JOURNAL,
+                                appPrefs.featureFlagOverrides,
+                            ),
+                            onUndoJournalRecord = { viewModel.undoJournalRecord(it) },
                             onPauseTask = { viewModel.orchestrator.pause(it) },
                             onResumeTask = { viewModel.orchestrator.resume(it) },
                             onCancelTask = { viewModel.orchestrator.cancel(it) },
@@ -1133,6 +1135,14 @@ private fun MainAppShell(
                             onRefreshStorageBreakdown = { viewModel.refreshStorageBreakdown() },
                             onClearStorageCategory = { viewModel.clearStorageCategory(it) },
                             onClearAllRegenerableCaches = { viewModel.clearAllRegenerableCaches() },
+                            onSetVaultAutoLockTimeout = { viewModel.setVaultAutoLockTimeoutMinutes(it) },
+                            onToggleFeatureFlag = { flagId, enabled -> viewModel.setFeatureFlag(flagId, enabled) },
+                            onRunDiagnosticsBenchmark = { viewModel.runDiagnosticsBenchmark() },
+                            onShareDiagnosticsReport = { viewModel.shareFile(it) },
+                            onLoadLicenses = { viewModel.loadOpenSourceLicenses() },
+                            onWipeDeviceWithOptions = { includeSafeVault ->
+                                viewModel.wipeAllAppData(includeSafeVault = includeSafeVault)
+                            },
                             indexProgressFlow = viewModel.sampledIndexProgress,
                             storageBreakdownFlow = viewModel.storageBreakdown,
                         )
@@ -1150,237 +1160,4 @@ private fun MainAppShell(
     }
 }
 
-@Composable
-private fun GlobalBrowseAndSearchOverlaysHost(
-    viewModel: NexoMainViewModel,
-    searchContextEntry: FileEntry?,
-    onClearSearchContextEntry: () -> Unit,
-    onNavigateToBrowse: () -> Unit,
-) {
-    val overlayState by viewModel.browseOverlayState.collectAsStateWithLifecycle()
-    var searchRenameTarget by remember { mutableStateOf<FileEntry?>(null) }
-    var searchPendingTransfer by remember { mutableStateOf<Pair<FileEntry, Boolean>?>(null) }
-    var globalExtractDestArchivePath by remember { mutableStateOf<String?>(null) }
 
-    // Global file preview & archive/properties modals usable across Home, Browse, and Search
-    overlayState.previewEntry?.let { previewTarget ->
-        val browseListState by viewModel.browseListState.collectAsStateWithLifecycle()
-        val searchState by viewModel.searchState.collectAsStateWithLifecycle()
-        val siblingImages = remember(browseListState.entries, searchState.results, previewTarget.path) {
-            val browseImages = browseListState.entries.filter { it.category == FileCategory.IMAGES }
-            if (browseImages.any { it.path == previewTarget.path }) {
-                browseImages
-            } else {
-                val searchImages = searchState.results.filter { it.category == FileCategory.IMAGES }
-                if (searchImages.any { it.path == previewTarget.path }) searchImages else listOf(previewTarget)
-            }
-        }
-        val isMarkdown = previewTarget.extension.lowercase() in setOf("md", "markdown")
-        RichFileViewerDialog(
-            entry = previewTarget,
-            siblingImages = siblingImages,
-            initialText = overlayState.previewTextContent,
-            hexContent = overlayState.previewHexContent,
-            keyStoreResult = overlayState.previewKeyStoreResult,
-            selectedCharset = overlayState.previewCharset,
-            isMarkdownMode = isMarkdown,
-            isEditMode = overlayState.previewOpenInEditMode,
-            onChangeCharset = { e, c -> viewModel.changePreviewCharset(e, c) },
-            onSaveText = { e, txt, c -> viewModel.saveEditedTextFile(e, txt, c) },
-            onInspectKeyStore = { e, pwd -> viewModel.inspectKeyStoreFile(e, pwd) },
-            onLoadHex = { viewModel.loadHexPreview(it) },
-            onCopyText = { viewModel.copyPathToClipboard(it) },
-            onOpenWithSystem = { viewModel.openWithSystem(it) },
-            onShare = { viewModel.shareEntry(it) },
-            onClose = { viewModel.dismissPreview() },
-        )
-    }
-
-    overlayState.pendingPasswordArchivePath?.let { archPath ->
-        ArchivePasswordPromptDialog(
-            archiveName = archPath.substringAfterLast('/'),
-            onDismiss = { viewModel.dismissArchivePasswordPrompt() },
-            onSubmit = { viewModel.submitArchivePassword(it) },
-        )
-    }
-
-    overlayState.pendingArchiveActionEntry?.let { target ->
-        val isApkPkg = target.extension.lowercase() in setOf("apk", "apks", "xapk")
-        val defaultHereDir = target.parentPath.ifBlank { viewModel.currentBrowsePath() }
-        ExtractActionDialog(
-            archiveEntry = target,
-            isApkPackage = isApkPkg,
-            onInstallApk = if (isApkPkg) {
-                {
-                    viewModel.dismissArchiveActionPrompt()
-                    viewModel.openWithSystem(target)
-                }
-            } else null,
-            onDismiss = { viewModel.dismissArchiveActionPrompt() },
-            onExtractHere = {
-                viewModel.dismissArchiveActionPrompt()
-                viewModel.extractArchive(target.path, defaultHereDir)
-            },
-            onExtractTo = {
-                viewModel.dismissArchiveActionPrompt()
-                globalExtractDestArchivePath = target.path
-            },
-            onBrowseContents = {
-                viewModel.dismissArchiveActionPrompt()
-                viewModel.browseArchiveContents(target)
-            },
-        )
-    }
-
-    globalExtractDestArchivePath?.let { archPath ->
-        val currentBrowsePath = viewModel.currentBrowsePath()
-        DestinationPickerDialog(
-            title = stringResource(DesignR.string.dialog_pick_extract_dir),
-            currentPath = currentBrowsePath,
-            recentDestinations = overlayState.recentDestinations,
-            onDismiss = { globalExtractDestArchivePath = null },
-            onBrowseAndPaste = {
-                viewModel.extractArchive(archPath, currentBrowsePath)
-                globalExtractDestArchivePath = null
-            },
-            onSelectDestination = { dest ->
-                viewModel.extractArchive(archPath, dest)
-                globalExtractDestArchivePath = null
-            },
-        )
-    }
-
-    overlayState.activeArchiveForViewing?.let { (archivePath, entries) ->
-        ArchiveBrowserSheet(
-            archivePath = archivePath,
-            archiveName = archivePath.substringAfterLast('/'),
-            entries = entries,
-            isLoading = overlayState.isLoadingArchive,
-            currentBrowsePath = viewModel.currentBrowsePath(),
-            recentDestinations = overlayState.recentDestinations,
-            clipboardCount = overlayState.clipboard?.count ?: 0,
-            onDismiss = { viewModel.dismissArchiveViewer() },
-            onOpenEntry = { entry -> viewModel.openArchiveEntry(archivePath, entry) },
-            onExtractAll = { viewModel.extractAllFromArchive(archivePath) },
-            onExtractSelected = { selectedPaths, stripPrefix, destDir, removeAfter ->
-                viewModel.extractSelectedFromArchive(archivePath, selectedPaths, stripPrefix, destDir, removeAfter)
-            },
-            onDeleteZipEntries = { selectedPaths ->
-                viewModel.deleteZipEntries(archivePath, selectedPaths)
-            },
-            onCopyOrMoveInsideZip = { selectedPaths, sourceSubPath, targetFolderInZip, isMove ->
-                viewModel.copyOrMoveInsideZip(archivePath, selectedPaths, sourceSubPath, targetFolderInZip, isMove)
-            },
-            onPasteClipboardIntoZip = { targetFolderInZip ->
-                viewModel.pasteClipboardIntoZip(archivePath, targetFolderInZip)
-            },
-        )
-    }
-
-    overlayState.deepPropertiesTarget?.let { target ->
-        val displayPrefs by viewModel.browseDisplayPrefs.collectAsStateWithLifecycle()
-        DeepPropertiesDialog(
-            target = target,
-            deepProps = overlayState.deepProperties,
-            isInVault = target.path in displayPrefs.vaultPaths,
-            showVaultAction = displayPrefs.isSafeVaultEnabled,
-            onComputeChecksums = { viewModel.computeEntryChecksums(it) },
-            onApplyChmod = { e, m -> viewModel.applyEntryChmod(e, m) },
-            onCopyText = { viewModel.copyPathToClipboard(it) },
-            onPinHomeShortcut = { viewModel.pinFolderShortcut(it) },
-            onToggleVault = { viewModel.toggleVaultEntry(it) },
-            onDismiss = { viewModel.dismissDeepProperties() },
-        )
-    }
-
-    searchContextEntry?.let { target ->
-        val displayPrefs by viewModel.browseDisplayPrefs.collectAsStateWithLifecycle()
-        val extLower = target.extension.lowercase()
-        val isArch = !target.isDirectory && (
-            target.category == FileCategory.ARCHIVES ||
-                extLower in setOf("zip", "7z", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "rar", "apk", "apks", "xapk")
-            )
-        EntryContextMenuSheet(
-            entry = target,
-            onDismiss = onClearSearchContextEntry,
-            onOpen = {
-                if (target.isDirectory) {
-                    viewModel.loadDirectory(target.path)
-                    onNavigateToBrowse()
-                } else {
-                    viewModel.openWithSystem(target)
-                }
-            },
-            onGoToFolder = {
-                viewModel.loadDirectory(target.parentPath)
-                onNavigateToBrowse()
-            },
-            onCopy = { searchPendingTransfer = target to false },
-            onMove = { searchPendingTransfer = target to true },
-            onCompress = {
-                val destDir = target.parentPath.ifBlank { viewModel.currentBrowsePath() }
-                viewModel.compressSelected(
-                    name = "${target.name}.zip",
-                    format = "ZIP",
-                    destDir = destDir,
-                    password = null,
-                    explicitSources = listOf(target.path),
-                )
-            },
-            onExtract = if (isArch) {
-                {
-                    onClearSearchContextEntry()
-                    viewModel.promptArchiveOrApkAction(target)
-                }
-            } else null,
-            onBrowseAsZip = if (isArch) {
-                {
-                    onClearSearchContextEntry()
-                    viewModel.browseArchiveContents(target)
-                }
-            } else null,
-            onRename = { searchRenameTarget = target },
-            onShare = { viewModel.shareEntry(target) },
-            onCopyPath = { viewModel.copyPathToClipboard(target.path) },
-            onPinFolder = { viewModel.togglePinFolder(target.path) },
-            isInVault = target.path in displayPrefs.vaultPaths,
-            showVaultAction = displayPrefs.isSafeVaultEnabled,
-            onPinHomeShortcut = { viewModel.pinFolderShortcut(target) },
-            onToggleVault = { viewModel.toggleVaultEntry(target) },
-            onProperties = { viewModel.loadDeepProperties(target) },
-            onDelete = { viewModel.deleteEntryToTrash(target) },
-        )
-    }
-
-    searchRenameTarget?.let { target ->
-        TextPromptDialog(
-            title = stringResource(DesignR.string.action_rename),
-            initialValue = target.name,
-            onDismiss = { searchRenameTarget = null },
-            onConfirm = { newName ->
-                if (newName.isNotBlank() && newName != target.name) {
-                    viewModel.renameEntry(target, newName)
-                }
-                searchRenameTarget = null
-            },
-        )
-    }
-
-    searchPendingTransfer?.let { (target, isMove) ->
-        DestinationPickerDialog(
-            title = if (isMove) stringResource(DesignR.string.action_move) else stringResource(DesignR.string.action_copy),
-            currentPath = target.parentPath.ifBlank { viewModel.currentBrowsePath() },
-            recentDestinations = overlayState.recentDestinations,
-            onDismiss = { searchPendingTransfer = null },
-            onBrowseAndPaste = {
-                viewModel.stageClipboardSingle(target, isMove)
-                searchPendingTransfer = null
-                onNavigateToBrowse()
-            },
-            onSelectDestination = { dest ->
-                viewModel.copyOrMoveSingle(target, dest, isMove)
-                searchPendingTransfer = null
-            },
-        )
-    }
-}

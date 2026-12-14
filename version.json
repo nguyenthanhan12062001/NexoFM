@@ -3,34 +3,50 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "2.17.0",
-    "versionCode": 21700,
+    "versionName": "2.18.0",
+    "versionCode": 21802,
     "minimumSupportedVersionCode": 10000,
-    "releaseDate": "2026-12-11",
-    "tag": "v2.17.0",
+    "releaseDate": "2026-12-14",
+    "tag": "v2.18.0",
     "status": "released",
-    "apkName": "nexo-file-stable-2.17.0.apk",
+    "apkName": "nexo-file-stable-2.18.0.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 2.17.0: Giới hạn chỉ hiển thị icon ứng dụng cho đúng thư mục gốc của package (cấp trực tiếp dưới Android/data và Android/obb), còn các thư mục con bên trong sẽ hiển thị icon thư mục chuẩn.",
-      "en": "Release 2.17.0: Restricted application icon rendering strictly to direct package root folders under Android/data and Android/obb, while nested subdirectories retain standard folder icons."
+      "vi": "Phiên bản 2.18.0: Cô lập tiến trình giải nén :archive, chỉ mục cây lưu trữ 10k mục O(1), tìm kiếm ngôn ngữ tự nhiên, Nhật ký Hoàn tác (Undo Journal), Dọn dẹp xác nhận trước (Confirmed Cleanup), vùng mã hóa AES-256-GCM .nxvault & tự động khóa Safe Vault, bảng chẩn đoán ẩn 7 lần chạm, Feature Flags, Giấy phép mã nguồn mở, Xóa dữ liệu theo mục và cổng kiểm tra kiến trúc module.",
+      "en": "Release 2.18.0: Isolated :archive worker process, O(1) 10k-entry Archive Tree Indexer, Natural Language Search, File Operations Undo Journal with preflight integrity checks, Confirmed Cleanup Scanner, portable AES-256-GCM .nxvault encryption & Safe Vault auto-lock timeout, 7-tap Diagnostics Benchmark, Feature Flags, Open Source Licenses viewer, Itemized Wipe dialog, hardened updater/StrictMode/backups, and CI architecture gates."
     }
   },
   "beta": {
-    "versionName": "2.18.0-beta.1",
-    "versionCode": 21801,
+    "versionName": "2.19.0-beta.1",
+    "versionCode": 21901,
     "minimumSupportedVersionCode": 10000,
-    "releaseDate": "2026-12-11",
-    "tag": "v2.18.0-beta.1",
+    "releaseDate": "2026-12-14",
+    "tag": "v2.19.0-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-2.18.0-beta.1.apk",
+    "apkName": "nexo-file-beta-2.19.0-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 2.18.0-beta.1: Tinh chỉnh hiển thị icon gói ứng dụng chỉ ở cấp thư mục gốc Android/data và Android/obb.",
-      "en": "Beta 2.18.0-beta.1: Refined app icon rendering to apply exclusively at the package root level in Android/data and Android/obb."
+      "vi": "Bản thử nghiệm 2.19.0-beta.1: Đồng bộ toàn bộ tính năng cô lập :archive, O(1) ArchiveTreeIndexer, Undo Journal, Confirmed Cleanup, .nxvault AES-256-GCM, Natural Language Search và công cụ chẩn đoán 2.18.0.",
+      "en": "Beta 2.19.0-beta.1: Syncing isolated :archive process, O(1) ArchiveTreeIndexer, Undo Journal, Confirmed Cleanup, AES-256-GCM .nxvault containers, Natural Language Search, and diagnostics suite from 2.18.0."
     }
   },
   "history": [
+    {
+      "channel": "stable",
+      "versionName": "2.18.0",
+      "versionCode": 21802,
+      "releaseDate": "2026-12-14",
+      "tag": "v2.18.0",
+      "notes": "Isolated :archive process, O(1) ArchiveTreeIndexer (10k entries), Natural Language Search, Undo Journal, Confirmed Cleanup, AES-256-GCM .nxvault + Safe Vault auto-lock, 7-tap Diagnostics Benchmark, Feature Flags, Open Source Licenses, Itemized Wipe, and CI/architecture gates."
+    },
+    {
+      "channel": "beta",
+      "versionName": "2.19.0-beta.1",
+      "versionCode": 21901,
+      "releaseDate": "2026-12-14",
+      "tag": "v2.19.0-beta.1",
+      "notes": "Beta 2.19.0-beta.1 syncing all v2.18.0 archive isolation, indexing, Undo Journal, Confirmed Cleanup, .nxvault crypto, and security/architecture hardening."
+    },
     {
       "channel": "stable",
       "versionName": "2.17.0",

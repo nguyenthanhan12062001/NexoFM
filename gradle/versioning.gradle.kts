@@ -266,3 +266,43 @@ tasks.register("validateWorkflows") {
         }
     }
 }
+
+tasks.register("updateManifestChecksums") {
+    group = "publishing"
+    description = "Computes SHA-256 of built APK (-PapkFile=...) and stamps it into version.json for -Pchannel=stable|beta."
+    notCompatibleWithConfigurationCache("Reads APK file and updates version.json.")
+
+    val repoRootPath = versioningRepoRootPath
+    val channelArg = (findProperty("channel")?.toString() ?: "stable").lowercase()
+    val apkPathArg = findProperty("apkFile")?.toString().orEmpty()
+
+    doLast {
+        if (apkPathArg.isBlank()) {
+            throw GradleException("Missing required property -PapkFile=<path-to-apk>")
+        }
+        val apkFile = File(apkPathArg)
+        if (!apkFile.isFile) {
+            throw GradleException("APK file not found: ${apkFile.absolutePath}")
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        apkFile.inputStream().use { input ->
+            val buf = ByteArray(32 * 1024)
+            var r: Int
+            while (input.read(buf).also { r = it } != -1) {
+                digest.update(buf, 0, r)
+            }
+        }
+        val shaHex = digest.digest().joinToString("") { "%02x".format(it) }
+        val repoRoot = File(repoRootPath)
+        val versionFile = File(repoRoot, "version.json")
+        @Suppress("UNCHECKED_CAST")
+        val jsonMap = JsonSlurper().parse(versionFile) as MutableMap<String, Any>
+        @Suppress("UNCHECKED_CAST")
+        val block = jsonMap[channelArg] as? MutableMap<String, Any>
+            ?: throw GradleException("Channel '$channelArg' not found in version.json")
+        block["sha256"] = shaHex
+        val formatted = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(jsonMap)) + "\n"
+        versionFile.writeText(formatted)
+        logger.lifecycle("Stamped $channelArg.sha256 = $shaHex into version.json")
+    }
+}

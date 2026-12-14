@@ -279,6 +279,7 @@ class GitHubAutoUpdater(
 
     suspend fun downloadAndVerify(
         available: UpdateStatus.UpdateAvailable,
+        requireVerifiedChecksum: Boolean = true,
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): UpdateStatus = withContext(Dispatchers.IO) {
         downloadMutex.withLock {
@@ -287,7 +288,7 @@ class GitHubAutoUpdater(
             val partApk = File(updatesDir, "${available.release.apkName}.part")
 
             // Fast path: reuse verified cached APK if already downloaded
-            findValidCachedApk(available)?.let { cachedReady ->
+            findValidCachedApk(available, requireVerifiedChecksum)?.let { cachedReady ->
                 _status.value = cachedReady
                 return@withContext cachedReady
             }
@@ -352,6 +353,10 @@ class GitHubAutoUpdater(
                         ?: ""
                     val computedSha = computeSha256(partApk)
 
+                    if (requireVerifiedChecksum && expectedSha.isEmpty()) {
+                        partApk.delete()
+                        error("APK SHA-256 checksum is missing; refusing unverified update package")
+                    }
                     if (expectedSha.isNotEmpty() && computedSha != expectedSha) {
                         partApk.delete()
                         error("APK checksum mismatch! Expected $expectedSha, got $computedSha")
@@ -545,13 +550,19 @@ class GitHubAutoUpdater(
         }.getOrNull()
     }
 
-    private fun findValidCachedApk(available: UpdateStatus.UpdateAvailable): UpdateStatus.ReadyToInstall? {
+    private fun findValidCachedApk(
+        available: UpdateStatus.UpdateAvailable,
+        requireVerifiedChecksum: Boolean = true,
+    ): UpdateStatus.ReadyToInstall? {
         val updatesDir = File(context.cacheDir, "updates")
         val targetApk = File(updatesDir, available.release.apkName)
         if (!targetApk.exists() || targetApk.length() <= 0L) return null
         if (available.expectedSizeBytes > 0L && targetApk.length() != available.expectedSizeBytes) return null
         val computedSha = runCatching { computeSha256(targetApk) }.getOrNull() ?: return null
         val expected = extractSha256Hex(available.expectedSha256)
+        if (requireVerifiedChecksum && expected == null) {
+            return null
+        }
         if (expected != null && computedSha != expected) {
             targetApk.delete()
             return null

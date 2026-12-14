@@ -21,15 +21,26 @@ import androidx.lifecycle.viewModelScope
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.example.coordinators.ArchiveOperationsCoordinator
+import com.example.coordinators.CleanupAndJournalCoordinator
+import com.example.coordinators.DiagnosticsAndBenchmarkCoordinator
+import com.example.coordinators.VaultSecurityCoordinator
 import com.example.plugins.BuiltInPluginCatalog
 import com.example.prefs.NexoAppPreferences
 import com.example.prefs.NexoPreferencesRepository
 import com.example.prefs.NexoSecurityManager
 import com.example.runtime.NexoRuntimeManager
 import coil.imageLoader
+import com.nexo.filemanager.core.cleanup.CleanupUiState
+import com.nexo.filemanager.core.diagnostics.DiagnosticsBenchmarkUiState
+import com.nexo.filemanager.core.diagnostics.OpenSourceLicenseItem
+import com.nexo.filemanager.core.features.NexoFeatureFlagCatalog
 import com.nexo.filemanager.core.flow.sampleWithTrailing
 import com.nexo.filemanager.core.format.ByteSizeFormatter
 import com.nexo.filemanager.core.format.FileClassifier
+import com.nexo.filemanager.core.journal.FileOpJournalRecord
+import com.nexo.filemanager.core.journal.JournalOpItem
+import com.nexo.filemanager.core.journal.JournalOpType
 import com.nexo.filemanager.core.model.ArchiveEntry
 import com.nexo.filemanager.core.model.BatchRenamePreviewItem
 import com.nexo.filemanager.core.model.BrowseTabUi
@@ -58,6 +69,7 @@ import com.nexo.filemanager.core.model.WifiShareStatus
 import com.nexo.filemanager.core.plugin.BuiltInPluginIds
 import com.nexo.filemanager.core.plugin.PluginRecord
 import com.nexo.filemanager.core.plugin.PluginRegistry
+import com.nexo.filemanager.core.search.NaturalLanguageSearchParser
 import com.nexo.filemanager.core.search.SearchQueryParser
 import com.nexo.filemanager.core.search.SearchScope
 import com.nexo.filemanager.core.versioning.UpdateChannel
@@ -67,6 +79,7 @@ import com.nexo.filemanager.core.webserver.WebHostingMode
 import com.nexo.filemanager.core.webserver.WebRequestLogEntry
 import com.nexo.filemanager.core.webserver.WebServerRuntimeStatus
 import com.nexo.filemanager.core.webserver.WebsiteProfile
+import com.nexo.filemanager.feature.browse.ArchiveViewerUiState
 import com.nexo.filemanager.feature.browse.BrowseClipboardUi
 import com.nexo.filemanager.feature.browse.BrowseDisplayPrefs
 import com.nexo.filemanager.feature.browse.BrowseListState
@@ -77,10 +90,11 @@ import com.nexo.filemanager.feature.home.HomeUiState
 import com.nexo.filemanager.feature.home.LanBrowserUiState
 import com.nexo.filemanager.feature.search.SearchUiState
 import com.nexo.filemanager.feature.settings.SettingsUiState
+import com.nexo.filemanager.fileaccess.ArchiveIsolationClient
 import com.nexo.filemanager.fileaccess.CacheBudgetManager
+import com.nexo.filemanager.fileaccess.CleanupScanner
 import com.nexo.filemanager.fileaccess.AppInventoryManager
 import com.nexo.filemanager.fileaccess.ArchiveManager
-import com.nexo.filemanager.fileaccess.ArchivePasswordRequiredException
 import com.nexo.filemanager.fileaccess.FileAccessGateway
 import com.nexo.filemanager.fileaccess.FileOperationsExecutor
 import com.nexo.filemanager.fileaccess.GitHubAutoUpdater
@@ -92,6 +106,7 @@ import com.nexo.filemanager.fileaccess.ShizukuPathPolicy
 import com.nexo.filemanager.fileaccess.StorageSourceRegistry
 import com.nexo.filemanager.fileaccess.WebServerEngine
 import com.nexo.filemanager.index.CacheEngine
+import com.nexo.filemanager.index.FileOpJournalStore
 import com.nexo.filemanager.index.IndexingEngine
 import com.nexo.filemanager.index.NexoIndexDatabase
 import com.nexo.filemanager.index.StorageAnalyzerEngine
@@ -120,6 +135,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -141,6 +157,11 @@ private data class ClipboardPayload(
     val paths: List<String>,
     val isMove: Boolean,
     val sourceDir: String,
+)
+
+data class NxVaultPromptUi(
+    val entry: FileEntry,
+    val isEncrypt: Boolean,
 )
 
 class NexoMainViewModel(application: Application) : AndroidViewModel(application) {
@@ -194,6 +215,14 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     val database = NexoIndexDatabase(
         dbPath = File(context.filesDir, "nexo_index.db").absolutePath,
         driver = sqliteDriver,
+    )
+
+    val journalStore = FileOpJournalStore(database = database)
+    val cleanupScanner = CleanupScanner(fileOps = fileOps)
+    val archiveIsolationClient = ArchiveIsolationClient(
+        context = context,
+        fallbackManager = archiveManager,
+        isIsolationEnabled = { isFlagEnabled(NexoFeatureFlagCatalog.FLAG_ISOLATED_ARCHIVE_PROCESS) },
     )
 
     val indexingEngine = IndexingEngine(
@@ -273,8 +302,13 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     private val _isAppLocked = MutableStateFlow(false)
     val isAppLocked: StateFlow<Boolean> = _isAppLocked.asStateFlow()
 
+    private val _nxVaultPromptState = MutableStateFlow<NxVaultPromptUi?>(null)
+    val nxVaultPromptState: StateFlow<NxVaultPromptUi?> = _nxVaultPromptState.asStateFlow()
+
+    private val _showCleanupDialog = MutableStateFlow(false)
+    val showCleanupDialog: StateFlow<Boolean> = _showCleanupDialog.asStateFlow()
+
     private val folderScrollPositions = ConcurrentHashMap<String, Pair<Int, Int>>()
-    private var archivePasswordsByPath = ConcurrentHashMap<String, String>()
     private var analyzerScanJob: Job? = null
     private var folderSizeJob: Job? = null
     @Volatile
@@ -283,6 +317,68 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     private var lastFgNotificationKey: String = ""
     @Volatile
     private var hasEvaluatedInitialAutoIndex: Boolean = false
+
+    private val archiveCoordinator = ArchiveOperationsCoordinator(
+        archiveManager = archiveManager,
+        archiveIsolationClient = archiveIsolationClient,
+        cacheEngine = cacheEngine,
+        database = database,
+        orchestrator = orchestrator,
+        fileOps = fileOps,
+        appPrefs = appPrefs,
+        scope = viewModelScope,
+        currentBrowsePath = { _browseListRaw.value.currentPath },
+        onUpdateOverlay = { transform -> _browseOverlayRaw.update(transform) },
+        getCurrentOverlay = { _browseOverlayRaw.value },
+        onUpdateViewer = { _archiveViewerState.value = it },
+        getCurrentViewer = { _archiveViewerState.value },
+        onRefreshDirectory = { path -> loadDirectory(path, forceDiskRefresh = true) },
+        onRefreshHomeLists = { refreshHomeLists() },
+        onEmitSnackbar = { msg -> _events.tryEmit(MainUiEvent.Snackbar(msg)) },
+        onOpenExtractedFile = { entry -> openEntry(entry) },
+        str = { resId, args -> str(resId, *args) },
+    )
+
+    private val cleanupJournalCoordinator = CleanupAndJournalCoordinator(
+        cleanupScanner = cleanupScanner,
+        journalStore = journalStore,
+        fileOps = fileOps,
+        database = database,
+        cacheEngine = cacheEngine,
+        scope = viewModelScope,
+        currentBrowsePath = { _browseListRaw.value.currentPath },
+        onRefreshDirectory = { path -> loadDirectory(path, forceDiskRefresh = true) },
+        onRefreshHomeLists = { refreshHomeLists() },
+        onEmitSnackbar = { msg -> _events.tryEmit(MainUiEvent.Snackbar(msg)) },
+        str = { resId, args -> str(resId, *args) },
+    )
+
+    private val vaultSecurityCoordinator = VaultSecurityCoordinator(
+        prefsRepo = prefsRepo,
+        cacheEngine = cacheEngine,
+        appPrefs = appPrefs,
+        isAppLocked = _isAppLocked,
+        scope = viewModelScope,
+        currentBrowsePath = { _browseListRaw.value.currentPath },
+        onRefreshDirectory = { path -> loadDirectory(path, forceDiskRefresh = true) },
+        onEmitSnackbar = { msg -> _events.tryEmit(MainUiEvent.Snackbar(msg)) },
+        str = { resId, args -> str(resId, *args) },
+    )
+
+    private val diagnosticsCoordinator = DiagnosticsAndBenchmarkCoordinator(
+        context = context,
+        scope = viewModelScope,
+    )
+
+    val cleanupState: StateFlow<CleanupUiState> get() = cleanupJournalCoordinator.cleanupState
+    val journalRecords: StateFlow<List<FileOpJournalRecord>> get() = cleanupJournalCoordinator.journalRecords
+    val benchmarkState: StateFlow<DiagnosticsBenchmarkUiState> get() = diagnosticsCoordinator.benchmarkState
+    val openSourceLicenses: StateFlow<List<OpenSourceLicenseItem>> get() = diagnosticsCoordinator.licenses
+
+    fun isFlagEnabled(
+        flagId: String,
+        overrides: Map<String, Boolean> = appPrefs.value.featureFlagOverrides,
+    ): Boolean = NexoFeatureFlagCatalog.isEnabled(flagId, overrides)
 
     val shizukuStatus: StateFlow<ShizukuStatusSnapshot> = combine(
         shizukuManager.state,
@@ -352,6 +448,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             pinnedFolders = pinned,
             vaultPaths = prefs.vaultPaths,
             isSafeVaultEnabled = BuiltInPluginIds.SAFE_VAULT !in prefs.disabledPluginIds,
+            isNxVaultEnabled = isFlagEnabled(NexoFeatureFlagCatalog.FLAG_NXVAULT_CONTAINER, prefs.featureFlagOverrides),
             showFolderSizes = prefs.showFolderSizes,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, BrowseDisplayPrefs())
@@ -373,6 +470,13 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             recentDestinations = prefs.recentDestinations,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, BrowseOverlayState())
+
+    private val _archiveViewerState = MutableStateFlow<ArchiveViewerUiState?>(null)
+    val archiveViewerState: StateFlow<ArchiveViewerUiState?> = _archiveViewerState.asStateFlow()
+
+    val clipboardCount: StateFlow<Int> = _clipboard
+        .map { it?.paths?.size ?: 0 }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
     fun currentBrowsePath(): String = _browseListRaw.value.currentPath
     fun hasActiveBrowseSelection(): Boolean = _browseSelectionState.value.selectedPaths.isNotEmpty()
@@ -452,6 +556,9 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         shizukuStatus,
         _hasPermission,
         pluginRecords,
+        _storageBreakdown,
+        diagnosticsCoordinator.benchmarkState,
+        diagnosticsCoordinator.licenses,
     ) { values ->
         val prefs = values[0] as NexoAppPreferences
         val upd = values[1] as UpdateStatus
@@ -461,6 +568,10 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         val hasPerm = values[4] as Boolean
         @Suppress("UNCHECKED_CAST")
         val plugins = values[5] as List<PluginRecord>
+        val breakdown = values[6] as NexoStorageBreakdown
+        val diagState = values[7] as DiagnosticsBenchmarkUiState
+        @Suppress("UNCHECKED_CAST")
+        val licensesList = values[8] as List<OpenSourceLicenseItem>
 
         SettingsUiState(
             themeMode = prefs.themeMode,
@@ -536,6 +647,14 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             enabledPluginCount = plugins.count { it.enabled },
             totalPluginCount = plugins.size,
             isSafeVaultEnabled = BuiltInPluginIds.SAFE_VAULT !in prefs.disabledPluginIds,
+
+            storageBreakdown = breakdown,
+            vaultAutoLockTimeoutMinutes = prefs.vaultAutoLockTimeoutMinutes,
+            featureFlags = NexoFeatureFlagCatalog.resolve(prefs.featureFlagOverrides),
+            licenses = licensesList,
+            diagnosticsState = diagState,
+            cachedBytesForWipe = breakdown.sharedRegenerableBytes,
+            indexDbBytesForWipe = breakdown.indexDbBytes,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SettingsUiState())
 
@@ -543,16 +662,14 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
     init {
-        runBlocking {
-            BuiltInPluginCatalog.registerAll(
-                registry = pluginRegistry,
-                disabledPluginIds = startupSnapshot.preferences.disabledPluginIds,
-                onStopWifiTransfer = { runtimeManager.stopWifiTransfer() },
-                onStopWebServer = { runtimeManager.stopWebServer() },
-                onDisableStorageAnalyzer = { cancelStorageAnalysis() },
-                onDisableLanClient = { disconnectLanServer() },
-            )
-        }
+        BuiltInPluginCatalog.registerAllImmediate(
+            registry = pluginRegistry,
+            disabledPluginIds = startupSnapshot.preferences.disabledPluginIds,
+            onStopWifiTransfer = { runtimeManager.stopWifiTransfer() },
+            onStopWebServer = { runtimeManager.stopWebServer() },
+            onDisableStorageAnalyzer = { cancelStorageAnalysis() },
+            onDisableLanClient = { disconnectLanServer() },
+        )
         viewModelScope.launch {
             var handledInitial = false
             prefsRepo.preferences.collect { loaded ->
@@ -819,7 +936,12 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_trash_auto_cleaned, expired.size)))
     }
 
+    fun onAppBackgrounded() {
+        vaultSecurityCoordinator.onAppBackgrounded()
+    }
+
     fun onAppResumed() {
+        vaultSecurityCoordinator.onAppForegrounded()
         val now = System.currentTimeMillis()
         val permChanged = storageRegistry.hasStoragePermission() != _hasPermission.value
         if (permChanged || now - lastEnvRefreshAtMillis >= 3_000L) {
@@ -847,6 +969,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         runCatching { _recent.value = database.queryRecentFiles(15) }
         runCatching { _trash.value = database.getTrashEntries() }
         runCatching { _searchState.update { it.copy(history = database.getSearchHistory()) } }
+        cleanupJournalCoordinator.refreshJournal()
     }
 
     fun loadDirectory(path: String, forceDiskRefresh: Boolean = false) {
@@ -1060,11 +1183,15 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         }
 
         val ext = entry.extension.lowercase()
-        if (archiveManager.isApkPackage(entry.path)) {
+        if (!entry.isDirectory && ext == "nxvault" && isFlagEnabled(NexoFeatureFlagCatalog.FLAG_NXVAULT_CONTAINER)) {
+            promptDecryptNxVault(entry)
+            return
+        }
+        if (archiveCoordinator.isApkPackage(entry.path)) {
             promptArchiveOrApkAction(entry)
             return
         }
-        if (archiveManager.isArchive(entry.path)) {
+        if (archiveCoordinator.isArchive(entry.path)) {
             if (appPrefs.value.openFilesDirectlyFromArchive) {
                 browseArchiveContents(entry)
             } else {
@@ -1359,7 +1486,25 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
 
     fun renameEntry(entry: FileEntry, newName: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            fileOps.rename(entry.path, newName).onSuccess {
+            val expectedSize = if (!entry.isDirectory) {
+                File(entry.path).takeIf { it.exists() }?.length() ?: entry.sizeBytes
+            } else 0L
+            fileOps.rename(entry.path, newName).onSuccess { renamedFile ->
+                if (isFlagEnabled(NexoFeatureFlagCatalog.FLAG_FILE_OPS_UNDO_JOURNAL) && !entry.isSafUri) {
+                    cleanupJournalCoordinator.recordOperation(
+                        opType = JournalOpType.RENAME,
+                        items = listOf(
+                            JournalOpItem(
+                                sourcePath = entry.path,
+                                destPath = renamedFile.absolutePath,
+                                expectedSizeBytes = if (!entry.isDirectory && renamedFile.isFile) renamedFile.length() else expectedSize,
+                                expectedMtimeMillis = renamedFile.lastModified(),
+                                isDirectory = entry.isDirectory,
+                            )
+                        ),
+                        destFolder = entry.parentPath,
+                    )
+                }
                 runCatching { database.deleteEntriesByPaths(listOf(entry.path)) }
                 cacheEngine.invalidateDirectory(entry.parentPath)
                 clearSelection()
@@ -1444,6 +1589,28 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                     }
                 },
             )
+            if (isFlagEnabled(NexoFeatureFlagCatalog.FLAG_FILE_OPS_UNDO_JOURNAL) && outcome.succeededPaths.isNotEmpty()) {
+                val journalItems = outcome.succeededPaths.zip(outcome.createdDestPaths).mapNotNull { (srcP, dstP) ->
+                    if (srcP.startsWith("content://") || dstP.startsWith("content://")) null
+                    else {
+                        val dstFile = File(dstP)
+                        JournalOpItem(
+                            sourcePath = srcP,
+                            destPath = dstP,
+                            expectedSizeBytes = if (dstFile.isFile) dstFile.length() else 0L,
+                            expectedMtimeMillis = dstFile.lastModified(),
+                            isDirectory = dstFile.isDirectory,
+                        )
+                    }
+                }
+                if (journalItems.isNotEmpty()) {
+                    cleanupJournalCoordinator.recordOperation(
+                        opType = if (move) JournalOpType.MOVE else JournalOpType.COPY,
+                        items = journalItems,
+                        destFolder = destinationDir,
+                    )
+                }
+            }
             if (move && outcome.succeededPaths.isNotEmpty()) {
                 runCatching { database.deleteEntriesByPaths(outcome.succeededPaths) }
             }
@@ -1589,7 +1756,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_copied_path, path)))
     }
 
-    // Archive Operations
+    // Archive Operations (delegated to ArchiveOperationsCoordinator with :archive process isolation)
     fun compressSelected(
         name: String,
         format: String,
@@ -1600,260 +1767,33 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         val selected = explicitSources ?: _browseSelectionState.value.selectedPaths.toList()
         if (selected.isEmpty()) return
         if (explicitSources == null) clearSelection()
-        val fmtUpper = format.uppercase(Locale.ROOT)
-        val archiveExt = when {
-            fmtUpper.contains("7Z") -> ".7z"
-            fmtUpper.contains("TAR.GZ") || fmtUpper.contains("TGZ") -> ".tar.gz"
-            fmtUpper.contains("TAR") -> ".tar"
-            else -> ".zip"
-        }
-        val cleanName = if (name.endsWith(archiveExt, ignoreCase = true)) name else "$name$archiveExt"
-        val targetArchiveFile = File(destDir, cleanName)
-
-        orchestrator.submit(
-            title = str(DesignR.string.task_compressing, cleanName),
-            subtitle = destDir,
-            group = TaskGroup.ARCHIVE_OPERATION,
-            priority = TaskPriority.USER_MUTATION,
-            totalItems = selected.size.toLong(),
-        ) { ctx ->
-            val level = if (archiveExt == ".7z") {
-                appPrefs.value.sevenZipCompressionLevel
-            } else {
-                appPrefs.value.zipCompressionLevel
-            }
-            try {
-                archiveManager.compressFiles(
-                    sources = selected,
-                    destArchivePath = targetArchiveFile.absolutePath,
-                    format = format,
-                    compressionLevel = level,
-                    password = password,
-                    sevenZipMethodName = appPrefs.value.sevenZipMethod,
-                    charsetName = appPrefs.value.defaultCharacterEncoding,
-                    deleteAfterCompression = appPrefs.value.deleteAfterCompression,
-                    onProgress = { bytesWritten, totalBytes, currentEntry, bytesPerSec ->
-                        val frac = if (totalBytes > 0L) (bytesWritten.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
-                        ctx.updateProgress(frac, bytesWritten, totalBytes, currentEntry, bytesPerSec)
-                    },
-                    checkCancel = { ctx.checkPauseOrCancel() },
-                )
-                if (appPrefs.value.deleteAfterCompression) {
-                    runCatching { database.deleteEntriesByPaths(selected) }
-                }
-                cacheEngine.invalidateDirectory(destDir)
-                cacheEngine.invalidateDirectory(_browseListRaw.value.currentPath)
-                refreshHomeLists()
-                loadDirectory(_browseListRaw.value.currentPath, forceDiskRefresh = true)
-                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_compress_done, cleanName)))
-            } catch (ce: CancellationException) {
-                cacheEngine.invalidateDirectory(destDir)
-                loadDirectory(_browseListRaw.value.currentPath, forceDiskRefresh = true)
-                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_compress_cancelled)))
-                throw ce
-            } catch (t: Throwable) {
-                _events.tryEmit(MainUiEvent.Snackbar(t.message ?: str(DesignR.string.msg_compress_failed)))
-                throw t
-            }
-        }
+        archiveCoordinator.compressFiles(selected, name, format, destDir, password)
     }
 
-    fun extractArchive(archivePath: String, destDir: String, password: String? = archivePasswordsByPath[archivePath]) {
-        val archiveFile = File(archivePath)
-        orchestrator.submit(
-            title = str(DesignR.string.task_extracting, archiveFile.name),
-            subtitle = destDir,
-            group = TaskGroup.ARCHIVE_OPERATION,
-            priority = TaskPriority.USER_MUTATION,
-            totalItems = 100L,
-        ) { ctx ->
-            try {
-                archiveManager.extractArchive(
-                    archivePath = archivePath,
-                    destDirPath = destDir,
-                    password = password,
-                    charsetName = appPrefs.value.defaultCharacterEncoding,
-                    onProgress = { bytesExtracted, totalBytes, currentEntry, bytesPerSec ->
-                        val frac = if (totalBytes > 0L) (bytesExtracted.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
-                        ctx.updateProgress(frac, bytesExtracted, totalBytes, currentEntry, bytesPerSec)
-                    },
-                    checkCancel = { ctx.checkPauseOrCancel() },
-                )
-                cacheEngine.invalidateDirectory(destDir)
-                refreshHomeLists()
-                loadDirectory(_browseListRaw.value.currentPath, forceDiskRefresh = true)
-                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_extract_done, archiveFile.name)))
-            } catch (_: ArchivePasswordRequiredException) {
-                _browseOverlayRaw.update {
-                    it.copy(
-                        pendingPasswordArchivePath = archivePath,
-                        pendingPasswordAction = "EXTRACT:$destDir",
-                    )
-                }
-            } catch (ce: CancellationException) {
-                cacheEngine.invalidateDirectory(destDir)
-                loadDirectory(_browseListRaw.value.currentPath, forceDiskRefresh = true)
-                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_extract_cancelled)))
-                throw ce
-            } catch (t: Throwable) {
-                _events.tryEmit(MainUiEvent.Snackbar(t.message ?: str(DesignR.string.msg_extract_failed)))
-                throw t
-            }
-        }
-    }
+    fun extractArchive(
+        archivePath: String,
+        destDir: String,
+        password: String? = archiveCoordinator.passwordFor(archivePath),
+    ) = archiveCoordinator.extractArchive(archivePath, destDir, password)
 
-    fun browseArchiveContents(entry: FileEntry, password: String? = archivePasswordsByPath[entry.path]) {
-        viewModelScope.launch(Dispatchers.IO) {
-            _browseOverlayRaw.update { it.copy(isLoadingArchive = true, activeArchiveForViewing = entry.path to emptyList()) }
-            try {
-                val entries = archiveManager.listArchiveEntries(
-                    archivePath = entry.path,
-                    password = password,
-                    charsetName = appPrefs.value.defaultCharacterEncoding,
-                )
-                _browseOverlayRaw.update {
-                    it.copy(
-                        activeArchiveForViewing = entry.path to entries,
-                        isLoadingArchive = false,
-                    )
-                }
-            } catch (_: ArchivePasswordRequiredException) {
-                _browseOverlayRaw.update {
-                    it.copy(
-                        activeArchiveForViewing = null,
-                        isLoadingArchive = false,
-                        pendingPasswordArchivePath = entry.path,
-                        pendingPasswordAction = "BROWSE",
-                    )
-                }
-            } catch (t: Throwable) {
-                _browseOverlayRaw.update { it.copy(activeArchiveForViewing = null, isLoadingArchive = false) }
-                _events.tryEmit(MainUiEvent.Snackbar(t.message ?: str(DesignR.string.msg_archive_open_failed)))
-            }
-        }
-    }
+    fun browseArchiveContents(
+        entry: FileEntry,
+        password: String? = archiveCoordinator.passwordFor(entry.path),
+    ) = archiveCoordinator.browseArchiveContents(entry, password)
 
-    fun openArchiveEntry(archivePath: String, entry: ArchiveEntry, password: String? = archivePasswordsByPath[archivePath]) {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val extracted = archiveManager.extractSingleEntry(
-                    archivePath = archivePath,
-                    entryPath = entry.path,
-                    password = password,
-                    charsetName = appPrefs.value.defaultCharacterEncoding,
-                )
-                if (extracted != null && extracted.exists()) {
-                    val ext = FileClassifier.extractExtension(extracted.name, extracted.isDirectory)
-                    val (category, mimeType) = FileClassifier.classifyAndMimeNormalized(ext, extracted.isDirectory)
-                    val fakeEntry = FileEntry(
-                        volumeId = "cache",
-                        parentPath = extracted.parent ?: "",
-                        name = extracted.name,
-                        path = extracted.absolutePath,
-                        extension = ext,
-                        sizeBytes = extracted.length(),
-                        modifiedAtMillis = extracted.lastModified(),
-                        isDirectory = extracted.isDirectory,
-                        isHidden = false,
-                        category = category,
-                        mimeType = mimeType,
-                    )
-                    openEntry(fakeEntry)
-                } else {
-                    _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_archive_open_failed)))
-                }
-            } catch (_: ArchivePasswordRequiredException) {
-                _browseOverlayRaw.update {
-                    it.copy(
-                        pendingPasswordArchivePath = archivePath,
-                        pendingPasswordAction = "OPEN_ENTRY:${entry.path}",
-                    )
-                }
-            } catch (t: Throwable) {
-                _events.tryEmit(MainUiEvent.Snackbar(t.message ?: str(DesignR.string.msg_archive_open_failed)))
-            }
-        }
-    }
+    fun openArchiveEntry(
+        archivePath: String,
+        entry: ArchiveEntry,
+        password: String? = archiveCoordinator.passwordFor(archivePath),
+    ) = archiveCoordinator.openArchiveEntry(archivePath, entry, password)
 
-    fun submitArchivePassword(password: String) {
-        val archPath = _browseOverlayRaw.value.pendingPasswordArchivePath ?: return
-        val action = _browseOverlayRaw.value.pendingPasswordAction.orEmpty()
-        archivePasswordsByPath[archPath] = password
-        _browseOverlayRaw.update {
-            it.copy(pendingPasswordArchivePath = null, pendingPasswordAction = null)
-        }
-        when {
-            action.startsWith("EXTRACT:") -> {
-                val destDir = action.removePrefix("EXTRACT:")
-                extractArchive(archPath, destDir, password)
-            }
-            action.startsWith("OPEN_ENTRY:") -> {
-                val entryPath = action.removePrefix("OPEN_ENTRY:")
-                openArchiveEntry(
-                    archivePath = archPath,
-                    entry = ArchiveEntry(
-                        name = entryPath.substringAfterLast('/'),
-                        path = entryPath,
-                        sizeBytes = 0L,
-                        compressedSizeBytes = 0L,
-                        modifiedAtMillis = 0L,
-                        isDirectory = false,
-                    ),
-                    password = password,
-                )
-            }
-            else -> {
-                val file = File(archPath)
-                val ext = FileClassifier.extractExtension(file.name, false)
-                browseArchiveContents(
-                    FileEntry(
-                        volumeId = "internal",
-                        parentPath = file.parent ?: "/",
-                        name = file.name,
-                        path = archPath,
-                        extension = ext,
-                        sizeBytes = file.length(),
-                        modifiedAtMillis = file.lastModified(),
-                        isDirectory = false,
-                        isHidden = false,
-                        category = FileCategory.ARCHIVES,
-                        mimeType = "application/zip",
-                    ),
-                    password = password,
-                )
-            }
-        }
-    }
+    fun submitArchivePassword(password: String) = archiveCoordinator.submitArchivePassword(password)
 
-    fun dismissArchivePasswordPrompt() {
-        _browseOverlayRaw.update { it.copy(pendingPasswordArchivePath = null, pendingPasswordAction = null) }
-    }
+    fun dismissArchivePasswordPrompt() = archiveCoordinator.dismissArchivePasswordPrompt()
 
-    fun extractAllFromArchive(archivePath: String) {
-        val destDir = _browseListRaw.value.currentPath
-        dismissArchiveViewer()
-        extractArchive(archivePath, destDir)
-    }
+    fun extractAllFromArchive(archivePath: String) = archiveCoordinator.extractAllFromArchive(archivePath)
 
-    fun dismissArchiveViewer() {
-        _browseOverlayRaw.update { it.copy(activeArchiveForViewing = null) }
-    }
-
-    private suspend fun reloadActiveArchiveViewerIfOpen(archivePath: String, password: String?) {
-        if (_browseOverlayRaw.value.activeArchiveForViewing?.first != archivePath) return
-        runCatching {
-            val entries = archiveManager.listArchiveEntries(
-                archivePath = archivePath,
-                password = password,
-                charsetName = appPrefs.value.defaultCharacterEncoding,
-            )
-            _browseOverlayRaw.update {
-                if (it.activeArchiveForViewing?.first == archivePath) {
-                    it.copy(activeArchiveForViewing = archivePath to entries)
-                } else it
-            }
-        }
-    }
+    fun dismissArchiveViewer() = archiveCoordinator.dismissArchiveViewer()
 
     fun extractSelectedFromArchive(
         archivePath: String,
@@ -1861,90 +1801,21 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         stripPrefix: String,
         destDir: String,
         removeAfterExtract: Boolean,
-        password: String? = archivePasswordsByPath[archivePath],
-    ) {
-        if (selectedPaths.isEmpty()) return
-        val archiveFile = File(archivePath)
-        orchestrator.submit(
-            title = str(DesignR.string.task_extracting, archiveFile.name),
-            subtitle = destDir,
-            group = TaskGroup.ARCHIVE_OPERATION,
-            priority = TaskPriority.USER_MUTATION,
-            totalItems = selectedPaths.size.toLong(),
-        ) { ctx ->
-            try {
-                archiveManager.extractSelectedEntries(
-                    archivePath = archivePath,
-                    selectedEntryPaths = selectedPaths,
-                    destDirPath = destDir,
-                    stripPrefix = stripPrefix,
-                    removeFromZipAfterExtract = removeAfterExtract,
-                    password = password,
-                    charsetName = appPrefs.value.defaultCharacterEncoding,
-                    onProgress = { done, total, currentName, bytesPerSec ->
-                        val frac = if (total > 0L) (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-                        ctx.updateProgress(frac, done, total, currentName, bytesPerSec)
-                    },
-                    checkCancel = { ctx.checkPauseOrCancel() },
-                )
-                if (removeAfterExtract) {
-                    reloadActiveArchiveViewerIfOpen(archivePath, password)
-                }
-                cacheEngine.invalidateDirectory(destDir)
-                archiveFile.parent?.let { cacheEngine.invalidateDirectory(it) }
-                loadDirectory(_browseListRaw.value.currentPath, forceDiskRefresh = true)
-                _events.tryEmit(
-                    MainUiEvent.Snackbar(
-                        if (removeAfterExtract) str(DesignR.string.msg_zip_updated)
-                        else str(DesignR.string.msg_extract_done, archiveFile.name)
-                    )
-                )
-            } catch (_: ArchivePasswordRequiredException) {
-                _browseOverlayRaw.update {
-                    it.copy(pendingPasswordArchivePath = archivePath, pendingPasswordAction = "BROWSE")
-                }
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_zip_op_failed, t.message.orEmpty())))
-            }
-        }
-    }
+        password: String? = archiveCoordinator.passwordFor(archivePath),
+    ) = archiveCoordinator.extractSelectedFromArchive(
+        archivePath,
+        selectedPaths,
+        stripPrefix,
+        destDir,
+        removeAfterExtract,
+        password,
+    )
 
     fun deleteZipEntries(
         archivePath: String,
         selectedPaths: List<String>,
-        password: String? = archivePasswordsByPath[archivePath],
-    ) {
-        if (selectedPaths.isEmpty()) return
-        val archiveFile = File(archivePath)
-        orchestrator.submit(
-            title = archiveFile.name,
-            subtitle = str(DesignR.string.zip_action_delete_entries),
-            group = TaskGroup.ARCHIVE_OPERATION,
-            priority = TaskPriority.USER_MUTATION,
-            totalItems = selectedPaths.size.toLong(),
-        ) {
-            try {
-                archiveManager.deleteZipEntries(
-                    archivePath = archivePath,
-                    entryPaths = selectedPaths,
-                    password = password,
-                    charsetName = appPrefs.value.defaultCharacterEncoding,
-                )
-                reloadActiveArchiveViewerIfOpen(archivePath, password)
-                archiveFile.parent?.let { cacheEngine.invalidateDirectory(it) }
-                loadDirectory(_browseListRaw.value.currentPath, forceDiskRefresh = true)
-                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_zip_updated)))
-            } catch (_: ArchivePasswordRequiredException) {
-                _browseOverlayRaw.update {
-                    it.copy(pendingPasswordArchivePath = archivePath, pendingPasswordAction = "BROWSE")
-                }
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_zip_op_failed, t.message.orEmpty())))
-            }
-        }
-    }
+        password: String? = archiveCoordinator.passwordFor(archivePath),
+    ) = archiveCoordinator.deleteZipEntries(archivePath, selectedPaths, password)
 
     fun copyOrMoveInsideZip(
         archivePath: String,
@@ -1952,93 +1823,31 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         sourceSubPath: String,
         targetFolderInZip: String,
         isMove: Boolean,
-        password: String? = archivePasswordsByPath[archivePath],
-    ) {
-        if (selectedPaths.isEmpty()) return
-        val archiveFile = File(archivePath)
-        orchestrator.submit(
-            title = archiveFile.name,
-            subtitle = if (isMove) str(DesignR.string.zip_action_move_inside) else str(DesignR.string.zip_action_copy_inside),
-            group = TaskGroup.ARCHIVE_OPERATION,
-            priority = TaskPriority.USER_MUTATION,
-            totalItems = selectedPaths.size.toLong(),
-        ) { ctx ->
-            try {
-                archiveManager.copyOrMoveZipEntriesInside(
-                    archivePath = archivePath,
-                    selectedEntryPaths = selectedPaths,
-                    sourceParentSubPath = sourceSubPath,
-                    targetFolderInZip = targetFolderInZip,
-                    isMove = isMove,
-                    password = password,
-                    charsetName = appPrefs.value.defaultCharacterEncoding,
-                    onProgress = { done, total, currentName, bytesPerSec ->
-                        val frac = if (total > 0L) (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-                        ctx.updateProgress(frac, done, total, currentName, bytesPerSec)
-                    },
-                    checkCancel = { ctx.checkPauseOrCancel() },
-                )
-                reloadActiveArchiveViewerIfOpen(archivePath, password)
-                archiveFile.parent?.let { cacheEngine.invalidateDirectory(it) }
-                loadDirectory(_browseListRaw.value.currentPath, forceDiskRefresh = true)
-                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_zip_updated)))
-            } catch (_: ArchivePasswordRequiredException) {
-                _browseOverlayRaw.update {
-                    it.copy(pendingPasswordArchivePath = archivePath, pendingPasswordAction = "BROWSE")
-                }
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_zip_op_failed, t.message.orEmpty())))
-            }
-        }
-    }
+        password: String? = archiveCoordinator.passwordFor(archivePath),
+    ) = archiveCoordinator.copyOrMoveInsideZip(
+        archivePath,
+        selectedPaths,
+        sourceSubPath,
+        targetFolderInZip,
+        isMove,
+        password,
+    )
 
     fun pasteClipboardIntoZip(
         archivePath: String,
         targetFolderInZip: String,
-        password: String? = archivePasswordsByPath[archivePath],
+        password: String? = archiveCoordinator.passwordFor(archivePath),
     ) {
         val clip = _clipboard.value ?: return
         _clipboard.value = null
-        val archiveFile = File(archivePath)
-        orchestrator.submit(
-            title = archiveFile.name,
-            subtitle = str(DesignR.string.zip_action_paste_clipboard, clip.paths.size),
-            group = TaskGroup.ARCHIVE_OPERATION,
-            priority = TaskPriority.USER_MUTATION,
-            totalItems = clip.paths.size.toLong(),
-        ) { ctx ->
-            try {
-                archiveManager.addFilesToZip(
-                    archivePath = archivePath,
-                    sourcePaths = clip.paths,
-                    targetFolderInZip = targetFolderInZip,
-                    password = password,
-                    charsetName = appPrefs.value.defaultCharacterEncoding,
-                    onProgress = { done, total, currentName, bytesPerSec ->
-                        val frac = if (total > 0L) (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-                        ctx.updateProgress(frac, done, total, currentName, bytesPerSec)
-                    },
-                    checkCancel = { ctx.checkPauseOrCancel() },
-                )
-                if (clip.isMove) {
-                    clip.paths.forEach { runCatching { fileOps.permanentlyDelete(it) } }
-                    runCatching { database.deleteEntriesByPaths(clip.paths) }
-                    cacheEngine.invalidateDirectory(clip.sourceDir)
-                }
-                reloadActiveArchiveViewerIfOpen(archivePath, password)
-                archiveFile.parent?.let { cacheEngine.invalidateDirectory(it) }
-                loadDirectory(_browseListRaw.value.currentPath, forceDiskRefresh = true)
-                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_zip_updated)))
-            } catch (_: ArchivePasswordRequiredException) {
-                _browseOverlayRaw.update {
-                    it.copy(pendingPasswordArchivePath = archivePath, pendingPasswordAction = "BROWSE")
-                }
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_zip_op_failed, t.message.orEmpty())))
-            }
-        }
+        archiveCoordinator.pasteClipboardIntoZip(
+            archivePath = archivePath,
+            clipPaths = clip.paths,
+            clipSourceDir = clip.sourceDir,
+            clipIsMove = clip.isMove,
+            targetFolderInZip = targetFolderInZip,
+            password = password,
+        )
     }
 
     // Search
@@ -2105,16 +1914,21 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
 
     private fun executeSearch(query: String, scope: SearchScope) {
         if (query.isBlank()) {
-            _searchState.update { it.copy(results = emptyList()) }
+            _searchState.update { it.copy(results = emptyList(), interpretedChips = emptyList()) }
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
             val curPath = _browseListRaw.value.currentPath
-            val parsed = SearchQueryParser.parse(query)
+            val (parsed, chips) = if (isFlagEnabled(NexoFeatureFlagCatalog.FLAG_NATURAL_LANGUAGE_SEARCH)) {
+                val nl = NaturalLanguageSearchParser.parse(query)
+                nl.parsedQuery to nl.interpretedChips
+            } else {
+                SearchQueryParser.parse(query) to emptyList()
+            }
             val cacheKey = "${parsed.toCanonicalQuery()}|${scope.name}|$curPath"
             val cached = cacheEngine.getSearch(cacheKey)
             if (cached != null) {
-                _searchState.update { it.copy(results = cached) }
+                _searchState.update { it.copy(results = cached, interpretedChips = chips) }
                 return@launch
             }
             val found = database.searchEntries(
@@ -2132,6 +1946,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             _searchState.update {
                 it.copy(
                     results = found,
+                    interpretedChips = chips,
                     isIndexScanning = indexingEngine.progress.value.isScanning,
                 )
             }
@@ -2409,9 +2224,10 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     }
 
     @OptIn(coil.annotation.ExperimentalCoilApi::class)
-    fun wipeAllAppData() {
+    fun wipeAllAppData(includeSafeVault: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { database.clearAllIndexData() }
+            cleanupJournalCoordinator.clearJournal()
             cacheEngine.clearAll()
             runCatching {
                 val loader = context.imageLoader
@@ -2426,7 +2242,10 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             }
             fileOps.trashRootDir.deleteRecursively()
             fileOps.externalTrashRootDir?.deleteRecursively()
-            prefsRepo.clearAll()
+            prefsRepo.clearAll(preserveVaultAndLock = !includeSafeVault)
+            if (includeSafeVault) {
+                _isAppLocked.value = false
+            }
             refreshHomeLists()
             refreshStorageBreakdownInternal()
             loadDirectory(_browseListRaw.value.currentPath, forceDiskRefresh = true)
@@ -2894,7 +2713,30 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
 
     fun executeBatchRename(items: List<BatchRenamePreviewItem>) {
         viewModelScope.launch(Dispatchers.IO) {
-            val (ok, fail) = powerTools.executeBatchRename(items)
+            val (ok, _) = powerTools.executeBatchRename(items)
+            if (ok > 0 && isFlagEnabled(NexoFeatureFlagCatalog.FLAG_FILE_OPS_UNDO_JOURNAL)) {
+                val journalItems = items.mapNotNull { item ->
+                    if (item.hasConflict || item.newName == item.entry.name || item.entry.isSafUri) return@mapNotNull null
+                    val destFile = File(item.entry.parentPath, item.newName)
+                    val srcFile = File(item.entry.path)
+                    if (!srcFile.exists() && destFile.exists()) {
+                        JournalOpItem(
+                            sourcePath = item.entry.path,
+                            destPath = destFile.absolutePath,
+                            expectedSizeBytes = if (destFile.isFile) destFile.length() else 0L,
+                            expectedMtimeMillis = destFile.lastModified(),
+                            isDirectory = item.entry.isDirectory,
+                        )
+                    } else null
+                }
+                if (journalItems.isNotEmpty()) {
+                    cleanupJournalCoordinator.recordOperation(
+                        opType = JournalOpType.BATCH_RENAME,
+                        items = journalItems,
+                        destFolder = _browseListRaw.value.currentPath,
+                    )
+                }
+            }
             clearSelection()
             val cur = _browseListRaw.value.currentPath
             cacheEngine.invalidateDirectory(cur)
@@ -3198,22 +3040,11 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     }
 
     // -------------------------------------------------------------------------
-    // Security Lock, PIN Quick-Peek & Recovery, Safe Vault, App Manager
+    // Security Lock, PIN Quick-Peek & Recovery, Safe Vault, .nxvault, Cleanup, Journal, Diagnostics
     // -------------------------------------------------------------------------
-    fun unlockWithPin(pin: String): Boolean {
-        val storedHash = appPrefs.value.pinHash
-        if (storedHash.isBlank()) {
-            _isAppLocked.value = false
-            return true
-        }
-        val ok = NexoSecurityManager.verifySecret(pin, storedHash)
-        if (ok) _isAppLocked.value = false
-        return ok
-    }
+    fun unlockWithPin(pin: String): Boolean = vaultSecurityCoordinator.unlockWithPin(pin)
 
-    fun unlockWithBiometricsSucceeded() {
-        _isAppLocked.value = false
-    }
+    fun unlockWithBiometricsSucceeded() = vaultSecurityCoordinator.unlockWithBiometricsSucceeded()
 
     fun setAppLockEnabled(enabled: Boolean) {
         viewModelScope.launch { prefsRepo.setAppLockEnabled(enabled) }
@@ -3221,6 +3052,14 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
 
     fun setBiometricUnlockEnabled(enabled: Boolean) {
         viewModelScope.launch { prefsRepo.setBiometricUnlockEnabled(enabled) }
+    }
+
+    fun setVaultAutoLockTimeoutMinutes(minutes: Int) {
+        viewModelScope.launch { prefsRepo.setVaultAutoLockTimeoutMinutes(minutes) }
+    }
+
+    fun setFeatureFlag(flagId: String, enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setFeatureFlagOverride(flagId, enabled) }
     }
 
     fun savePinSetup(pin: String, question: String, answer: String) {
@@ -3243,19 +3082,87 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun recoverPinWithAnswer(answer: String, newPin: String): Boolean {
-        val storedAnswerHash = appPrefs.value.securityAnswerHash
-        if (storedAnswerHash.isBlank()) return false
-        val ok = NexoSecurityManager.verifySecurityAnswer(answer, storedAnswerHash)
-        if (ok) {
-            val newHash = NexoSecurityManager.hashSecret(newPin)
-            viewModelScope.launch {
-                prefsRepo.updatePinOnly(newHash)
-                _isAppLocked.value = false
-                _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.msg_pin_saved)))
-            }
+    fun recoverPinWithAnswer(answer: String, newPin: String): Boolean =
+        vaultSecurityCoordinator.recoverPinWithAnswer(answer, newPin)
+
+    fun promptEncryptToNxVault(entry: FileEntry) {
+        if (!isFlagEnabled(NexoFeatureFlagCatalog.FLAG_NXVAULT_CONTAINER)) return
+        _nxVaultPromptState.value = NxVaultPromptUi(entry = entry, isEncrypt = true)
+    }
+
+    fun promptDecryptNxVault(entry: FileEntry) {
+        if (!isFlagEnabled(NexoFeatureFlagCatalog.FLAG_NXVAULT_CONTAINER)) return
+        _nxVaultPromptState.value = NxVaultPromptUi(entry = entry, isEncrypt = false)
+    }
+
+    fun dismissNxVaultPrompt() {
+        _nxVaultPromptState.value = null
+    }
+
+    fun confirmNxVaultPassphrase(passphrase: String) {
+        val prompt = _nxVaultPromptState.value ?: return
+        _nxVaultPromptState.value = null
+        val targetParent = prompt.entry.parentPath.ifBlank { currentBrowsePath() }
+        if (prompt.isEncrypt) {
+            val destVault = File(targetParent, "${prompt.entry.name}.nxvault").absolutePath
+            vaultSecurityCoordinator.encryptToNxVault(
+                sourcePaths = listOf(prompt.entry.path),
+                destVaultPath = destVault,
+                passphrase = passphrase,
+            )
+        } else {
+            vaultSecurityCoordinator.decryptNxVault(
+                vaultPath = prompt.entry.path,
+                destDirPath = targetParent,
+                passphrase = passphrase,
+            )
         }
-        return ok
+    }
+
+    fun openCleanupModal() {
+        if (!isFlagEnabled(NexoFeatureFlagCatalog.FLAG_CONFIRMED_CLEANUP)) return
+        _showCleanupDialog.value = true
+        val root = _volumes.value.firstOrNull()?.rootPath ?: "/storage/emulated/0"
+        cleanupJournalCoordinator.scanCleanup(root, appPrefs.value.vaultPaths)
+    }
+
+    fun dismissCleanupModal() {
+        _showCleanupDialog.value = false
+    }
+
+    fun toggleCleanupCandidate(path: String) = cleanupJournalCoordinator.toggleCandidateSelection(path)
+    fun selectAllCleanupCandidates(selectAll: Boolean) = cleanupJournalCoordinator.selectAllCandidates(selectAll)
+    fun setCleanupMoveToTrash(moveToTrash: Boolean) = cleanupJournalCoordinator.setMoveToTrash(moveToTrash)
+    fun executeConfirmedCleanup() = cleanupJournalCoordinator.executeConfirmedCleanup()
+
+    fun undoJournalRecord(record: FileOpJournalRecord) {
+        if (!isFlagEnabled(NexoFeatureFlagCatalog.FLAG_FILE_OPS_UNDO_JOURNAL)) return
+        cleanupJournalCoordinator.undoOperation(record)
+    }
+
+    fun loadOpenSourceLicenses() = diagnosticsCoordinator.loadOpenSourceLicenses()
+    fun runDiagnosticsBenchmark() = diagnosticsCoordinator.runBuiltInBenchmarks()
+
+    fun shareFile(filePath: String) {
+        val file = File(filePath)
+        if (!file.exists()) return
+        runCatching {
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file,
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(
+                Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.onFailure { err ->
+            _events.tryEmit(MainUiEvent.Snackbar(err.message ?: str(DesignR.string.msg_access_error)))
+        }
     }
 
     fun toggleVaultEntry(entry: FileEntry) {

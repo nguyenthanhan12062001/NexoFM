@@ -636,4 +636,83 @@
     <string name="nexo_storage_cat_internal_trash">Thùng rác bộ nhớ ứng dụng</string>
     <string name="nexo_storage_cat_internal_trash_desc">Thùng rác dự phòng nằm trong bộ nhớ riêng của ứng dụng</string>
     <string name="msg_nexo_storage_compacted">Đã thu gọn CSDL chỉ mục (giải phóng %1$s)</string>
+
+    <!-- Tìm kiếm ngôn ngữ tự nhiên -->
+    <string name="search_nl_interpreted_label">Bộ lọc thông minh:</string>
+
+    <!-- Dọn dẹp rác có xác nhận -->
+    <string name="cleanup_title">Dọn dẹp có xác nhận</string>
+    <string name="cleanup_scan_btn">Quét tệp rác</string>
+    <string name="cleanup_scanning">Đang quét %1$s…</string>
+    <string name="cleanup_empty">Không tìm thấy tệp tạm, APK cũ hay thư mục rỗng nào.</string>
+    <string name="cleanup_cat_temp">Tệp tạm &amp; Nhật ký</string>
+    <string name="cleanup_cat_apk">APK cũ (&gt;7 ngày)</string>
+    <string name="cleanup_cat_thumb">Ảnh thu nhỏ &amp; Rác HĐH</string>
+    <string name="cleanup_cat_empty">Thư mục rỗng</string>
+    <string name="cleanup_move_to_trash">Chuyển vào Thùng rác thay vì xóa vĩnh viễn</string>
+    <string name="cleanup_confirm_btn">Dọn %1$d mục (%2$s)</string>
+    <string name="cleanup_summary_reclaim">Đã chọn %1$d / %2$d mục · Thu hồi %3$s (từ %4$d tệp đã quét)</string>
+    <string name="cleanup_done_snackbar">Đã dọn %1$d mục (giải phóng %2$s)</string>
+    <string name="cleanup_select_all">Chọn tất cả</string>
+
+    <!-- Nhật ký hoàn tác tác vụ tệp -->
+    <string name="journal_section_title">Nhật ký hoàn tác thao tác tệp</string>
+    <string name="journal_op_copy">Sao chép</string>
+    <string name="journal_op_move">Di chuyển</string>
+    <string name="journal_op_rename">Đổi tên</string>
+    <string name="journal_op_batch_rename">Đổi tên hàng loạt</string>
+    <string name="journal_status_undone">Đã hoàn tác</string>
+    <string name="journal_undo_btn">Hoàn tác</string>
+    <string name="journal_undo_blocked">Không thể hoàn tác: %1$s</string>
+    <string name="journal_undo_success">Đã hoàn tác %1$d mục</string>
+    <string name="journal_items_meta">%1$d mục · %2$s</string>
+
+    <!-- Tự khóa Két an toàn & Mã hóa .nxvault -->
+    <string name="settings_vault_autolock">Thời gian tự khóa</string>
+    <string name="autolock_immediate">Ngay lập tức</string>
+    <string name="autolock_1m">1 phút</string>
+    <string name="autolock_5m">5 phút</string>
+    <string name="autolock_15m">15 phút</string>
+    <string name="autolock_never">Không bao giờ</string>
+    <string name="action_encrypt_nxvault">Mã hóa sang .nxvault</string>
+    <string name="action_decrypt_nxvault">Giải mã .nxvault</string>
+    <string name="nxvault_encrypt_title">Mã hóa tệp sang .nxvault</string>
+    <string name="nxvault_decrypt_title">Giải mã gói .nxvault</string>
+    <string name="nxvault_passphrase_hint">Mật khẩu (tối thiểu 4 ký tự)</string>
+    <string name="nxvault_passphrase_confirm">Nhập lại mật khẩu</string>
+    <string name="nxvault_passphrase_mismatch">Mật khẩu nhập lại không khớp</string>
+    <string name="nxvault_passphrase_short">Mật khẩu cần tối thiểu 4 ký tự</string>
+    <string name="msg_nxvault_no_sources">Không có tệp nguồn hợp lệ để mã hóa .nxvault</string>
+    <string name="msg_nxvault_created">Đã tạo tệp mã hóa: %1$s</string>
+    <string name="msg_nxvault_decrypted">Đã giải mã %1$d mục vào %2$s</string>
+    <string name="msg_nxvault_wrong_passphrase">Sai mật khẩu hoặc tệp .nxvault bị hỏng</string>
+
+    <!-- Cờ tính năng, Benchmark chẩn đoán & Giấy phép -->
+    <string name="settings_feature_flags">Cờ tính năng (Feature Flags)</string>
+    <string name="settings_feature_flags_sub">Bật/tắt các phân hệ ổn định và thử nghiệm</string>
+    <string name="flag_stability_stable">Ổn định</string>
+    <string name="flag_stability_experimental">Thử nghiệm</string>
+    <string name="flag_stability_disabled">Đã tắt</string>
+    <string name="about_diag_tap_remaining">Nhấn thêm %1$d lần để mở Chẩn đoán &amp; Benchmark</string>
+    <string name="diag_title">Chẩn đoán &amp; Benchmark</string>
+    <string name="diag_run_btn">Chạy Benchmark</string>
+    <string name="diag_running">Đang chạy đo hiệu năng…</string>
+    <string name="diag_device_info">Thiết bị &amp; Runtime</string>
+    <string name="diag_archive_metrics">Chỉ mục cây tệp nén 10.000 mục</string>
+    <string name="diag_db_metrics">CSDL SQLite FTS5 5.000 mục</string>
+    <string name="diag_saved_path">Báo cáo JSON đã lưu: %1$s</string>
+    <string name="diag_empty_hint">Chạy kiểm thử trực tiếp 10.000 mục tệp nén và 5.000 mục SQLite FTS5 ngay trên thiết bị.</string>
+    <string name="diag_share_json">Chia sẻ JSON</string>
+    <string name="settings_open_source_licenses">Giấy phép mã nguồn mở</string>
+    <string name="settings_open_source_licenses_sub">%1$d thư viện &amp; giấy phép tích hợp</string>
+    <string name="licenses_empty">Không tìm thấy danh sách giấy phép trong assets.</string>
+
+    <!-- Xóa dữ liệu Nexo trên thiết bị -->
+    <string name="settings_wipe_device_title">Xóa dữ liệu Nexo khỏi thiết bị</string>
+    <string name="settings_wipe_device_summary">Kiểm tra các mục sẽ bị xóa khỏi bộ nhớ riêng của Nexo. Tệp người dùng bên ngoài bộ nhớ ứng dụng vẫn được giữ nguyên.</string>
+    <string name="settings_wipe_item_cache">Bộ nhớ đệm &amp; ảnh thu nhỏ: %1$s</string>
+    <string name="settings_wipe_item_db">CSDL chỉ mục &amp; Nhật ký hoàn tác: %1$s</string>
+    <string name="settings_wipe_item_prefs">Cài đặt ứng dụng &amp; lịch sử tìm kiếm</string>
+    <string name="settings_wipe_vault_checkbox">Xóa luôn danh sách Két an toàn &amp; mã PIN khóa ứng dụng</string>
+    <string name="cd_toggle_visibility">Ẩn hoặc hiện mật khẩu</string>
 </resources>

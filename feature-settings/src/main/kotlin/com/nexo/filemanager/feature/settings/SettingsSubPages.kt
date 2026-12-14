@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
@@ -64,6 +65,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1561,8 +1563,14 @@ internal fun TrashDetailPage(
 @Composable
 internal fun AboutDetailPage(
     state: SettingsUiState,
+    onRunDiagnosticsBenchmark: () -> Unit = {},
+    onShareDiagnosticsReport: (String) -> Unit = {},
+    onOpenLicenses: () -> Unit = {},
     onWipeConfirmRequest: () -> Unit,
 ) {
+    var versionTapCount by remember { mutableIntStateOf(0) }
+    var showDiagnosticsDialog by remember { mutableStateOf(false) }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -1587,7 +1595,27 @@ internal fun AboutDetailPage(
                         text = "${stringResource(R.string.settings_version_label)}: ${state.appVersionName} (${state.appVersionCode})",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                val next = versionTapCount + 1
+                                if (next >= 7) {
+                                    versionTapCount = 0
+                                    showDiagnosticsDialog = true
+                                } else {
+                                    versionTapCount = next
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("about_version_tap_target"),
                     )
+                    if (versionTapCount in 3..6) {
+                        Text(
+                            text = stringResource(R.string.about_diag_tap_remaining, 7 - versionTapCount),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = "${stringResource(R.string.settings_author_label)}:",
@@ -1631,6 +1659,29 @@ internal fun AboutDetailPage(
             }
         }
         item {
+            NexoWorkspacePanel(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.medium)
+                    .clickable(onClick = onOpenLicenses)
+                    .testTag("about_licenses_button"),
+            ) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_open_source_licenses)) },
+                    supportingContent = {
+                        Text(stringResource(R.string.settings_open_source_licenses_sub, state.licenses.size))
+                    },
+                    leadingContent = {
+                        Icon(
+                            Icons.Rounded.Description,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                )
+            }
+        }
+        item {
             NexoWorkspacePanel {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_wipe_data)) },
@@ -1647,6 +1698,15 @@ internal fun AboutDetailPage(
                 )
             }
         }
+    }
+
+    if (showDiagnosticsDialog) {
+        DiagnosticsBenchmarkDialog(
+            state = state.diagnosticsState,
+            onRunBenchmark = onRunDiagnosticsBenchmark,
+            onShareReport = onShareDiagnosticsReport,
+            onDismiss = { showDiagnosticsDialog = false },
+        )
     }
 }
 
@@ -1746,11 +1806,13 @@ internal fun ShizukuSettingsCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SecurityDetailPage(
     state: SettingsUiState,
     onSetAppLockEnabled: (Boolean) -> Unit,
     onSetBiometricUnlockEnabled: (Boolean) -> Unit,
+    onSetVaultAutoLockTimeout: (Int) -> Unit = {},
     onOpenSetupPinWizard: () -> Unit,
     onDisableAppLock: () -> Unit,
     onOpenSafeVault: () -> Unit,
@@ -1788,6 +1850,35 @@ internal fun SecurityDetailPage(
                         )
                     },
                 )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_vault_autolock),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    val timeoutOptions = listOf(
+                        0 to R.string.autolock_immediate,
+                        1 to R.string.autolock_1m,
+                        5 to R.string.autolock_5m,
+                        15 to R.string.autolock_15m,
+                        -1 to R.string.autolock_never,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        timeoutOptions.forEach { (minutes, labelRes) ->
+                            FilterChip(
+                                selected = state.vaultAutoLockTimeoutMinutes == minutes,
+                                enabled = state.hasPinConfigured,
+                                onClick = { onSetVaultAutoLockTimeout(minutes) },
+                                label = { Text(stringResource(labelRes), style = MaterialTheme.typography.labelSmall) },
+                                modifier = Modifier.testTag("autolock_chip_$minutes"),
+                            )
+                        }
+                    }
+                }
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_setup_change_pin)) },

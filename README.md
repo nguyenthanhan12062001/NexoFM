@@ -9,8 +9,8 @@
   <img src="https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026%2B)-green?logo=android" alt="Platform"/>
   <img src="https://img.shields.io/badge/Language-Kotlin%20%7C%20C%2B%2B17%20%7C%20PHP%208.3-blue?logo=kotlin" alt="Language"/>
   <img src="https://img.shields.io/badge/UI-Jetpack%20Compose%20(M3)-purple?logo=jetpackcompose" alt="Jetpack Compose"/>
-  <img src="https://img.shields.io/badge/Stable-v2.11.0-success?logo=github" alt="Stable Version"/>
-  <img src="https://img.shields.io/badge/Beta-v2.12.0--beta.1-orange?logo=github" alt="Beta Version"/>
+  <img src="https://img.shields.io/badge/Stable-v2.18.0-success?logo=github" alt="Stable Version"/>
+  <img src="https://img.shields.io/badge/Beta-v2.19.0--beta.1-orange?logo=github" alt="Beta Version"/>
   <img src="https://img.shields.io/badge/License-MIT-yellow" alt="License"/>
 </p>
 
@@ -43,15 +43,18 @@ Whether inspecting 100,000+ files instantly, running deep storage deduplication,
 - **Web Server Plugin** – Standalone HTTP server supporting static web hosting and full **PHP 8.3.17 CGI** with SQLite3/PDO_SQLITE and OpenSSL.
 - **Storage Analyzer** – Visual donut chart distribution, largest file detection, and smart duplicate detection with automated retention policies.
 - **Wi-Fi Transfer & LAN Network** – Browser-based local file transfer and local network client discovery.
-- **Safe Vault** – Hardware-backed biometric + PIN encryption for sensitive files, with automatic access locking when the plugin is disabled.
+- **Safe Vault & `.nxvault` Encryption** – Hardware-backed biometric + PIN lock with configurable auto-lock timeout (Immediate, 1/5/15m, Never) plus portable PBKDF2-HMAC-SHA256 + AES-256-GCM `.nxvault` encrypted archive containers with zip-slip protection.
+- **Confirmed Junk Cleanup** – Rule-based Storage Analyzer cleanup scanner (`.tmp`/`.log`, stale installers, OS thumb junk, empty folders) with preview/selection confirmation and Trash or permanent delete execution.
+- **Operations Undo Journal** – SQLite-backed `ops_journal` recording Copy, Move, Rename, and Batch Rename with preflight integrity verification before reverting changes.
 - **App Manager** – Inspect installed user and system packages, export APKs, view signatures, and explore APK internal assets.
 
 ### ⚡ Blazing-Fast Indexing & Search
 - **Native C++ Tree Scanner** – Leverages multi-threaded POSIX `fstatat` system calls via JNI (`libnexo_native.so`) for near-instant recursive directory statistics, excluding noisy trees (`.git`, `node_modules`, `.cache`, `Android/media/*/cache`) by default.
 - **Normalized SQLite v2 + FTS5 Search** – Uses a normalized `dirs` table, integer category/MIME codes, partial size index (`>= 1 MB`), MediaStore pre-warming, and incremental `mtime` change pruning to cut index footprint by 50–60% while keeping keyword & filter searches instant.
-- **Smart Query Filters** – Instant filtering by categories (Images, Videos, Audio, Documents, APKs, Archives) and color tags (e.g. `tag:red`, `tag:blue`).
+- **Natural Language & Smart Query Filters** – Instant filtering by categories, color tags (`tag:red`), and natural-language phrases (e.g. "large videos", "pdf this week", "apk files") rendered as interactive filter chips.
 
 ### 🗜️ Advanced Archive Operations
+- **Isolated Archive Worker (`:archive`) & O(1) Tree Index** – Heavy ZIP/7Z/TAR/RAR parsing runs in an isolated Android process (`ArchiveIsolationService`) backed by a prebuilt O(1) `ArchiveTreeIndexer` (10,000-entry 10-step navigation improved from `199.167 ms` -> `0.138 ms` cold / `59.390 ms` -> `0.046 ms` warm in JVM microbenchmarks).
 - **Interactive ZIP Management** – Browse subdirectories inside ZIP files like regular folders, view file previews, add clipboard items into archives, and copy/move/delete entries directly without full extraction.
 - **Multi-Format Extraction** – Support for standard ZIP, password-protected AES-256 ZIP, 7Z, TAR, and RAR4 archives.
 - **Inspect APKs as ZIP** – Seamlessly open and inspect `.apk`, `.apks`, and `.xapk` bundles.
@@ -202,9 +205,10 @@ Output binaries are placed in `app/src/main/jniLibs/{arm64-v8a,armeabi-v7a}/libp
 Nexo File utilizes a production-grade GitHub Actions pipeline with dual-channel versioning:
 
 - **Centralized Metadata (`version.json`):** Single source of truth driving `versionName`, `versionCode`, release notes, and update manifests.
-- **Dual Channels:** Independent `stable` (e.g. `v2.11.0`) and `beta` (e.g. `v2.12.0-beta.1`) release streams.
+- **Dual Channels:** Independent `stable` (e.g. `v2.18.0`) and `beta` (e.g. `v2.19.0-beta.1`) release streams.
 - **Automated Native Sync:** GitHub Actions builds native C++ (`libnexo_native.so`) and PHP (`libphp_cgi.so`), caches outputs, and pushes prebuilt binaries back to `jniLibs` with safe rebase-retry mechanisms.
-- **Built-in OTA Auto-Updater:** Nexo File checks `version.json` on GitHub Releases, notifies the user of new updates, verifies SHA-256 checksums, and installs updates directly in-app.
+- **Built-in OTA Auto-Updater:** Nexo File checks `version.json` on GitHub Releases, notifies the user of new updates, verifies required SHA-256 release manifest checksums, and installs updates directly in-app.
+- **Diagnostics & Architecture Verification:** Built-in 7-tap version diagnostics & microbenchmark console, Feature Flags manager, generated Open Source Licenses manifest, and Gradle `verifyModuleArchitecture` boundary checks.
 
 ---
 

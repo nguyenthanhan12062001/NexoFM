@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
@@ -62,6 +63,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.nexo.filemanager.core.diagnostics.DiagnosticsBenchmarkUiState
+import com.nexo.filemanager.core.diagnostics.OpenSourceLicenseItem
+import com.nexo.filemanager.core.features.FeatureFlagState
 import com.nexo.filemanager.core.format.ByteSizeFormatter
 import com.nexo.filemanager.core.model.IndexProgress
 import com.nexo.filemanager.core.model.NexoStorageBreakdown
@@ -92,6 +96,8 @@ enum class SettingsSubPage {
     SECURITY,
     UPDATES,
     TRASH,
+    FEATURE_FLAGS,
+    LICENSES,
     ABOUT,
 }
 
@@ -197,6 +203,14 @@ data class SettingsUiState(
 
     // Nexo Storage
     val storageBreakdown: NexoStorageBreakdown = NexoStorageBreakdown(),
+
+    // Security Auto-Lock, Feature Flags, Diagnostics, Licenses, Wipe
+    val vaultAutoLockTimeoutMinutes: Int = 5,
+    val featureFlags: List<FeatureFlagState> = emptyList(),
+    val licenses: List<OpenSourceLicenseItem> = emptyList(),
+    val diagnosticsState: DiagnosticsBenchmarkUiState = DiagnosticsBenchmarkUiState(),
+    val cachedBytesForWipe: Long = 0L,
+    val indexDbBytesForWipe: Long = 0L,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -290,6 +304,12 @@ fun SettingsScreen(
     onRefreshStorageBreakdown: () -> Unit = {},
     onClearStorageCategory: (NexoStorageCategory) -> Unit = {},
     onClearAllRegenerableCaches: () -> Unit = {},
+    onSetVaultAutoLockTimeout: (Int) -> Unit = {},
+    onToggleFeatureFlag: (String, Boolean) -> Unit = { _, _ -> },
+    onRunDiagnosticsBenchmark: () -> Unit = {},
+    onShareDiagnosticsReport: (String) -> Unit = {},
+    onLoadLicenses: () -> Unit = {},
+    onWipeDeviceWithOptions: (includeSafeVault: Boolean) -> Unit = { onWipeAllData() },
     indexProgressFlow: StateFlow<IndexProgress>? = null,
     storageBreakdownFlow: StateFlow<NexoStorageBreakdown>? = null,
 
@@ -327,6 +347,8 @@ fun SettingsScreen(
         SettingsSubPage.SECURITY -> stringResource(R.string.settings_security_section)
         SettingsSubPage.UPDATES -> stringResource(R.string.settings_updates)
         SettingsSubPage.TRASH -> stringResource(R.string.settings_trash)
+        SettingsSubPage.FEATURE_FLAGS -> stringResource(R.string.settings_feature_flags)
+        SettingsSubPage.LICENSES -> stringResource(R.string.settings_open_source_licenses)
         SettingsSubPage.ABOUT -> stringResource(R.string.settings_about_title)
     }
 
@@ -406,6 +428,7 @@ fun SettingsScreen(
                     val titleAccess = stringResource(R.string.settings_access_permissions)
                     val titleSecurity = stringResource(R.string.settings_security_section)
                     val titlePluginCenter = stringResource(R.string.plugin_center_title)
+                    val titleFeatureFlags = stringResource(R.string.settings_feature_flags)
                     val titleUpdates = stringResource(R.string.settings_updates)
                     val titleTrash = stringResource(R.string.settings_open_trash)
                     val titleAbout = stringResource(R.string.settings_about)
@@ -423,15 +446,16 @@ fun SettingsScreen(
                     val showNexoStorage = matches("${titleNexoStorage.lowercase()} nexo storage cache thumbnails archive preview database wal dung lượng bộ nhớ đệm ảnh thu nhỏ")
                     val showVerifyCopy = matches("${titleVerifyCopy.lowercase()} verify copy checksum hash sao chép kiểm tra mã băm")
                     val showAccess = matches("${titleAccess.lowercase()} access permissions shizuku storage saf folder onboarding quyền truy cập bộ nhớ hướng dẫn")
-                    val showSecurity = matches("${titleSecurity.lowercase()} security pin lock biometric fingerprint recovery question vault bảo mật khóa vân tay két an toàn")
+                    val showSecurity = matches("${titleSecurity.lowercase()} security pin lock biometric fingerprint recovery question vault auto lock bảo mật khóa vân tay két an toàn")
                     val showPluginCenter = matches("${titlePluginCenter.lowercase()} plugin plugins extension web server php sqlite analyzer wifi transfer lan vault app manager trung tâm tiện ích máy chủ")
+                    val showFeatureFlags = matches("${titleFeatureFlags.lowercase()} feature flags experimental archive nxvault nl search undo journal cleanup cờ tính năng thử nghiệm")
 
                     val showUpdates = matches("${titleUpdates.lowercase()} updates channel github beta stable download apk cập nhật kênh tải")
                     val showTrash = matches("${titleTrash.lowercase()} trash delete restore retention thùng rác xóa khôi phục")
-                    val showAbout = matches("${titleAbout.lowercase()} about author nguyen thanh an version license wipe data reset giới thiệu tác giả phiên bản xóa dữ liệu")
+                    val showAbout = matches("${titleAbout.lowercase()} about author nguyen thanh an version license benchmark wipe data reset giới thiệu tác giả phiên bản xóa dữ liệu giấy phép")
 
                     val showWorkspaceCard = showGeneral || showInterface || showFileMgmt || showComp || showLanguage
-                    val showSystemCard = showIndexing || showNexoStorage || showVerifyCopy || showAccess || showSecurity || showPluginCenter
+                    val showSystemCard = showIndexing || showNexoStorage || showVerifyCopy || showAccess || showSecurity || showPluginCenter || showFeatureFlags
                     val showAppCard = showUpdates || showTrash || showAbout
 
                     val currentLang = languageDisplayName(state.selectedLanguageTag)
@@ -601,6 +625,20 @@ fun SettingsScreen(
                                             modifier = Modifier.testTag("settings_plugin_center_card"),
                                         )
                                     }
+                                    if (showFeatureFlags) {
+                                        if (hasPrev || showAccess || showSecurity || showPluginCenter) {
+                                            HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
+                                        }
+                                        SettingsRow(
+                                            icon = Icons.Rounded.Science,
+                                            iconTint = MaterialTheme.colorScheme.tertiary,
+                                            title = titleFeatureFlags,
+                                            subtitle = stringResource(R.string.settings_feature_flags_sub),
+                                            onClick = { activePage = SettingsSubPage.FEATURE_FLAGS },
+                                            trailing = { Chevron() },
+                                            modifier = Modifier.testTag("settings_feature_flags_card"),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -765,6 +803,7 @@ fun SettingsScreen(
                     state = state,
                     onSetAppLockEnabled = onSetAppLockEnabled,
                     onSetBiometricUnlockEnabled = onSetBiometricUnlockEnabled,
+                    onSetVaultAutoLockTimeout = onSetVaultAutoLockTimeout,
                     onOpenSetupPinWizard = onOpenSetupPinWizard,
                     onDisableAppLock = onDisableAppLock,
                     onOpenSafeVault = onOpenSafeVault,
@@ -787,8 +826,22 @@ fun SettingsScreen(
                     onRestoreAll = onRestoreAllTrash,
                     onClearAll = onClearAllTrash,
                 )
+                SettingsSubPage.FEATURE_FLAGS -> FeatureFlagsDetailPage(
+                    flags = state.featureFlags,
+                    onToggleFlag = onToggleFeatureFlag,
+                )
+                SettingsSubPage.LICENSES -> LicensesDetailPage(
+                    licenses = state.licenses,
+                    onLoadLicenses = onLoadLicenses,
+                )
                 SettingsSubPage.ABOUT -> AboutDetailPage(
                     state = state,
+                    onRunDiagnosticsBenchmark = onRunDiagnosticsBenchmark,
+                    onShareDiagnosticsReport = onShareDiagnosticsReport,
+                    onOpenLicenses = {
+                        onLoadLicenses()
+                        activePage = SettingsSubPage.LICENSES
+                    },
                     onWipeConfirmRequest = { showWipeConfirm = true },
                 )
             }
@@ -824,25 +877,13 @@ fun SettingsScreen(
     }
 
     if (showWipeConfirm) {
-        AlertDialog(
-            onDismissRequest = { showWipeConfirm = false },
-            title = { Text(stringResource(R.string.settings_wipe_data)) },
-            text = { Text(stringResource(R.string.settings_wipe_dialog_text)) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onWipeAllData()
-                        showWipeConfirm = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text(stringResource(R.string.settings_wipe_btn))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showWipeConfirm = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
+        ItemizedDeviceWipeDialog(
+            cacheBytes = state.cachedBytesForWipe,
+            indexDbBytes = state.indexDbBytesForWipe,
+            onDismiss = { showWipeConfirm = false },
+            onConfirmWipe = { includeSafeVault ->
+                onWipeDeviceWithOptions(includeSafeVault)
+                showWipeConfirm = false
             },
         )
     }

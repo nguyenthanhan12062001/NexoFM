@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Dns
@@ -162,6 +163,8 @@ fun HomeScreen(
     totalAnalyzedBytes: Long = 0L,
     isAnalyzingBreakdown: Boolean = false,
     onLoadStorageBreakdown: () -> Unit = {},
+    showCleanupAction: Boolean = false,
+    onOpenCleanup: () -> Unit = {},
     indexProgressFlow: StateFlow<IndexProgress>? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -503,6 +506,7 @@ fun HomeScreen(
             totalAnalyzedBytes = totalAnalyzedBytes,
             isAnalyzing = isAnalyzingBreakdown,
             showOpenAnalyzerButton = canOpenAnalyzer,
+            showCleanupAction = showCleanupAction,
             onBrowseStorage = {
                 showStorageChartSheet = false
                 state.volumes.firstOrNull()?.let(onOpenVolume)
@@ -510,6 +514,10 @@ fun HomeScreen(
             onOpenAnalyzer = {
                 showStorageChartSheet = false
                 onOpenStorageAnalyzer()
+            },
+            onOpenCleanup = {
+                showStorageChartSheet = false
+                onOpenCleanup()
             },
             onDismiss = { showStorageChartSheet = false },
         )
@@ -720,8 +728,10 @@ private fun StorageDistributionSheet(
     totalAnalyzedBytes: Long,
     isAnalyzing: Boolean,
     showOpenAnalyzerButton: Boolean,
+    showCleanupAction: Boolean,
     onBrowseStorage: () -> Unit,
     onOpenAnalyzer: () -> Unit,
+    onOpenCleanup: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
@@ -908,6 +918,19 @@ private fun StorageDistributionSheet(
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.home_open_full_analyzer), maxLines = 1)
                     }
+                }
+            }
+            if (showCleanupAction) {
+                OutlinedButton(
+                    onClick = onOpenCleanup,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("chart_open_cleanup_button"),
+                ) {
+                    Icon(Icons.Rounded.CleaningServices, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.cleanup_title), maxLines = 1)
                 }
             }
         }

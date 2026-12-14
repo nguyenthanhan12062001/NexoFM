@@ -37,10 +37,10 @@ jobs:
         with:
           install-ndk: "false"
 
-      - name: Validate version.json & Git history
+      - name: Validate version.json, architecture layering & Git history
         run: |
           chmod +x gradlew
-          ./gradlew validateVersionHistory --no-daemon
+          ./gradlew validateVersionHistory verifyModuleArchitecture --no-daemon
 
   unit-and-robolectric-tests:
     name: Run Core & Robolectric Tests
@@ -57,10 +57,10 @@ jobs:
         with:
           install-ndk: "false"
 
-      - name: Run unit and Robolectric tests
+      - name: Run unit, architecture, lint and Robolectric tests
         run: |
           chmod +x gradlew
-          ./gradlew :core:test :fileaccess:testDebugUnitTest :app:testDebugUnitTest --no-daemon
+          ./gradlew :core:test :orchestrator:test :fileaccess:testDebugUnitTest :index:testDebugUnitTest :native:testDebugUnitTest :benchmark:testDebugUnitTest :app:testDebugUnitTest verifyModuleArchitecture --no-daemon
 
       - name: Upload test reports
         if: always()
@@ -71,6 +71,8 @@ jobs:
             app/build/reports/tests/
             core/build/reports/tests/
             fileaccess/build/reports/tests/
+            index/build/reports/tests/
+            benchmark/build/reports/tests/
           retention-days: 7
 
   build-and-push-native-so:

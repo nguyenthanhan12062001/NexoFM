@@ -1,7 +1,7 @@
 package com.nexo.filemanager.feature.browse
 
 import androidx.compose.runtime.Immutable
-import com.nexo.filemanager.core.model.ArchiveEntry
+import com.nexo.filemanager.core.archive.ArchiveListing
 import com.nexo.filemanager.core.model.BrowseTabUi
 import com.nexo.filemanager.core.model.DeepFileProperties
 import com.nexo.filemanager.core.model.FileEntry
@@ -23,6 +23,18 @@ data class BrowseClipboardUi(
 data class ConflictPromptUi(
     val path: String,
     val fileName: String,
+)
+
+@Immutable
+data class ArchiveViewerUiState(
+    val archivePath: String,
+    val listing: ArchiveListing = ArchiveListing(archivePath, 0, emptyMap(), emptyList()),
+    val isLoading: Boolean = false,
+)
+
+@Immutable
+data class StableStringList(
+    val items: List<String> = emptyList(),
 )
 
 @Immutable
@@ -81,6 +93,7 @@ data class BrowseDisplayPrefs(
     val vaultPaths: Set<String> = emptySet(),
     val isSafeVaultEnabled: Boolean = true,
     val showFolderSizes: Boolean = false,
+    val isNxVaultEnabled: Boolean = true,
 )
 
 @Immutable
@@ -93,8 +106,7 @@ data class BrowseOverlayState(
     val previewOpenInEditMode: Boolean = false,
     val recentDestinations: List<String> = emptyList(),
     val clipboard: BrowseClipboardUi? = null,
-    val activeArchiveForViewing: Pair<String, List<ArchiveEntry>>? = null,
-    val isLoadingArchive: Boolean = false,
+    val isArchiveViewerOpen: Boolean = false,
     val pendingArchiveActionEntry: FileEntry? = null,
     val activeConflict: ConflictPromptUi? = null,
     val pendingPasswordArchivePath: String? = null,
@@ -147,8 +159,7 @@ data class BrowseUiState(
     val interactivePaste: Boolean = true,
     val backButtonBehavior: String = "Parent Folder",
     val pinnedFolders: List<Pair<String, String>> = emptyList(),
-    val activeArchiveForViewing: Pair<String, List<ArchiveEntry>>? = null,
-    val isLoadingArchive: Boolean = false,
+    val isArchiveViewerOpen: Boolean = false,
     val pendingArchiveActionEntry: FileEntry? = null,
     val activeConflict: ConflictPromptUi? = null,
     val previewHexContent: String? = null,
@@ -169,6 +180,7 @@ data class BrowseUiState(
     val isSafeVaultEnabled: Boolean = true,
     val showFolderSizes: Boolean = false,
     val folderDiffSnapshot: FolderDiffSnapshot? = null,
+    val isNxVaultEnabled: Boolean = true,
 ) {
     fun toListState(): BrowseListState = BrowseListState(
         currentPath = currentPath,
@@ -221,6 +233,7 @@ data class BrowseUiState(
         vaultPaths = vaultPaths,
         isSafeVaultEnabled = isSafeVaultEnabled,
         showFolderSizes = showFolderSizes,
+        isNxVaultEnabled = isNxVaultEnabled,
     )
 
     fun toOverlayState(): BrowseOverlayState = BrowseOverlayState(
@@ -232,8 +245,7 @@ data class BrowseUiState(
         previewOpenInEditMode = previewOpenInEditMode,
         recentDestinations = recentDestinations,
         clipboard = clipboard,
-        activeArchiveForViewing = activeArchiveForViewing,
-        isLoadingArchive = isLoadingArchive,
+        isArchiveViewerOpen = isArchiveViewerOpen,
         pendingArchiveActionEntry = pendingArchiveActionEntry,
         activeConflict = activeConflict,
         pendingPasswordArchivePath = pendingPasswordArchivePath,
