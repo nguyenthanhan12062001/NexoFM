@@ -1,7 +1,10 @@
 package com.nexo.filemanager.nativecore
 
+import com.nexo.filemanager.core.search.SearchQueryParser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
@@ -10,8 +13,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.FileInputStream
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 
 data class ScannedNativeEntry(
@@ -44,6 +49,10 @@ data class RecursiveStats(
 object NativeCore {
     private const val DEFAULT_BUFFER_BYTES = 512 * 1024
     private const val MAX_SINGLE_DIR_BUFFER_BYTES = 4 * 1024 * 1024
+    private const val IO_HASH_BUFFER_BYTES = 256 * 1024
+
+    const val HASH_MODE_FULL = 0
+    const val HASH_MODE_HEAD_TAIL = 1
 
     @Volatile
     var isNativeLoaded: Boolean = false
@@ -93,16 +102,27 @@ object NativeCore {
 
     private external fun nativeHeadTailHash64(path: String, sampleBytes: Long): Long
 
+    private external fun nativeHashBatch(
+        paths: Array<String>,
+        mode: Int,
+        param: Long,
+        threads: Int,
+    ): LongArray
+
+    private external fun nativeFuzzyScoreBatch(
+        namesBuffer: ByteBuffer,
+        offsets: IntArray,
+        lengths: IntArray,
+        lowerTerms: Array<String>,
+        outScores: IntArray,
+    ): Int
+
     private external fun nativeIsLikelyBinary(path: String, probeBytes: Int): Boolean
 
     private external fun nativeComputeRecursiveStats(path: String, includeHidden: Boolean): LongArray
 
     private external fun nativeGetPosixMode(path: String): Int
 
-    /**
-     * Scans [dirPath] using a reused ThreadLocal zero-copy DirectByteBuffer when native C++ is loaded,
-     * expanding cleanly on unusually huge folders and falling back to JVM File API on non-NDK / unit-test environments.
-     */
     fun scanDirectory(
         dirPath: String,
         includeHidden: Boolean = false,
@@ -110,7 +130,7 @@ object NativeCore {
         bufferCapacityBytes: Int = DEFAULT_BUFFER_BYTES,
     ): List<ScannedNativeEntry> {
         if (isNativeLoaded) {
-            val res = runCatching {
+            val res = try {
                 var buffer = if (bufferCapacityBytes == DEFAULT_BUFFER_BYTES) {
                     threadLocalBuffer.get()!!
                 } else {
@@ -123,17 +143,16 @@ object NativeCore {
                     count = nativeScanDirectoryToBuffer(dirPath, includeHidden, eagerStat, buffer)
                 }
                 if (count >= 0) decodeBuffer(buffer, count) else null
-            }.getOrNull()
+            } catch (_: UnsatisfiedLinkError) {
+                null
+            } catch (_: Throwable) {
+                null
+            }
             if (res != null) return res
         }
         return fallbackScanDirectory(dirPath, includeHidden)
     }
 
-    /**
-     * Multi-threaded recursive tree scanner streaming compact directory blocks into [outChannel].
-     * Uses C++ worker threads + fstatat + incremental folder mtime skipping when [isNativeLoaded],
-     * or multi-coroutine Dispatchers.IO worker fallback on Robolectric / non-NDK JVM.
-     */
     suspend fun scanTreeToChannel(
         rootPath: String,
         includeHidden: Boolean,
@@ -145,7 +164,7 @@ object NativeCore {
         workerThreads: Int = 0,
     ) {
         if (isNativeLoaded) {
-            val success = runCatching {
+            val success = try {
                 val knownPaths = knownDirMtimes.keys.toTypedArray()
                 val knownTimes = LongArray(knownPaths.size) { idx -> knownDirMtimes[knownPaths[idx]] ?: 0L }
                 val handle = nativeStartTreeScan(
@@ -175,12 +194,19 @@ object NativeCore {
                             }
                         }
                     } finally {
-                        nativeCancelTreeScan(handle)
-                        nativeCloseTreeScan(handle)
+                        try {
+                            nativeCancelTreeScan(handle)
+                            nativeCloseTreeScan(handle)
+                        } catch (_: UnsatisfiedLinkError) {
+                        }
                     }
                     true
                 } else false
-            }.getOrDefault(false)
+            } catch (_: UnsatisfiedLinkError) {
+                false
+            } catch (_: Throwable) {
+                false
+            }
             if (success) return
         }
 
@@ -198,23 +224,117 @@ object NativeCore {
 
     fun fastHash64(filePath: String, maxBytes: Long = 256 * 1024L): Long {
         if (isNativeLoaded) {
-            val res = runCatching { nativeFastHash64(filePath, maxBytes) }.getOrNull()
+            val res = try {
+                nativeFastHash64(filePath, maxBytes)
+            } catch (_: UnsatisfiedLinkError) {
+                null
+            } catch (_: Throwable) {
+                null
+            }
             if (res != null) return res
         }
-        return fallbackFnv64(filePath, maxBytes)
+        return fallbackXxh64(filePath, maxBytes)
     }
 
     fun headTailHash64(filePath: String, sampleBytes: Long = 16 * 1024L): Long {
         if (isNativeLoaded) {
-            val res = runCatching { nativeHeadTailHash64(filePath, sampleBytes) }.getOrNull()
+            val res = try {
+                nativeHeadTailHash64(filePath, sampleBytes)
+            } catch (_: UnsatisfiedLinkError) {
+                null
+            } catch (_: Throwable) {
+                null
+            }
             if (res != null) return res
         }
-        return fallbackHeadTailHash64(filePath, sampleBytes)
+        return fallbackHeadTailXxh64(filePath, sampleBytes)
+    }
+
+    suspend fun hashBatch(
+        paths: List<String>,
+        mode: Int = HASH_MODE_FULL,
+        param: Long = -1L,
+        workerThreads: Int = 0,
+    ): LongArray {
+        if (paths.isEmpty()) return LongArray(0)
+        if (isNativeLoaded) {
+            val res = try {
+                nativeHashBatch(paths.toTypedArray(), mode, param, workerThreads)
+            } catch (_: UnsatisfiedLinkError) {
+                null
+            } catch (_: Throwable) {
+                null
+            }
+            if (res != null && res.size == paths.size) return res
+        }
+        return fallbackHashBatch(paths, mode, param, workerThreads)
+    }
+
+    fun fuzzyScoreBatch(
+        names: List<String>,
+        lowerTerms: List<String>,
+        namesLowerHint: List<String>? = null,
+    ): IntArray {
+        val count = names.size
+        if (count == 0) return IntArray(0)
+        if (lowerTerms.isEmpty()) return IntArray(count) { Int.MIN_VALUE }
+
+        if (isNativeLoaded) {
+            val nativeScores = try {
+                var totalBytes = 0
+                val utf8Names = ArrayList<ByteArray>(count)
+                for (i in 0 until count) {
+                    val bytes = names[i].toByteArray(Charsets.UTF_8)
+                    utf8Names.add(bytes)
+                    totalBytes += bytes.size
+                }
+                if (totalBytes > 0) {
+                    val buf = ByteBuffer.allocateDirect(totalBytes).order(ByteOrder.LITTLE_ENDIAN)
+                    val offsets = IntArray(count)
+                    val lengths = IntArray(count)
+                    var cursor = 0
+                    for (i in 0 until count) {
+                        val b = utf8Names[i]
+                        offsets[i] = cursor
+                        lengths[i] = b.size
+                        buf.put(b)
+                        cursor += b.size
+                    }
+                    buf.rewind()
+                    val out = IntArray(count) { Int.MIN_VALUE }
+                    val rc = nativeFuzzyScoreBatch(buf, offsets, lengths, lowerTerms.toTypedArray(), out)
+                    if (rc >= 0) out else null
+                } else {
+                    null
+                }
+            } catch (_: UnsatisfiedLinkError) {
+                null
+            } catch (_: Throwable) {
+                null
+            }
+            if (nativeScores != null) return nativeScores
+        }
+
+        return IntArray(count) { idx ->
+            val name = names[idx]
+            val lower = if (namesLowerHint != null && idx < namesLowerHint.size) {
+                namesLowerHint[idx]
+            } else {
+                name.lowercase(Locale.ROOT)
+            }
+            SearchQueryParser.fuzzySubsequenceScoreLowered(name, lower, lowerTerms) ?: Int.MIN_VALUE
+        }
     }
 
     fun isLikelyBinary(filePath: String, probeBytes: Int = 8192): Boolean {
         if (isNativeLoaded) {
-            val res = runCatching { nativeIsLikelyBinary(filePath, probeBytes) }.getOrNull()
+            val res = try {
+                nativeIsLikelyBinary(filePath, probeBytes)
+            } catch (_: UnsatisfiedLinkError) {
+                null
+            } catch (_: Throwable) {
+                null
+            }
             if (res != null) return res
         }
         return fallbackIsLikelyBinary(filePath, probeBytes)
@@ -222,7 +342,13 @@ object NativeCore {
 
     fun computeRecursiveStats(rootPath: String, includeHidden: Boolean = true): RecursiveStats {
         if (isNativeLoaded) {
-            val arr = runCatching { nativeComputeRecursiveStats(rootPath, includeHidden) }.getOrNull()
+            val arr = try {
+                nativeComputeRecursiveStats(rootPath, includeHidden)
+            } catch (_: UnsatisfiedLinkError) {
+                null
+            } catch (_: Throwable) {
+                null
+            }
             if (arr != null && arr.size >= 3) {
                 return RecursiveStats(arr[0], arr[1], arr[2])
             }
@@ -232,53 +358,16 @@ object NativeCore {
 
     fun getPosixMode(filePath: String): Int {
         if (isNativeLoaded) {
-            val res = runCatching { nativeGetPosixMode(filePath) }.getOrNull()
+            val res = try {
+                nativeGetPosixMode(filePath)
+            } catch (_: UnsatisfiedLinkError) {
+                null
+            } catch (_: Throwable) {
+                null
+            }
             if (res != null) return res
         }
         return fallbackPosixMode(filePath)
-    }
-
-    fun listArchiveEntries(archivePath: String): List<com.nexo.filemanager.core.model.ArchiveEntry> {
-        val file = File(archivePath)
-        if (!file.exists()) return emptyList()
-        val list = ArrayList<com.nexo.filemanager.core.model.ArchiveEntry>()
-        runCatching {
-            java.util.zip.ZipFile(file).use { zip ->
-                val entries = zip.entries()
-                while (entries.hasMoreElements()) {
-                    val entry = entries.nextElement()
-                    val cleanName = entry.name.trimEnd('/').substringAfterLast('/')
-                    list.add(
-                        com.nexo.filemanager.core.model.ArchiveEntry(
-                            name = cleanName.ifEmpty { entry.name },
-                            path = entry.name,
-                            sizeBytes = entry.size.coerceAtLeast(0L),
-                            compressedSizeBytes = entry.compressedSize.coerceAtLeast(0L),
-                            modifiedAtMillis = entry.time.coerceAtLeast(0L),
-                            isDirectory = entry.isDirectory,
-                            crc = entry.crc,
-                        )
-                    )
-                }
-            }
-        }
-        return list
-    }
-
-    fun extractSingleEntry(archivePath: String, entryName: String, destPath: String): Boolean {
-        return runCatching {
-            java.util.zip.ZipFile(File(archivePath)).use { zip ->
-                val entry = zip.getEntry(entryName) ?: return false
-                val destFile = File(destPath)
-                destFile.parentFile?.mkdirs()
-                zip.getInputStream(entry).use { input ->
-                    java.io.FileOutputStream(destFile).use { output ->
-                        input.copyTo(output)
-                    }
-                }
-                true
-            }
-        }.getOrDefault(false)
     }
 
     internal fun decodeBuffer(buffer: ByteBuffer, expectedCount: Int): List<ScannedNativeEntry> {
@@ -355,6 +444,42 @@ object NativeCore {
             )
         }
         return blocks
+    }
+
+    private suspend fun fallbackHashBatch(
+        paths: List<String>,
+        mode: Int,
+        param: Long,
+        workerThreads: Int,
+    ): LongArray = coroutineScope {
+        val threads = (if (workerThreads > 0) workerThreads else 4).coerceIn(1, 4)
+        val out = LongArray(paths.size)
+        if (paths.size <= 4 || threads == 1) {
+            for (i in paths.indices) {
+                out[i] = if (mode == HASH_MODE_HEAD_TAIL) {
+                    fallbackHeadTailXxh64(paths[i], param)
+                } else {
+                    fallbackXxh64(paths[i], param)
+                }
+            }
+            return@coroutineScope out
+        }
+        val next = AtomicInteger(0)
+        val jobs = List(threads) {
+            async(Dispatchers.IO) {
+                while (true) {
+                    val idx = next.getAndIncrement()
+                    if (idx >= paths.size) break
+                    out[idx] = if (mode == HASH_MODE_HEAD_TAIL) {
+                        fallbackHeadTailXxh64(paths[idx], param)
+                    } else {
+                        fallbackXxh64(paths[idx], param)
+                    }
+                }
+            }
+        }
+        jobs.awaitAll()
+        out
     }
 
     private suspend fun fallbackScanTreeToChannel(
@@ -491,61 +616,190 @@ object NativeCore {
         return result
     }
 
-    private fun fallbackFnv64(filePath: String, maxBytes: Long): Long {
+    internal fun fallbackXxh64(filePath: String, maxBytes: Long): Long {
         val file = File(filePath)
         if (!file.isFile || !file.canRead()) return 0L
-        return runCatching {
-            var hash = -3750763034362895579L
-            val prime = 1099511628211L
-            val buf = ByteArray(64 * 1024)
+        return try {
+            val hasher = Xxh64Stream()
+            val buf = ByteArray(IO_HASH_BUFFER_BYTES)
             var remaining = if (maxBytes > 0) maxBytes else Long.MAX_VALUE
             FileInputStream(file).use { input ->
                 while (remaining > 0) {
                     val readLen = input.read(buf, 0, minOf(buf.size.toLong(), remaining).toInt())
                     if (readLen <= 0) break
-                    for (i in 0 until readLen) {
-                        hash = (hash xor (buf[i].toLong() and 0xFFL)) * prime
-                    }
+                    hasher.update(buf, 0, readLen)
                     remaining -= readLen
                 }
             }
-            hash
-        }.getOrDefault(0L)
+            hasher.digest()
+        } catch (_: Throwable) {
+            0L
+        }
     }
 
-    private fun fallbackHeadTailHash64(filePath: String, sampleBytes: Long): Long {
+    internal fun fallbackHeadTailXxh64(filePath: String, sampleBytes: Long): Long {
         val file = File(filePath)
         if (!file.isFile || !file.canRead()) return 0L
-        return runCatching {
+        return try {
             val fsize = file.length()
-            val cap = sampleBytes.coerceIn(1024L, 128 * 1024L).toInt()
+            val cap = (if (sampleBytes > 0) sampleBytes else 16_384L).coerceIn(1024L, 128 * 1024L).toInt()
             val buf = ByteArray(cap)
-            var hash = -3750763034362895579L
-            val prime = 1099511628211L
+            val hasher = Xxh64Stream()
+            val sizeLe = ByteArray(8)
             for (b in 0 until 8) {
-                hash = (hash xor ((fsize ushr (b * 8)) and 0xFFL)) * prime
+                sizeLe[b] = ((fsize ushr (b * 8)) and 0xFFL).toByte()
             }
-            java.io.RandomAccessFile(file, "r").use { raf ->
+            hasher.update(sizeLe, 0, 8)
+            RandomAccessFile(file, "r").use { raf ->
                 val headRead = raf.read(buf, 0, cap)
-                for (i in 0 until headRead.coerceAtLeast(0)) {
-                    hash = (hash xor (buf[i].toLong() and 0xFFL)) * prime
+                if (headRead > 0) {
+                    hasher.update(buf, 0, headRead)
                 }
                 if (fsize > cap) {
                     raf.seek((fsize - cap).coerceAtLeast(0L))
                     val tailRead = raf.read(buf, 0, cap)
-                    for (i in 0 until tailRead.coerceAtLeast(0)) {
-                        hash = (hash xor (buf[i].toLong() and 0xFFL)) * prime
+                    if (tailRead > 0) {
+                        hasher.update(buf, 0, tailRead)
                     }
                 }
             }
-            hash
-        }.getOrDefault(0L)
+            hasher.digest()
+        } catch (_: Throwable) {
+            0L
+        }
+    }
+
+    private class Xxh64Stream(private val seed: Long = 0L) {
+        private var totalLen: Long = 0L
+        private var v1: Long = seed + PRIME1 + PRIME2
+        private var v2: Long = seed + PRIME2
+        private var v3: Long = seed
+        private var v4: Long = seed - PRIME1
+        private val mem64 = ByteArray(32)
+        private var memSize = 0
+
+        fun update(input: ByteArray, off: Int, len: Int) {
+            if (len <= 0) return
+            totalLen += len.toLong()
+            var p = off
+            val bEnd = off + len
+
+            if (memSize + len < 32) {
+                System.arraycopy(input, p, mem64, memSize, len)
+                memSize += len
+                return
+            }
+
+            if (memSize > 0) {
+                val fill = 32 - memSize
+                System.arraycopy(input, p, mem64, memSize, fill)
+                v1 = round(v1, readLe64(mem64, 0))
+                v2 = round(v2, readLe64(mem64, 8))
+                v3 = round(v3, readLe64(mem64, 16))
+                v4 = round(v4, readLe64(mem64, 24))
+                p += fill
+                memSize = 0
+            }
+
+            val limit = bEnd - 32
+            if (p <= limit) {
+                var lv1 = v1
+                var lv2 = v2
+                var lv3 = v3
+                var lv4 = v4
+                while (p <= limit) {
+                    lv1 = round(lv1, readLe64(input, p))
+                    lv2 = round(lv2, readLe64(input, p + 8))
+                    lv3 = round(lv3, readLe64(input, p + 16))
+                    lv4 = round(lv4, readLe64(input, p + 24))
+                    p += 32
+                }
+                v1 = lv1
+                v2 = lv2
+                v3 = lv3
+                v4 = lv4
+            }
+
+            if (p < bEnd) {
+                val rem = bEnd - p
+                System.arraycopy(input, p, mem64, 0, rem)
+                memSize = rem
+            }
+        }
+
+        fun digest(): Long {
+            var h64 = if (totalLen >= 32) {
+                var h = rotl64(v1, 1) + rotl64(v2, 7) + rotl64(v3, 12) + rotl64(v4, 18)
+                h = mergeRound(h, v1)
+                h = mergeRound(h, v2)
+                h = mergeRound(h, v3)
+                mergeRound(h, v4)
+            } else {
+                seed + PRIME5
+            }
+            h64 += totalLen
+
+            var p = 0
+            while (p + 8 <= memSize) {
+                val k1 = round(0L, readLe64(mem64, p))
+                h64 = h64 xor k1
+                h64 = rotl64(h64, 27) * PRIME1 + PRIME4
+                p += 8
+            }
+            if (p + 4 <= memSize) {
+                h64 = h64 xor ((readLe32(mem64, p).toLong() and 0xFFFFFFFFL) * PRIME1)
+                h64 = rotl64(h64, 23) * PRIME2 + PRIME3
+                p += 4
+            }
+            while (p < memSize) {
+                h64 = h64 xor ((mem64[p].toLong() and 0xFFL) * PRIME5)
+                h64 = rotl64(h64, 11) * PRIME1
+                p++
+            }
+            h64 = h64 xor (h64 ushr 33)
+            h64 *= PRIME2
+            h64 = h64 xor (h64 ushr 29)
+            h64 *= PRIME3
+            return h64 xor (h64 ushr 32)
+        }
+
+        companion object {
+            private const val PRIME1 = -7046029288634856825L
+            private const val PRIME2 = -4417276706812531889L
+            private const val PRIME3 = 1609587929392839161L
+            private const val PRIME4 = -8796714831421723037L
+            private const val PRIME5 = 2870177450012600261L
+
+            private inline fun rotl64(x: Long, r: Int): Long = (x shl r) or (x ushr (64 - r))
+
+            private inline fun round(acc: Long, input: Long): Long =
+                rotl64(acc + input * PRIME2, 31) * PRIME1
+
+            private inline fun mergeRound(acc: Long, valIn: Long): Long =
+                (acc xor round(0L, valIn)) * PRIME1 + PRIME4
+
+            private inline fun readLe64(buf: ByteArray, off: Int): Long =
+                (buf[off].toLong() and 0xFFL) or
+                    ((buf[off + 1].toLong() and 0xFFL) shl 8) or
+                    ((buf[off + 2].toLong() and 0xFFL) shl 16) or
+                    ((buf[off + 3].toLong() and 0xFFL) shl 24) or
+                    ((buf[off + 4].toLong() and 0xFFL) shl 32) or
+                    ((buf[off + 5].toLong() and 0xFFL) shl 40) or
+                    ((buf[off + 6].toLong() and 0xFFL) shl 48) or
+                    ((buf[off + 7].toLong() and 0xFFL) shl 56)
+
+            private inline fun readLe32(buf: ByteArray, off: Int): Int =
+                (buf[off].toInt() and 0xFF) or
+                    ((buf[off + 1].toInt() and 0xFF) shl 8) or
+                    ((buf[off + 2].toInt() and 0xFF) shl 16) or
+                    ((buf[off + 3].toInt() and 0xFF) shl 24)
+        }
     }
 
     private fun fallbackIsLikelyBinary(filePath: String, probeBytes: Int): Boolean {
         val file = File(filePath)
         if (!file.isFile || !file.canRead()) return false
-        return runCatching {
+        return try {
             val buf = ByteArray(probeBytes.coerceIn(256, 65536))
             val read = FileInputStream(file).use { it.read(buf) }
             if (read <= 0) return false
@@ -558,7 +812,9 @@ object NativeCore {
                 }
             }
             (nonText * 100 / read) > 15
-        }.getOrDefault(false)
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun fallbackComputeRecursiveStats(rootPath: String, includeHidden: Boolean): RecursiveStats {
@@ -589,7 +845,7 @@ object NativeCore {
     }
 
     private fun fallbackPosixMode(filePath: String): Int {
-        return runCatching {
+        return try {
             val perms = java.nio.file.Files.getPosixFilePermissions(File(filePath).toPath())
             var mode = 0
             if (java.nio.file.attribute.PosixFilePermission.OWNER_READ in perms) mode = mode or 256
@@ -602,7 +858,9 @@ object NativeCore {
             if (java.nio.file.attribute.PosixFilePermission.OTHERS_WRITE in perms) mode = mode or 2
             if (java.nio.file.attribute.PosixFilePermission.OTHERS_EXECUTE in perms) mode = mode or 1
             mode
-        }.getOrDefault(-1)
+        } catch (_: Throwable) {
+            -1
+        }
     }
 
     private fun isDefaultExcludedScanName(name: String): Boolean {

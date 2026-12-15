@@ -20,7 +20,7 @@ val resolvedVersionName = channelBlock["versionName"].toString()
 val resolvedRepository = versionRoot["repository"]?.toString() ?: "nguyenthanhan12062001/NexoFM"
 
 android {
-  namespace = "com.example"
+  namespace = "com.nexo.filemanager.app"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {

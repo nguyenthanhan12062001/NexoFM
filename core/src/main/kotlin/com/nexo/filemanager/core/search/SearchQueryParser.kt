@@ -308,38 +308,71 @@ object SearchQueryParser {
      * Returns `null` if any term in [terms] does not match as a subsequence.
      * Higher scores indicate contiguous or word-boundary matches.
      */
+    /**
+     * Scores [candidate] against all [terms] using exact-substring + ordered subsequence matching.
+     * Returns `null` if any term in [terms] does not match as a subsequence.
+     * Higher scores indicate contiguous or word-boundary matches.
+     */
     fun fuzzySubsequenceScore(candidate: String, terms: List<String>): Int? {
         if (terms.isEmpty() || candidate.isEmpty()) return null
         val lowerCandidate = candidate.lowercase(Locale.ROOT)
+        val lowerTerms = ArrayList<String>(terms.size)
+        for (i in 0 until terms.size) {
+            val trimmed = terms[i].trim()
+            if (trimmed.isNotEmpty()) {
+                lowerTerms.add(trimmed.lowercase(Locale.ROOT))
+            }
+        }
+        return fuzzySubsequenceScoreLowered(candidate, lowerCandidate, lowerTerms)
+    }
+
+    /**
+     * Allocation-free scorer accepting pre-lowercased [lowerCandidate] (e.g. from SQLite `name_lower`)
+     * and pre-lowercased trimmed [lowerTerms].
+     */
+    fun fuzzySubsequenceScoreLowered(
+        candidate: String,
+        lowerCandidate: String,
+        lowerTerms: List<String>,
+    ): Int? {
+        if (lowerTerms.isEmpty() || candidate.isEmpty() || lowerCandidate.isEmpty()) return null
+        val candLen = candidate.length
+        val lowerLen = lowerCandidate.length
         var totalScore = 0
-        for (rawTerm in terms) {
-            val lowerTerm = rawTerm.trim().lowercase(Locale.ROOT)
-            if (lowerTerm.isEmpty()) continue
+        var matchedAny = false
+
+        for (t in 0 until lowerTerms.size) {
+            val lowerTerm = lowerTerms[t]
+            val termLen = lowerTerm.length
+            if (termLen == 0) continue
+            matchedAny = true
+
             val exactIdx = lowerCandidate.indexOf(lowerTerm)
             if (exactIdx >= 0) {
                 val boundaryBonus = when {
                     exactIdx == 0 -> 220
-                    !candidate[exactIdx - 1].isLetterOrDigit() -> 150
-                    candidate[exactIdx].isUpperCase() && candidate[exactIdx - 1].isLowerCase() -> 120
+                    exactIdx < candLen && !candidate[exactIdx - 1].isLetterOrDigit() -> 150
+                    exactIdx < candLen && candidate[exactIdx].isUpperCase() && candidate[exactIdx - 1].isLowerCase() -> 120
                     else -> 0
                 }
-                totalScore += 1_000 + boundaryBonus - (candidate.length - lowerTerm.length).coerceAtMost(200)
+                totalScore += 1_000 + boundaryBonus - (candLen - termLen).coerceAtMost(200)
                 continue
             }
 
             var ci = 0
             var prevMatch = -2
             var termScore = 0
-            for (ch in lowerTerm) {
+            for (k in 0 until termLen) {
+                val ch = lowerTerm[k]
                 val found = lowerCandidate.indexOf(ch, ci)
-                if (found < 0) return null
+                if (found < 0 || found >= lowerLen) return null
                 termScore += 15
                 if (found == prevMatch + 1) {
                     termScore += 30
                 }
                 val isWordStart = found == 0 ||
-                    !candidate[found - 1].isLetterOrDigit() ||
-                    (candidate[found].isUpperCase() && candidate[found - 1].isLowerCase())
+                    (found < candLen && (!candidate[found - 1].isLetterOrDigit() ||
+                        (candidate[found].isUpperCase() && candidate[found - 1].isLowerCase())))
                 if (isWordStart) {
                     termScore += 20
                 }
@@ -347,9 +380,9 @@ object SearchQueryParser {
                 prevMatch = found
                 ci = found + 1
             }
-            termScore -= (candidate.length / 2).coerceAtMost(80)
+            termScore -= (candLen / 2).coerceAtMost(80)
             totalScore += termScore
         }
-        return totalScore
+        return if (matchedAny) totalScore else null
     }
 }

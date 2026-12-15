@@ -22,15 +22,31 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.Closeable
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
+data class DirectoryKeysetCursor(
+    val lastIsDir: Boolean,
+    val lastSortText: String,
+    val lastSortLong: Long,
+    val lastNameLower: String,
+    val lastId: Long,
+)
+
+data class FuzzyCandidateRow(
+    val entry: FileEntry,
+    val nameLower: String,
+)
+
 /**
- * High-throughput Bundled SQLite FTS5 + B-tree index database (Schema v2):
+ * High-throughput Bundled SQLite FTS5 + B-tree index database (Schema v3):
  * - Normalized `dirs` & `mime_types` tables with integer foreign keys (`dir_id`, `category_id`, `mime_id`)
- *   to eliminate repeated parent/path/category/mime text storage (~50–60% smaller footprint)
+ *   plus pre-normalized `name_lower` column for index-backed sorting and zero-alloc fuzzy scoring
+ * - Covering directory browse indexes (`idx_entries_dir_nocase`, `idx_entries_dir_size`, `idx_entries_dir_mtime`)
+ *   and keyset cursor pagination (`queryDirectoryKeyset`) avoiding O(N) OFFSET scans
  * - Partial large-file index (`idx_entries_large_size WHERE size >= 1MB`) for Storage Analyzer
  * - Deferred lazy initialization on IO + concurrent WAL `query_only` reader connection
- * - Automatic v1 -> v2 migration preserving entries, directory mtimes, open stats, tags, pins, trash, and prefs
+ * - Automatic v1 -> v2 -> v3 migration preserving entries, dir mtimes, open stats, tags, pins, trash, and prefs
  * - Automatic corruption detection & self-healing recovery
  */
 class NexoIndexDatabase(
@@ -39,7 +55,7 @@ class NexoIndexDatabase(
 ) : Closeable {
 
     companion object {
-        private const val SCHEMA_VERSION = 2L
+        private const val SCHEMA_VERSION = 3L
         private const val PARTIAL_LARGE_FILE_BYTES = 1024L * 1024L
         private const val DEFAULT_MIME = "application/octet-stream"
     }
@@ -449,6 +465,7 @@ class NexoIndexDatabase(
                 dir_id INTEGER NOT NULL,
                 volume_id TEXT NOT NULL,
                 name TEXT NOT NULL,
+                name_lower TEXT NOT NULL DEFAULT '',
                 ext TEXT NOT NULL DEFAULT '',
                 size INTEGER NOT NULL DEFAULT 0,
                 mtime INTEGER NOT NULL DEFAULT 0,
@@ -522,6 +539,7 @@ class NexoIndexDatabase(
         )
 
         var migratedFromV1 = false
+        var needsV2ToV3Backfill = false
         if (tableExists("entries")) {
             val existingColumns = HashSet<String>()
             connection.prepare("PRAGMA table_info(entries);").use { stmt ->
@@ -532,10 +550,15 @@ class NexoIndexDatabase(
             if ("parent_path" in existingColumns || "path" in existingColumns || "category" in existingColumns) {
                 migrateV1ToV2Locked(existingColumns)
                 migratedFromV1 = true
+            } else if ("name_lower" !in existingColumns) {
+                needsV2ToV3Backfill = true
             }
         }
 
         createNormalizedCoreTables()
+        if (needsV2ToV3Backfill) {
+            migrateV2ToV3Locked()
+        }
         createPrimaryBrowseIndex()
         createSecondaryIndexes()
         reloadLookupCachesLocked()
@@ -695,6 +718,13 @@ class NexoIndexDatabase(
             }
             configureConnectionPragmas(readConnection, readOnly = true)
         }
+    }
+
+    private fun migrateV2ToV3Locked() {
+        runCatching {
+            connection.execSQL("ALTER TABLE entries ADD COLUMN name_lower TEXT NOT NULL DEFAULT '';")
+        }
+        connection.execSQL("UPDATE entries SET name_lower = LOWER(name) WHERE name_lower = '';")
     }
 
     private fun migrateV1ToV2Locked(v1Columns: Set<String>) {
@@ -1006,9 +1036,12 @@ class NexoIndexDatabase(
 
     private fun createPrimaryBrowseIndex() {
         connection.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_dir ON entries(dir_id, is_trashed, is_dir, name);")
+        connection.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_dir_nocase ON entries(dir_id, is_trashed, is_dir, name_lower, id);")
     }
 
     private fun createSecondaryIndexes() {
+        connection.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_dir_size ON entries(dir_id, is_trashed, is_dir, size, name_lower, id);")
+        connection.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_dir_mtime ON entries(dir_id, is_trashed, is_dir, mtime, name_lower, id);")
         connection.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_cat ON entries(category_id, mtime DESC);")
         connection.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_mtime ON entries(mtime DESC);")
         connection.execSQL(
@@ -1016,15 +1049,19 @@ class NexoIndexDatabase(
                 "WHERE is_dir = 0 AND is_trashed = 0 AND size >= $PARTIAL_LARGE_FILE_BYTES;"
         )
         connection.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_freq ON entries(open_count DESC, last_opened_at DESC) WHERE open_count > 0;")
+        connection.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_fuzzy_scan ON entries(is_trashed, is_hidden, open_count DESC, mtime DESC);")
         connection.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_tag ON entries(tag_color) WHERE tag_color > 0;")
     }
 
     private fun dropSecondaryIndexes() {
+        connection.execSQL("DROP INDEX IF EXISTS idx_entries_dir_size;")
+        connection.execSQL("DROP INDEX IF EXISTS idx_entries_dir_mtime;")
         connection.execSQL("DROP INDEX IF EXISTS idx_entries_cat;")
         connection.execSQL("DROP INDEX IF EXISTS idx_entries_mtime;")
         connection.execSQL("DROP INDEX IF EXISTS idx_entries_size;")
         connection.execSQL("DROP INDEX IF EXISTS idx_entries_large_size;")
         connection.execSQL("DROP INDEX IF EXISTS idx_entries_freq;")
+        connection.execSQL("DROP INDEX IF EXISTS idx_entries_fuzzy_scan;")
         connection.execSQL("DROP INDEX IF EXISTS idx_entries_tag;")
     }
 
@@ -1388,12 +1425,13 @@ class NexoIndexDatabase(
     private fun upsertEntriesInternal(entries: List<FileEntry>) {
         val sql = """
             INSERT INTO entries (
-                dir_id, volume_id, name, ext, size, mtime,
+                dir_id, volume_id, name, name_lower, ext, size, mtime,
                 is_dir, is_hidden, category_id, mime_id, is_saf, is_cloud, is_trashed,
                 open_count, last_opened_at, tag_color
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?)
             ON CONFLICT(dir_id, name) DO UPDATE SET
                 volume_id = excluded.volume_id,
+                name_lower = excluded.name_lower,
                 ext = excluded.ext,
                 size = excluded.size,
                 mtime = excluded.mtime,
@@ -1419,17 +1457,18 @@ class NexoIndexDatabase(
                 stmt.bindLong(1, dirId)
                 stmt.bindText(2, e.volumeId)
                 stmt.bindText(3, e.name)
-                stmt.bindText(4, e.extension)
-                stmt.bindLong(5, e.sizeBytes)
-                stmt.bindLong(6, e.modifiedAtMillis)
-                stmt.bindLong(7, if (e.isDirectory) 1L else 0L)
-                stmt.bindLong(8, if (e.isHidden) 1L else 0L)
-                stmt.bindLong(9, categoryToId(e.category).toLong())
-                stmt.bindLong(10, mimeId)
-                stmt.bindLong(11, if (e.isSafUri) 1L else 0L)
-                stmt.bindLong(12, if (e.isCloudOnly) 1L else 0L)
-                stmt.bindLong(13, e.openCount.toLong())
-                stmt.bindLong(14, resolvedTag.toLong())
+                stmt.bindText(4, e.name.lowercase(Locale.ROOT))
+                stmt.bindText(5, e.extension)
+                stmt.bindLong(6, e.sizeBytes)
+                stmt.bindLong(7, e.modifiedAtMillis)
+                stmt.bindLong(8, if (e.isDirectory) 1L else 0L)
+                stmt.bindLong(9, if (e.isHidden) 1L else 0L)
+                stmt.bindLong(10, categoryToId(e.category).toLong())
+                stmt.bindLong(11, mimeId)
+                stmt.bindLong(12, if (e.isSafUri) 1L else 0L)
+                stmt.bindLong(13, if (e.isCloudOnly) 1L else 0L)
+                stmt.bindLong(14, e.openCount.toLong())
+                stmt.bindLong(15, resolvedTag.toLong())
                 stmt.step()
                 stmt.reset()
             }
@@ -1448,11 +1487,11 @@ class NexoIndexDatabase(
         val foldersOrder = if (sortSpec.foldersFirst) "e.is_dir DESC," else ""
         val dir = if (sortSpec.direction == SortDirection.ASC) "ASC" else "DESC"
         val fieldOrder = when (sortSpec.primary) {
-            SortField.NAME -> "e.name COLLATE NOCASE $dir"
-            SortField.SIZE -> "e.size $dir, e.name COLLATE NOCASE ASC"
-            SortField.MODIFIED -> "e.mtime $dir, e.name COLLATE NOCASE ASC"
-            SortField.TYPE -> "e.ext $dir, e.name COLLATE NOCASE ASC"
-            SortField.FREQUENCY -> "e.open_count $dir, e.name COLLATE NOCASE ASC"
+            SortField.NAME -> "e.name_lower $dir, e.id ASC"
+            SortField.SIZE -> "e.size $dir, e.name_lower ASC, e.id ASC"
+            SortField.MODIFIED -> "e.mtime $dir, e.name_lower ASC, e.id ASC"
+            SortField.TYPE -> "e.ext $dir, e.name_lower ASC, e.id ASC"
+            SortField.FREQUENCY -> "e.open_count $dir, e.name_lower ASC, e.id ASC"
         }
 
         val sql = """
@@ -1478,6 +1517,127 @@ class NexoIndexDatabase(
             }
         }
         result
+    }
+
+    /**
+     * Keyset cursor pagination avoiding linear OFFSET scans on 10k-100k+ folders.
+     * Returns `(entries, nextCursor)` where `nextCursor == null` when no further page exists.
+     */
+    suspend fun queryDirectoryKeyset(
+        parentPath: String,
+        sortSpec: SortSpec,
+        showHidden: Boolean,
+        limit: Int = 500,
+        cursor: DirectoryKeysetCursor? = null,
+    ): Pair<List<FileEntry>, DirectoryKeysetCursor?> = withReadRecovery { conn ->
+        val cleanParent = cleanDirPath(parentPath)
+        val hiddenClause = if (showHidden) "" else "AND e.is_hidden = 0"
+        val foldersOrder = if (sortSpec.foldersFirst) "e.is_dir DESC," else ""
+        val dir = if (sortSpec.direction == SortDirection.ASC) "ASC" else "DESC"
+        val cmp = if (sortSpec.direction == SortDirection.ASC) ">" else "<"
+        val fieldOrder = when (sortSpec.primary) {
+            SortField.NAME -> "e.name_lower $dir, e.id ASC"
+            SortField.SIZE -> "e.size $dir, e.name_lower ASC, e.id ASC"
+            SortField.MODIFIED -> "e.mtime $dir, e.name_lower ASC, e.id ASC"
+            SortField.TYPE -> "e.ext $dir, e.name_lower ASC, e.id ASC"
+            SortField.FREQUENCY -> "e.open_count $dir, e.name_lower ASC, e.id ASC"
+        }
+
+        val bindValues = mutableListOf<Any>(cleanParent)
+        val cursorClause = if (cursor != null) {
+            val isDirNum = if (cursor.lastIsDir) 1L else 0L
+            val primaryFieldExpr = when (sortSpec.primary) {
+                SortField.NAME -> "(e.name_lower $cmp ? OR (e.name_lower = ? AND e.id > ?))"
+                SortField.SIZE -> "(e.size $cmp ? OR (e.size = ? AND (e.name_lower > ? OR (e.name_lower = ? AND e.id > ?))))"
+                SortField.MODIFIED -> "(e.mtime $cmp ? OR (e.mtime = ? AND (e.name_lower > ? OR (e.name_lower = ? AND e.id > ?))))"
+                SortField.TYPE -> "(e.ext $cmp ? OR (e.ext = ? AND (e.name_lower > ? OR (e.name_lower = ? AND e.id > ?))))"
+                SortField.FREQUENCY -> "(e.open_count $cmp ? OR (e.open_count = ? AND (e.name_lower > ? OR (e.name_lower = ? AND e.id > ?))))"
+            }
+            fun bindPrimaryField() {
+                when (sortSpec.primary) {
+                    SortField.NAME -> {
+                        bindValues.add(cursor.lastNameLower)
+                        bindValues.add(cursor.lastNameLower)
+                        bindValues.add(cursor.lastId)
+                    }
+                    SortField.TYPE -> {
+                        bindValues.add(cursor.lastSortText)
+                        bindValues.add(cursor.lastSortText)
+                        bindValues.add(cursor.lastNameLower)
+                        bindValues.add(cursor.lastNameLower)
+                        bindValues.add(cursor.lastId)
+                    }
+                    SortField.SIZE, SortField.MODIFIED, SortField.FREQUENCY -> {
+                        bindValues.add(cursor.lastSortLong)
+                        bindValues.add(cursor.lastSortLong)
+                        bindValues.add(cursor.lastNameLower)
+                        bindValues.add(cursor.lastNameLower)
+                        bindValues.add(cursor.lastId)
+                    }
+                }
+            }
+            if (sortSpec.foldersFirst) {
+                bindValues.add(isDirNum)
+                bindValues.add(isDirNum)
+                bindPrimaryField()
+                "AND (e.is_dir < ? OR (e.is_dir = ? AND $primaryFieldExpr))"
+            } else {
+                bindPrimaryField()
+                "AND $primaryFieldExpr"
+            }
+        } else {
+            ""
+        }
+        bindValues.add((limit + 1).toLong())
+
+        val sql = """
+            SELECT e.id, e.volume_id, d.path, e.name,
+                   CASE WHEN d.path = '/' THEN '/' || e.name ELSE d.path || '/' || e.name END,
+                   e.ext, e.size, e.mtime, e.is_dir, e.is_hidden, e.category_id, m.mime,
+                   e.is_saf, e.is_cloud, e.open_count, e.tag_color
+            FROM entries e
+            INNER JOIN dirs d ON d.id = e.dir_id
+            INNER JOIN mime_types m ON m.id = e.mime_id
+            WHERE d.path = ? AND e.is_trashed = 0 $hiddenClause $cursorClause
+            ORDER BY $foldersOrder $fieldOrder
+            LIMIT ?;
+        """.trimIndent()
+
+        val rows = ArrayList<FileEntry>(limit + 1)
+        conn.prepare(sql).use { stmt ->
+            bindValues.forEachIndexed { idx, arg ->
+                val bindIdx = idx + 1
+                when (arg) {
+                    is Long -> stmt.bindLong(bindIdx, arg)
+                    is Int -> stmt.bindLong(bindIdx, arg.toLong())
+                    else -> stmt.bindText(bindIdx, arg.toString())
+                }
+            }
+            while (stmt.step()) {
+                rows.add(readEntryRow(stmt))
+            }
+        }
+
+        val hasMore = rows.size > limit
+        val page = if (hasMore) rows.subList(0, limit) else rows
+        val nextCursor = if (hasMore && page.isNotEmpty()) {
+            val tail = page.last()
+            DirectoryKeysetCursor(
+                lastIsDir = tail.isDirectory,
+                lastSortText = tail.extension,
+                lastSortLong = when (sortSpec.primary) {
+                    SortField.SIZE -> tail.sizeBytes
+                    SortField.MODIFIED -> tail.modifiedAtMillis
+                    SortField.FREQUENCY -> tail.openCount.toLong()
+                    else -> 0L
+                },
+                lastNameLower = tail.name.lowercase(Locale.ROOT),
+                lastId = tail.id,
+            )
+        } else {
+            null
+        }
+        page to nextCursor
     }
 
     suspend fun queryByCategory(

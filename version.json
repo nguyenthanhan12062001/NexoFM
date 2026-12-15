@@ -3,401 +3,49 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "2.19.0",
-    "versionCode": 21902,
+    "versionName": "3.0.0",
+    "versionCode": 30000,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-14",
-    "tag": "v2.19.0",
+    "tag": "v3.0.0",
     "status": "released",
-    "apkName": "nexo-file-stable-2.19.0.apk",
+    "apkName": "nexo-file-stable-3.0.0.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 2.19.0: Tối ưu mật độ giao diện & tự động thu gọn thanh công cụ, Khay tạm đa thư mục (Shelf), tìm kiếm mờ (Fuzzy Subsequence) & bộ lọc đa giá trị (`;`/`,`), Nhật ký Hoàn tác + Làm lại (Redo), hàng đợi tác vụ theo ổ đĩa (Per-Volume Queue) & kiểm tra hash đệ quy khi di chuyển, Xem nhanh (Quick Look) khi nhấn giữ thumbnail, cache LAN ngoại tuyến, xóa Thùng rác theo lô 1 transaction, bộ Stress Benchmark 100k file & docs/performance.md, và cổng CI Android Lint.",
-      "en": "Release 2.19.0: Compact UI polish & collapsible browse toolbar, persistent Multi-Folder Shelf, Fuzzy Subsequence search fallback & multi-value filter tokens (`;`/`,`), Redo support in Operations Journal, Per-Volume task concurrency & recursive copy-verify hash checks, Quick Look long-press thumbnail preview, offline LAN directory LRU cache, single-transaction batch Trash inserts, 100k Stress Benchmark preset & docs/performance.md, and CI Android Lint gate."
+      "vi": "Phiên bản 3.0.0: Đại tu kiến trúc toàn diện (Modularization & Clean MVVM), nâng cấp SQLite v3 index với name_lower & keyset pagination, Native C++ 4-lane XXH64 hasher & UTF-8 fuzzy scorer, Manual DI container, và bộ kiểm thử stress 100k file.",
+      "en": "Release 3.0.0: Comprehensive architectural overhaul (Modularization & Clean MVVM), SQLite v3 index upgrade with name_lower & keyset pagination, Native C++ 4-lane XXH64 hasher & UTF-8 fuzzy scorer, Manual DI container, and 100k stress test suite."
     }
   },
   "beta": {
-    "versionName": "2.20.0-beta.1",
-    "versionCode": 22001,
+    "versionName": "3.1.0-beta.1",
+    "versionCode": 30101,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-14",
-    "tag": "v2.20.0-beta.1",
+    "tag": "v3.1.0-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-2.20.0-beta.1.apk",
+    "apkName": "nexo-file-beta-3.1.0-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 2.20.0-beta.1: Đồng bộ toàn bộ tối ưu 2.19.0 gồm Shelf đa thư mục, Quick Look, Fuzzy fallback, Redo Journal, Per-Volume Queue, Stress Benchmark 100k và CI Android Lint.",
-      "en": "Beta 2.20.0-beta.1: Syncing Multi-Folder Shelf, Quick Look preview, Fuzzy Subsequence search, Operations Redo, Per-Volume task queues, 100k Stress Benchmarks, and CI Lint from v2.19.0."
+      "vi": "Bản thử nghiệm 3.1.0-beta.1: Đồng bộ kiến trúc 3.0.0, Native C++ batch optimizations, bộ kiểm thử Robolectric toàn diện.",
+      "en": "Beta 3.1.0-beta.1: Syncing 3.0.0 architecture overhaul, Native C++ batch optimizations, and comprehensive Robolectric tests."
     }
   },
   "history": [
     {
       "channel": "stable",
-      "versionName": "2.19.0",
-      "versionCode": 21902,
+      "versionName": "3.0.0",
+      "versionCode": 30000,
       "releaseDate": "2026-12-14",
-      "tag": "v2.19.0",
-      "notes": "Compact UI & collapsible toolbar, Multi-Folder Shelf, Fuzzy Subsequence search fallback & multi-value filters, Undo/Redo Operations Journal, Per-Volume task queues & recursive copy-verify hashing, Quick Look long-press preview, offline LAN cache, batched Trash inserts, 100k Stress Benchmarks (docs/performance.md), and CI Android Lint gate."
+      "tag": "v3.0.0",
+      "notes": "Comprehensive architectural overhaul (Modularization & Clean MVVM), SQLite v3 index upgrade with name_lower & keyset pagination, Native C++ 4-lane XXH64 hasher & UTF-8 fuzzy scorer, Manual DI container, and 100k stress test suite."
     },
     {
       "channel": "beta",
-      "versionName": "2.20.0-beta.1",
-      "versionCode": 22001,
+      "versionName": "3.1.0-beta.1",
+      "versionCode": 30101,
       "releaseDate": "2026-12-14",
-      "tag": "v2.20.0-beta.1",
-      "notes": "Beta 2.20.0-beta.1 syncing v2.19.0 Multi-Folder Shelf, Quick Look, Fuzzy search fallback, Operations Redo, Per-Volume concurrency, 100k Stress Benchmarks, and CI Lint."
-    },
-    {
-      "channel": "stable",
-      "versionName": "2.18.0",
-      "versionCode": 21802,
-      "releaseDate": "2026-12-14",
-      "tag": "v2.18.0",
-      "notes": "Isolated :archive process, O(1) ArchiveTreeIndexer (10k entries), Natural Language Search, Undo Journal, Confirmed Cleanup, AES-256-GCM .nxvault + Safe Vault auto-lock, 7-tap Diagnostics Benchmark, Feature Flags, Open Source Licenses, Itemized Wipe, and CI/architecture gates."
-    },
-    {
-      "channel": "beta",
-      "versionName": "2.19.0-beta.1",
-      "versionCode": 21901,
-      "releaseDate": "2026-12-14",
-      "tag": "v2.19.0-beta.1",
-      "notes": "Beta 2.19.0-beta.1 syncing all v2.18.0 archive isolation, indexing, Undo Journal, Confirmed Cleanup, .nxvault crypto, and security/architecture hardening."
-    },
-    {
-      "channel": "stable",
-      "versionName": "2.17.0",
-      "versionCode": 21700,
-      "releaseDate": "2026-12-11",
-      "tag": "v2.17.0",
-      "notes": "Restricted app icon rendering strictly to direct package root folders under Android/data and Android/obb."
-    },
-    {
-      "channel": "beta",
-      "versionName": "2.18.0-beta.1",
-      "versionCode": 21801,
-      "releaseDate": "2026-12-11",
-      "tag": "v2.18.0-beta.1",
-      "notes": "Beta release refining package root app icon filtering."
-    },
-    {
-      "channel": "stable",
-      "versionName": "2.15.0",
-      "versionCode": 21500,
-      "releaseDate": "2026-12-11",
-      "tag": "v2.15.0",
-      "notes": "Added actual application icon rendering for Android/data and Android/obb folders with Coil WebP caching."
-    },
-    {
-      "channel": "beta",
-      "versionName": "2.16.0-beta.1",
-      "versionCode": 21601,
-      "releaseDate": "2026-12-11",
-      "tag": "v2.16.0-beta.1",
-      "notes": "Beta syncing Android/data & obb app icon rendering and image cache optimizations."
-    },
-    {
-      "channel": "stable",
-      "versionName": "2.13.0",
-      "versionCode": 21302,
-      "releaseDate": "2026-12-11",
-      "tag": "v2.13.0",
-      "notes": "Comprehensive Compose performance overhaul, Baseline Profile, unified 64MB LRU cache budget, normalized SQLite v2 database, scan exclusions, and automated .so synchronization."
-    },
-    {
-      "channel": "beta",
-      "versionName": "2.14.0-beta.1",
-      "versionCode": 21401,
-      "releaseDate": "2026-12-11",
-      "tag": "v2.14.0-beta.1",
-      "notes": "Beta syncing Compose performance, Baseline Profile, LRU cache budget, SQLite v2, and .so sync."
-    },
-    {
-      "channel": "stable",
-      "versionName": "1.0.0",
-      "versionCode": 10000,
-      "releaseDate": "2026-12-09",
-      "tag": "v1.0.0",
-      "notes": "Initial Stable release of Nexo File."
-    },
-    {
-      "channel": "beta",
-      "versionName": "1.1.0-beta.1",
-      "versionCode": 10101,
-      "releaseDate": "2026-12-09",
-      "tag": "v1.1.0-beta.1",
-      "notes": "Beta 1 with GitHub auto-update & task orchestrator enhancements."
-    },
-    {
-      "channel": "stable",
-      "versionName": "1.1.0",
-      "versionCode": 10102,
-      "releaseDate": "2026-12-09",
-      "tag": "v1.1.0",
-      "notes": "Added Shizuku permission & elevated access for Android/data and Android/obb, prebuilt .so support, and CI Android SDK fixes."
-    },
-    {
-      "channel": "beta",
-      "versionName": "1.2.0-beta.1",
-      "versionCode": 10201,
-      "releaseDate": "2026-12-09",
-      "tag": "v1.2.0-beta.1",
-      "notes": "Beta channel bump for 1.2.0 series with Shizuku integration and automated native .so repository sync."
-    },
-    {
-      "channel": "stable",
-      "versionName": "1.2.0",
-      "versionCode": 10202,
-      "releaseDate": "2026-12-09",
-      "tag": "v1.2.0",
-      "notes": "Major indexing speedup: multi-threaded C++ fstatat tree scanner, producer-consumer Channel pipeline, MediaStore pre-warm, SQLite WAL concurrent read connection, name-only FTS5 bulk rebuild, and folder mtime incremental pruning."
-    },
-    {
-      "channel": "beta",
-      "versionName": "1.3.0-beta.1",
-      "versionCode": 10301,
-      "releaseDate": "2026-12-09",
-      "tag": "v1.3.0-beta.1",
-      "notes": "Beta 1.3.0 series incorporating high-speed native C++ multi-threaded indexing and SQLite FTS5 optimization."
-    },
-    {
-      "channel": "stable",
-      "versionName": "2.0.0",
-      "versionCode": 20000,
-      "releaseDate": "2026-12-09",
-      "tag": "v2.0.0",
-      "notes": "Nexo File 2.0 complete UI/UX redesign (Electric Cyan/Teal workspace, contextual Back & scroll state) and resilient GitHub Releases auto-updater."
-    },
-    {
-      "channel": "beta",
-      "versionName": "2.1.0-beta.1",
-      "versionCode": 20101,
-      "releaseDate": "2026-12-09",
-      "tag": "v2.1.0-beta.1",
-      "notes": "Beta 2.1.0 series building on Nexo File 2.0 redesign and auto-update reliability improvements."
-    },
-    {
-      "channel": "stable",
-      "versionName": "2.1.0",
-      "versionCode": 20100,
-      "releaseDate": "2026-12-09",
-      "tag": "v2.1.0",
-      "notes": "Added smart dynamic fading scrollbars to Browse, Search, and Tasks tabs."
-    },
-    {
-      "channel": "beta",
-      "versionName": "2.2.0-beta.1",
-      "versionCode": 20201,
-      "releaseDate": "2026-12-09",
-      "tag": "v2.2.0-beta.1",
-      "notes": "Dynamic scrollbars integration for Browse, Search, and Tasks lists."
-    },
-    {
-      "channel": "stable",
-      "versionName": "2.2.0",
-      "versionCode": 20200,
-      "releaseDate": "2026-12-09",
-      "tag": "v2.2.0",
-      "notes": "Expanded comprehensive Settings suite with 4 advanced configuration groups (General, Interface, File Management, Compression)."
-    },
-    {
-      "channel": "beta",
-      "versionName": "2.3.0-beta.1",
-      "versionCode": 20301,
-      "releaseDate": "2026-12-09",
-      "tag": "v2.3.0-beta.1",
-      "notes": "Detailed settings configuration and archive engine performance optimization."
-    },
-    {
-      "channel": "stable",
-      "versionName": "2.3.0",
-      "versionCode": 20302,
-      "releaseDate": "2026-12-09",
-      "tag": "v2.3.0",
-      "notes": "Complete bilingual localization synchronization (Vietnamese & English) across all extended settings and refined settings UI."
-    },
-    {
-      "channel": "beta",
-      "versionName": "2.4.0-beta.1",
-      "versionCode": 20401,
-      "releaseDate": "2026-12-09",
-      "tag": "v2.4.0-beta.1",
-      "notes": "Beta 2.4.0 series for multi-language localization and UI polish."
-    },
-    {
-      "channel": "stable",
-      "versionName": "2.4.0",
-      "versionCode": 20402,
-      "releaseDate": "2026-12-09",
-      "tag": "v2.4.0",
-      "notes": "Streaming ZIP archive compression/extraction & direct viewer, overwrite conflict & interactive paste dialogs, task cancel confirmation, one-finger fast scroll, PDF/Video/Audio/APK thumbnail loaders, and streamlined synchronized Settings UI."
-    },
-    {
-      "channel": "beta",
-      "versionName": "2.5.0-beta.1",
-      "versionCode": 20501,
-      "releaseDate": "2026-12-09",
-      "tag": "v2.5.0-beta.1",
-      "notes": "Beta 2.5.0 series building on archive engine, thumbnail loaders, and streamlined settings."
-    },
-    {
-      "channel": "stable",
-      "versionName": "2.5.0",
-      "versionCode": 20502,
-      "releaseDate": "2026-12-09",
-      "tag": "v2.5.0",
-      "notes": "Automatic SQLite index corruption self-healing, real-time FileObserver auto-refresh, verified file deletion & Trash across native/SAF/Shizuku, and complete 10-locale localization synchronization."
-    },
-    {
-      "channel": "beta",
-      "versionName": "2.6.0-beta.1",
-      "versionCode": 20601,
-      "releaseDate": "2026-12-09",
-      "tag": "v2.6.0-beta.1",
-      "notes": "Beta 2.6.0 series building on SQLite index resilience, live file monitoring, and verified file operations."
-    },
-    {
-      "channel": "stable",
-      "versionName": "2.6.0",
-      "versionCode": 20602,
-      "releaseDate": "2026-12-09",
-      "tag": "v2.6.0",
-      "notes": "Comprehensive power-user suite: Storage Analyzer, Rich File Viewers (.md, .jks, .p12, Hex, PDF), Multi-Format Archives (AES-256 ZIP, 7Z, TAR, RAR4), Multi-Tab & Dual-Pane Browsing, Batch Rename & Deep Properties, Wi-Fi Share & LAN clients, Biometric + PIN Lock with Quick-Peek & Recovery, Safe Vault, App Manager, and OS Intents."
-    },
-    {
-      "channel": "beta",
-      "versionName": "2.7.0-beta.1",
-      "versionCode": 20701,
-      "releaseDate": "2026-12-09",
-      "tag": "v2.7.0-beta.1",
-      "notes": "Beta 2.7.0 series for caching performance and multi-threaded directory optimization."
-    },
-    {
-      "channel": "stable",
-      "versionName": "2.6.1",
-      "versionCode": 20603,
-      "releaseDate": "2026-12-09",
-      "tag": "v2.6.1",
-      "notes": "Fixed JNI UnsatisfiedLinkError issues with robust graceful fallback in NativeCore and general stability fixes."
-    },
-    {
-      "channel": "beta",
-      "versionName": "2.7.0-beta.2",
-      "versionCode": 20702,
-      "releaseDate": "2026-12-09",
-      "tag": "v2.7.0-beta.2",
-      "notes": "Beta 2.7.0-beta.2 with enhanced JNI safety fallbacks and performance tuning."
-    },
-    {
-      "channel": "stable",
-      "versionName": "2.6.2",
-      "versionCode": 20604,
-      "releaseDate": "2026-12-09",
-      "tag": "v2.6.2",
-      "notes": "Added Native C++ Core status indicator (green/gray dot) in the About settings screen."
-    },
-    {
-      "channel": "beta",
-      "versionName": "2.7.0-beta.3",
-      "versionCode": 20703,
-      "releaseDate": "2026-12-09",
-      "tag": "v2.7.0-beta.3",
-      "notes": "Beta 2.7.0-beta.3 with Native C++ Core status visual indicator."
-    },
-    {
-      "channel": "stable",
-      "versionName": "2.6.3",
-      "versionCode": 20605,
-      "releaseDate": "2026-12-10",
-      "tag": "v2.6.3",
-      "notes": "Fixed startup onboarding flicker, resolved repeated indexing & rescan state races, fixed Storage Analyzer duplicate-scan hangs/deadlock, and significantly reduced Storage Analyzer CPU usage."
-    },
-    {
-      "channel": "beta",
-      "versionName": "2.7.0-beta.4",
-      "versionCode": 20704,
-      "releaseDate": "2026-12-10",
-      "tag": "v2.7.0-beta.4",
-      "notes": "Beta 2.7.0-beta.4 with startup flicker fix, race-free repeated indexing, and low-CPU deadlock-free Storage Analyzer duplicate detection."
-    },
-    {
-      "channel": "stable",
-      "versionName": "2.7.0",
-      "versionCode": 20705,
-      "releaseDate": "2026-12-10",
-      "tag": "v2.7.0",
-      "notes": "Major startup & media viewer speed optimization, interactive ZIP management, SQLite-backed Storage Analyzer with chart & smart duplicate rules, thumbnail disk cache, file color tags, inline folder sizes, dual-pane diff, scheduled Trash auto-cleanup, and foreground task notifications."
-    },
-    {
-      "channel": "beta",
-      "versionName": "2.8.0-beta.1",
-      "versionCode": 20801,
-      "releaseDate": "2026-12-10",
-      "tag": "v2.8.0-beta.1",
-      "notes": "Beta 2.8.0-beta.1 series including startup & viewer acceleration, interactive ZIP operations, Storage Analyzer chart/rules, color tags, folder sizes, dual-pane diff, and foreground task service."
-    },
-    {
-      "channel": "stable",
-      "versionName": "2.8.0",
-      "versionCode": 20802,
-      "releaseDate": "2026-12-10",
-      "tag": "v2.8.0",
-      "notes": "Fixed cold-start auto-reindexing race, excluded video/OS thumbnail caches from image search & category, enabled direct file viewing/actions in Search, fixed Search status bar insets & keyboard auto-popup, re-tap Browse to return root, Home storage distribution donut chart, APK-as-ZIP browsing, Properties size cleanup, Trash Restore All / Clear All, and toolbar/folder color pickers."
-    },
-    {
-      "channel": "beta",
-      "versionName": "2.9.0-beta.1",
-      "versionCode": 20901,
-      "releaseDate": "2026-12-10",
-      "tag": "v2.9.0-beta.1",
-      "notes": "Beta 2.9.0-beta.1 syncing all v2.8.0 search, storage chart, APK-as-ZIP, Trash batch actions, color theming, and startup indexing stability fixes."
-    },
-    {
-      "channel": "stable",
-      "versionName": "2.9.0",
-      "versionCode": 20902,
-      "releaseDate": "2026-12-10",
-      "tag": "v2.9.0",
-      "notes": "Overhauled video player with TextureView aspect-ratio fix, rotation-aware sizing, Fit/Crop toggle, ±10s double-tap seek, 0.5x–2x speed, mute/loop, pinch zoom, and auto-hiding controls; upgraded image gallery with conflict-free zoom/swipe, prefetching, 90° rotation, EXIF details, and fullscreen chrome."
-    },
-    {
-      "channel": "beta",
-      "versionName": "2.10.0-beta.1",
-      "versionCode": 21001,
-      "releaseDate": "2026-12-10",
-      "tag": "v2.10.0-beta.1",
-      "notes": "Beta 2.10.0-beta.1 syncing all v2.9.0 video player aspect-ratio fixes and image gallery optimizations."
-    },
-    {
-      "channel": "stable",
-      "versionName": "2.10.0",
-      "versionCode": 21002,
-      "releaseDate": "2026-12-10",
-      "tag": "v2.10.0",
-      "notes": "App & user-data storage optimization: release R8 shrinking (72.7 MB -> 10.5 MB DEX) with ABI filters, automatic OTA APK/.part cleanup, bounded disk caches (Coil 48 MB, Thumbnails 36 MB, Archive preview 24 MB), SQLite incremental auto_vacuum & WAL truncation, shared .NexoTrash placement + orphan cleanup, backup exclusions, and real disk-backed Clear Cache."
-    },
-    {
-      "channel": "beta",
-      "versionName": "2.11.0-beta.1",
-      "versionCode": 21101,
-      "releaseDate": "2026-12-10",
-      "tag": "v2.11.0-beta.1",
-      "notes": "Beta 2.11.0-beta.1 syncing all v2.10.0 R8 shrinking, OTA APK cleanup, bounded disk cache, SQLite compaction, and shared .NexoTrash optimizations."
-    },
-    {
-      "channel": "stable",
-      "versionName": "2.11.0",
-      "versionCode": 21102,
-      "releaseDate": "2026-12-10",
-      "tag": "v2.11.0",
-      "notes": "Introduced Nexo File Plugin System & Background Runtime with Plugin Center, Web Server Plugin (Static + PHP 8.3.17 CGI with PDO_SQLITE & OpenSSL), Safe Vault disable gating, and automated CI .so artifact push."
-    },
-    {
-      "channel": "beta",
-      "versionName": "2.12.0-beta.1",
-      "versionCode": 21201,
-      "releaseDate": "2026-12-10",
-      "tag": "v2.12.0-beta.1",
-      "notes": "Beta 2.12.0-beta.1 syncing v2.11.0 Plugin System, PHP 8.3.17 CGI Web Server, Background Runtime, and automated .so repo synchronization."
+      "tag": "v3.1.0-beta.1",
+      "notes": "Beta 3.1.0-beta.1 syncing 3.0.0 architecture overhaul, Native C++ batch optimizations, and comprehensive Robolectric tests."
     }
   ]
 }

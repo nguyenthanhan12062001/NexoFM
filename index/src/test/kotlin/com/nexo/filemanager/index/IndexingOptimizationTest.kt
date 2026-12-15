@@ -789,7 +789,7 @@ class IndexingOptimizationTest {
             val userVersion = conn.prepare("PRAGMA user_version;").use { stmt ->
                 if (stmt.step()) stmt.getLong(0) else 0L
             }
-            assertEquals(2L, userVersion)
+            assertEquals(3L, userVersion)
         }
     }
 
