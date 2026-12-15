@@ -3,49 +3,49 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "3.1.0",
-    "versionCode": 31000,
+    "versionName": "3.1.1",
+    "versionCode": 31100,
     "minimumSupportedVersionCode": 10000,
-    "releaseDate": "2026-12-14",
-    "tag": "v3.1.0",
+    "releaseDate": "2026-12-15",
+    "tag": "v3.1.1",
     "status": "released",
-    "apkName": "nexo-file-stable-3.1.0.apk",
+    "apkName": "nexo-file-stable-3.1.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 3.1.0: Cập nhật mã phiên bản mới chống từ chối trùng lặp, tối ưu R8 ProGuard keep rules cho release build, hoàn thiện kiến trúc Modularization & Clean MVVM.",
-      "en": "Release 3.1.0: Version bump to prevent build rejection, optimized R8 ProGuard keep rules for release builds, and robust Modularization & Clean MVVM architecture."
+      "vi": "Phiên bản 3.1.1: Nâng cấp phiên bản hệ thống, tối ưu hóa toàn diện UI Modularization và độ ổn định release build.",
+      "en": "Release 3.1.1: System version bump, optimized UI Modularization and release build stability."
     }
   },
   "beta": {
-    "versionName": "3.2.0-beta.1",
-    "versionCode": 32001,
+    "versionName": "3.2.1-beta.1",
+    "versionCode": 32101,
     "minimumSupportedVersionCode": 10000,
-    "releaseDate": "2026-12-14",
-    "tag": "v3.2.0-beta.1",
+    "releaseDate": "2026-12-15",
+    "tag": "v3.2.1-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-3.2.0-beta.1.apk",
+    "apkName": "nexo-file-beta-3.2.1-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 3.2.0-beta.1: Đồng bộ kênh beta với 3.1.0, tối ưu Native C++ batching và ProGuard release rules.",
-      "en": "Beta 3.2.0-beta.1: Syncing beta channel with 3.1.0, optimizing Native C++ batching and ProGuard release rules."
+      "vi": "Bản thử nghiệm 3.2.1-beta.1: Đồng bộ kênh beta với 3.1.1, nâng cao hiệu năng SQLite v3 và Native C++ batching.",
+      "en": "Beta 3.2.1-beta.1: Syncing beta channel with 3.1.1, enhancing SQLite v3 and Native C++ batching performance."
     }
   },
   "history": [
     {
       "channel": "stable",
-      "versionName": "3.1.0",
-      "versionCode": 31000,
-      "releaseDate": "2026-12-14",
-      "tag": "v3.1.0",
-      "notes": "Version bump to prevent build rejection, optimized R8 ProGuard keep rules for release builds, and robust Modularization & Clean MVVM architecture."
+      "versionName": "3.1.1",
+      "versionCode": 31100,
+      "releaseDate": "2026-12-15",
+      "tag": "v3.1.1",
+      "notes": "System version bump, optimized UI Modularization and release build stability."
     },
     {
       "channel": "beta",
-      "versionName": "3.2.0-beta.1",
-      "versionCode": 32001,
-      "releaseDate": "2026-12-14",
-      "tag": "v3.2.0-beta.1",
-      "notes": "Beta 3.2.0-beta.1 syncing beta channel with 3.1.0, optimizing Native C++ batching and ProGuard release rules."
+      "versionName": "3.2.1-beta.1",
+      "versionCode": 32101,
+      "releaseDate": "2026-12-15",
+      "tag": "v3.2.1-beta.1",
+      "notes": "Beta 3.2.1-beta.1 syncing beta channel with 3.1.1, enhancing SQLite v3 and Native C++ batching performance."
     },
     {
       "channel": "stable",

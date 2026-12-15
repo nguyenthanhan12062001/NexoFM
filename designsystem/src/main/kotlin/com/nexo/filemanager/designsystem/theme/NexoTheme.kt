@@ -280,32 +280,50 @@ val NexoShapes = Shapes(
     extraLarge = RoundedCornerShape(24.dp),
 )
 
-private fun resolveAccentPrimary(token: String, useDark: Boolean, defaultPrimary: Color): Color =
-    when (token) {
-        "Cyan" -> if (useDark) Color(0xFF14E0D0) else Color(0xFF007D77)
-        "Blue" -> if (useDark) Color(0xFF60A5FA) else Color(0xFF2563EB)
-        "Green" -> if (useDark) Color(0xFF4ADE80) else Color(0xFF16A34A)
-        "Amber" -> if (useDark) Color(0xFFFBBF24) else Color(0xFFD97706)
-        "Orange" -> if (useDark) Color(0xFFFB923C) else Color(0xFFEA580C)
-        "Purple" -> if (useDark) Color(0xFFA78BFA) else Color(0xFF7C3AED)
-        "Red" -> if (useDark) Color(0xFFF87171) else Color(0xFFDC2626)
-        "Pink" -> if (useDark) Color(0xFFF472B6) else Color(0xFFDB2777)
-        "Teal" -> if (useDark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
-        else -> defaultPrimary
+@Immutable
+enum class AccentChoice(val storageToken: String) {
+    DEFAULT("Default"),
+    CYAN("Cyan"),
+    BLUE("Blue"),
+    GREEN("Green"),
+    AMBER("Amber"),
+    ORANGE("Orange"),
+    PURPLE("Purple"),
+    RED("Red"),
+    PINK("Pink"),
+    TEAL("Teal"),
+    ;
+
+    fun primaryColor(useDark: Boolean, fallback: Color): Color = when (this) {
+        DEFAULT -> fallback
+        CYAN -> if (useDark) Color(0xFF14E0D0) else Color(0xFF007D77)
+        BLUE -> if (useDark) Color(0xFF60A5FA) else Color(0xFF2563EB)
+        GREEN -> if (useDark) Color(0xFF4ADE80) else Color(0xFF16A34A)
+        AMBER -> if (useDark) Color(0xFFFBBF24) else Color(0xFFD97706)
+        ORANGE -> if (useDark) Color(0xFFFB923C) else Color(0xFFEA580C)
+        PURPLE -> if (useDark) Color(0xFFA78BFA) else Color(0xFF7C3AED)
+        RED -> if (useDark) Color(0xFFF87171) else Color(0xFFDC2626)
+        PINK -> if (useDark) Color(0xFFF472B6) else Color(0xFFDB2777)
+        TEAL -> if (useDark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
     }
 
-private fun resolveFolderTint(token: String, useDark: Boolean): Color =
-    when (token) {
-        "Cyan" -> if (useDark) Color(0xFF22D3EE) else Color(0xFF0891B2)
-        "Blue" -> if (useDark) Color(0xFF60A5FA) else Color(0xFF2563EB)
-        "Green" -> if (useDark) Color(0xFF4ADE80) else Color(0xFF16A34A)
-        "Amber" -> if (useDark) Color(0xFFFBBF24) else Color(0xFFD97706)
-        "Orange" -> if (useDark) Color(0xFFFB923C) else Color(0xFFEA580C)
-        "Purple" -> if (useDark) Color(0xFFA78BFA) else Color(0xFF7C3AED)
-        "Red" -> if (useDark) Color(0xFFF87171) else Color(0xFFDC2626)
-        "Teal" -> if (useDark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
-        else -> if (useDark) Color(0xFFF6BD41) else Color(0xFFD99000)
+    fun folderTint(useDark: Boolean): Color = when (this) {
+        CYAN -> if (useDark) Color(0xFF22D3EE) else Color(0xFF0891B2)
+        BLUE -> if (useDark) Color(0xFF60A5FA) else Color(0xFF2563EB)
+        GREEN -> if (useDark) Color(0xFF4ADE80) else Color(0xFF16A34A)
+        AMBER -> if (useDark) Color(0xFFFBBF24) else Color(0xFFD97706)
+        ORANGE -> if (useDark) Color(0xFFFB923C) else Color(0xFFEA580C)
+        PURPLE -> if (useDark) Color(0xFFA78BFA) else Color(0xFF7C3AED)
+        RED -> if (useDark) Color(0xFFF87171) else Color(0xFFDC2626)
+        TEAL -> if (useDark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
+        DEFAULT, PINK -> if (useDark) Color(0xFFF6BD41) else Color(0xFFD99000)
     }
+
+    companion object {
+        fun fromToken(token: String?): AccentChoice =
+            entries.firstOrNull { it.storageToken.equals(token?.trim(), ignoreCase = true) } ?: DEFAULT
+    }
+}
 
 @Composable
 fun NexoTheme(
@@ -313,6 +331,23 @@ fun NexoTheme(
     dynamicColor: Boolean = true,
     toolbarColor: String = "Default",
     folderColor: String = "Default",
+    content: @Composable () -> Unit,
+) {
+    NexoTheme(
+        themeMode = themeMode,
+        dynamicColor = dynamicColor,
+        toolbarAccent = AccentChoice.fromToken(toolbarColor),
+        folderAccent = AccentChoice.fromToken(folderColor),
+        content = content,
+    )
+}
+
+@Composable
+fun NexoTheme(
+    themeMode: ThemeMode,
+    dynamicColor: Boolean,
+    toolbarAccent: AccentChoice,
+    folderAccent: AccentChoice,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -333,8 +368,8 @@ fun NexoTheme(
         else -> NexoLightColors
     }
 
-    val baseScheme = if (toolbarColor != "Default") {
-        val customPrimary = resolveAccentPrimary(toolbarColor, useDark, rawScheme.primary)
+    val baseScheme = if (toolbarAccent != AccentChoice.DEFAULT) {
+        val customPrimary = toolbarAccent.primaryColor(useDark, rawScheme.primary)
         rawScheme.copy(
             primary = customPrimary,
             onPrimary = if (useDark) Color(0xFF06131A) else Color(0xFFFFFFFF),
@@ -386,7 +421,7 @@ fun NexoTheme(
     }
 
     val categories = NexoCategoryPalette(
-        folderTint = resolveFolderTint(folderColor, useDark),
+        folderTint = folderAccent.folderTint(useDark),
         imageTint = if (useDark) Color(0xFF2DD4BF) else Color(0xFF0D9488),
         videoTint = if (useDark) Color(0xFFA78BFA) else Color(0xFF7C3AED),
         audioTint = if (useDark) Color(0xFFFBBF24) else Color(0xFFD97706),

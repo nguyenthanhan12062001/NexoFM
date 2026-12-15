@@ -95,6 +95,26 @@ data class SearchUiState(
     val interpretedChips: List<String> = emptyList(),
 )
 
+@Composable
+fun SearchScreen(
+    state: SearchUiState,
+    onAction: (SearchUiAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SearchScreen(
+        state = state,
+        onQueryChange = { onAction(SearchUiAction.QueryChange(it)) },
+        onScopeChange = { onAction(SearchUiAction.ScopeChange(it)) },
+        onToggleFilterToken = { onAction(SearchUiAction.ToggleFilterToken(it)) },
+        onClearHistory = { onAction(SearchUiAction.ClearHistory) },
+        onOpenEntry = { onAction(SearchUiAction.OpenEntry(it)) },
+        onOpenContainingFolder = { onAction(SearchUiAction.OpenContainingFolder(it)) },
+        onMoreAction = { onAction(SearchUiAction.MoreAction(it)) },
+        onDismissCoachmark = { onAction(SearchUiAction.DismissCoachmark) },
+        modifier = modifier,
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(

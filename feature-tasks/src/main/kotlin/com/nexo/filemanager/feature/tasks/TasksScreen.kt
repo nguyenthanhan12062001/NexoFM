@@ -93,6 +93,31 @@ import kotlin.math.roundToInt
 
 private enum class TaskFilter { ALL, RUNNING, COMPLETED, FAILED }
 
+@Composable
+fun TasksScreen(
+    state: TasksUiState,
+    onAction: (TasksUiAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TasksScreen(
+        tasks = state.tasks,
+        trashItemCount = state.trashItemCount,
+        showDiscoveryCoachmark = state.showDiscoveryCoachmark,
+        onPauseTask = { onAction(TasksUiAction.PauseTask(it)) },
+        onResumeTask = { onAction(TasksUiAction.ResumeTask(it)) },
+        onCancelTask = { onAction(TasksUiAction.CancelTask(it)) },
+        onClearCompleted = { onAction(TasksUiAction.ClearCompleted) },
+        onOpenTrash = { onAction(TasksUiAction.OpenTrash) },
+        onDismissCoachmark = { onAction(TasksUiAction.DismissCoachmark) },
+        confirmBeforeCancel = state.confirmBeforeCancel,
+        journalRecords = state.journalRecords,
+        showUndoJournal = state.showUndoJournal,
+        onUndoJournalRecord = { onAction(TasksUiAction.UndoJournal(it)) },
+        onRedoJournalRecord = { onAction(TasksUiAction.RedoJournal(it)) },
+        modifier = modifier,
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TasksScreen(

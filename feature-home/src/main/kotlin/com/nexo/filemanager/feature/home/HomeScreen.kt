@@ -133,6 +133,55 @@ data class HomeUiState(
     val enabledPlugins: List<PluginRecord> = emptyList(),
 )
 
+@Composable
+fun HomeScreen(
+    state: HomeUiState,
+    onAction: (HomeUiAction) -> Unit,
+    categoryBreakdown: Map<FileCategory, Long> = emptyMap(),
+    totalAnalyzedBytes: Long = 0L,
+    isAnalyzingBreakdown: Boolean = false,
+    onLoadStorageBreakdown: () -> Unit = {},
+    showCleanupAction: Boolean = false,
+    onOpenCleanup: () -> Unit = {},
+    indexProgressFlow: StateFlow<IndexProgress>? = null,
+    modifier: Modifier = Modifier,
+) {
+    HomeScreen(
+        state = state,
+        onOpenVolume = { onAction(HomeUiAction.OpenVolume(it)) },
+        onOpenCategory = { onAction(HomeUiAction.OpenCategory(it)) },
+        onOpenPath = { onAction(HomeUiAction.OpenPath(it)) },
+        onOpenFile = { onAction(HomeUiAction.OpenFile(it)) },
+        onPauseIndex = { onAction(HomeUiAction.PauseIndex) },
+        onResumeIndex = { onAction(HomeUiAction.ResumeIndex) },
+        onRescanIndex = { onAction(HomeUiAction.RescanIndex) },
+        onGrantStoragePermission = { onAction(HomeUiAction.GrantStoragePermission) },
+        onAddSafFolder = { onAction(HomeUiAction.AddSafFolder) },
+        onOpenSettings = { onAction(HomeUiAction.OpenSettings) },
+        onOpenUpdates = { onAction(HomeUiAction.OpenUpdates) },
+        onDismissCoachmark = { onAction(HomeUiAction.DismissCoachmark) },
+        onRequestShizuku = { onAction(HomeUiAction.RequestShizuku) },
+        onOpenContainingFolder = { onAction(HomeUiAction.OpenContainingFolder(it)) },
+        onSeeAllRecent = { onAction(HomeUiAction.SeeAllRecent) },
+        onOpenStorageAnalyzer = { onAction(HomeUiAction.OpenStorageAnalyzer) },
+        onOpenWifiTransfer = { onAction(HomeUiAction.OpenWifiTransfer) },
+        onOpenLanClients = { onAction(HomeUiAction.OpenLanClients) },
+        onOpenAppManager = { onAction(HomeUiAction.OpenAppManager) },
+        onOpenVault = { onAction(HomeUiAction.OpenVault) },
+        onOpenWebServer = { onAction(HomeUiAction.OpenWebServer) },
+        onOpenPluginCenter = { onAction(HomeUiAction.OpenPluginCenter) },
+        onOpenPlugin = { onAction(HomeUiAction.OpenPlugin(it)) },
+        categoryBreakdown = categoryBreakdown,
+        totalAnalyzedBytes = totalAnalyzedBytes,
+        isAnalyzingBreakdown = isAnalyzingBreakdown,
+        onLoadStorageBreakdown = onLoadStorageBreakdown,
+        showCleanupAction = showCleanupAction,
+        onOpenCleanup = onOpenCleanup,
+        indexProgressFlow = indexProgressFlow,
+        modifier = modifier,
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
