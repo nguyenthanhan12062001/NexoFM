@@ -3,34 +3,50 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "3.0.0",
-    "versionCode": 30000,
+    "versionName": "3.1.0",
+    "versionCode": 31000,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-14",
-    "tag": "v3.0.0",
+    "tag": "v3.1.0",
     "status": "released",
-    "apkName": "nexo-file-stable-3.0.0.apk",
+    "apkName": "nexo-file-stable-3.1.0.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 3.0.0: Đại tu kiến trúc toàn diện (Modularization & Clean MVVM), nâng cấp SQLite v3 index với name_lower & keyset pagination, Native C++ 4-lane XXH64 hasher & UTF-8 fuzzy scorer, Manual DI container, và bộ kiểm thử stress 100k file.",
-      "en": "Release 3.0.0: Comprehensive architectural overhaul (Modularization & Clean MVVM), SQLite v3 index upgrade with name_lower & keyset pagination, Native C++ 4-lane XXH64 hasher & UTF-8 fuzzy scorer, Manual DI container, and 100k stress test suite."
+      "vi": "Phiên bản 3.1.0: Cập nhật mã phiên bản mới chống từ chối trùng lặp, tối ưu R8 ProGuard keep rules cho release build, hoàn thiện kiến trúc Modularization & Clean MVVM.",
+      "en": "Release 3.1.0: Version bump to prevent build rejection, optimized R8 ProGuard keep rules for release builds, and robust Modularization & Clean MVVM architecture."
     }
   },
   "beta": {
-    "versionName": "3.1.0-beta.1",
-    "versionCode": 30101,
+    "versionName": "3.2.0-beta.1",
+    "versionCode": 32001,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-14",
-    "tag": "v3.1.0-beta.1",
+    "tag": "v3.2.0-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-3.1.0-beta.1.apk",
+    "apkName": "nexo-file-beta-3.2.0-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 3.1.0-beta.1: Đồng bộ kiến trúc 3.0.0, Native C++ batch optimizations, bộ kiểm thử Robolectric toàn diện.",
-      "en": "Beta 3.1.0-beta.1: Syncing 3.0.0 architecture overhaul, Native C++ batch optimizations, and comprehensive Robolectric tests."
+      "vi": "Bản thử nghiệm 3.2.0-beta.1: Đồng bộ kênh beta với 3.1.0, tối ưu Native C++ batching và ProGuard release rules.",
+      "en": "Beta 3.2.0-beta.1: Syncing beta channel with 3.1.0, optimizing Native C++ batching and ProGuard release rules."
     }
   },
   "history": [
+    {
+      "channel": "stable",
+      "versionName": "3.1.0",
+      "versionCode": 31000,
+      "releaseDate": "2026-12-14",
+      "tag": "v3.1.0",
+      "notes": "Version bump to prevent build rejection, optimized R8 ProGuard keep rules for release builds, and robust Modularization & Clean MVVM architecture."
+    },
+    {
+      "channel": "beta",
+      "versionName": "3.2.0-beta.1",
+      "versionCode": 32001,
+      "releaseDate": "2026-12-14",
+      "tag": "v3.2.0-beta.1",
+      "notes": "Beta 3.2.0-beta.1 syncing beta channel with 3.1.0, optimizing Native C++ batching and ProGuard release rules."
+    },
     {
       "channel": "stable",
       "versionName": "3.0.0",
