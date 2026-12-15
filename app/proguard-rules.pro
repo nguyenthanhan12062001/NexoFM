@@ -2,19 +2,20 @@
 -keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
 -renamesourcefileattribute SourceFile
 
-# Kotlinx Serialization (Nav routes, GitHubAutoUpdater DTOs, PowerFeatureModels, UpdateModels)
--keepattributes *Annotation*,InnerClasses
--dontnote kotlinx.serialization.SerializationKt
--keep,includedescriptorclasses class com.example.**$$serializer { *; }
+# Android components: Services, ContentProviders, Activities, Applications
+-keep public class * extends android.app.Service { *; }
+-keep public class * extends android.content.ContentProvider { *; }
+-keep public class * extends android.app.Application { *; }
+-keep public class * extends android.app.Activity { *; }
+
+# Kotlinx Serialization & DTOs
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 -keep,includedescriptorclasses class com.nexo.filemanager.**$$serializer { *; }
--keepclassmembers class com.example.** {
-    *** Companion;
-}
--keepclassmembers class com.nexo.filemanager.** {
-    *** Companion;
-}
--keepclasseswithmembers class * {
+-keep class com.nexo.filemanager.** { *; }
+-keep @kotlinx.serialization.Serializable class * { *; }
+-keepclassmembers class * {
     @kotlinx.serialization.Serializable <fields>;
+    @kotlinx.serialization.SerialName <fields>;
 }
 
 # Shizuku IPC & Binder
@@ -24,9 +25,13 @@
 -dontwarn rikka.shizuku.**
 -dontwarn moe.shizuku.**
 
-# AndroidX SQLite Bundled & Native JNI
--keep class androidx.sqlite.driver.bundled.** { *; }
+# AndroidX SQLite Bundled & Native JNI & Indexing Database
+-keep class androidx.sqlite.** { *; }
 -keep class com.nexo.filemanager.nativecore.** { *; }
+-keepclassmembers class com.nexo.filemanager.nativecore.NativeCore {
+    native <methods>;
+}
+-keep class com.nexo.filemanager.index.** { *; }
 
 # Archive, SMB, SSH/SFTP, FTP, & BouncyCastle runtime providers/reflection
 -keep class net.lingala.zip4j.** { *; }
