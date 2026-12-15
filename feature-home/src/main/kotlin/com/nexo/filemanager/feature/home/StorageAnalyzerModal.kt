@@ -84,6 +84,7 @@ import com.nexo.filemanager.core.model.StorageAnalysisSnapshot
 import com.nexo.filemanager.designsystem.R
 import com.nexo.filemanager.designsystem.components.NexoFileBadgeIcon
 import com.nexo.filemanager.designsystem.theme.LocalNexoCategories
+import com.nexo.filemanager.designsystem.theme.LocalNexoSpacing
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import java.text.DateFormat
 import java.util.Date
@@ -117,7 +118,7 @@ fun StorageAnalyzerModal(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                    .padding(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -329,7 +330,7 @@ private fun AnalyzerFoldersTab(
 ) {
     val surfaces = LocalNexoSurfaces.current
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (categorySizes.isNotEmpty()) {
@@ -470,7 +471,7 @@ private fun AnalyzerDuplicatesTab(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "dup_summary_bar") {
@@ -628,7 +629,7 @@ private fun AnalyzerLargeFilesTab(
         return
     }
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(files, key = { it.path }) { entry ->
@@ -683,7 +684,7 @@ private fun AnalyzerApkAndEmptyTab(
 ) {
     val surfaces = LocalNexoSurfaces.current
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (emptyFolders.isNotEmpty()) {

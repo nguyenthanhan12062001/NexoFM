@@ -202,6 +202,7 @@ fun NexoFileRow(
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
     showDivider: Boolean = true,
+    onThumbnailLongClick: (() -> Unit)? = null,
 ) {
     val spacing = LocalNexoSpacing.current
     val surfaces = LocalNexoSurfaces.current
@@ -294,18 +295,27 @@ fun NexoFileRow(
                         onLongClick()
                     },
                 )
-                .padding(start = spacing.sm, end = 4.dp, top = verticalPadding, bottom = verticalPadding)
+                .padding(start = spacing.xs, end = 4.dp, top = verticalPadding, bottom = verticalPadding)
                 .testTag("file_row_${entry.name}"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                modifier = if (model.isSelectionMode) {
-                    Modifier.clickable {
+                modifier = when {
+                    model.isSelectionMode -> Modifier.clickable {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onLongClick()
                     }
-                } else {
-                    Modifier
+                    onThumbnailLongClick != null -> Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .combinedClickable(
+                            onClick = onClick,
+                            onLongClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onThumbnailLongClick()
+                            },
+                        )
+                        .testTag("file_row_thumb_${entry.name}")
+                    else -> Modifier
                 },
             ) {
                 if (entry.isDirectory) {
@@ -403,6 +413,7 @@ fun NexoGridTile(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     onMoreClick: (() -> Unit)? = null,
+    onThumbnailLongClick: (() -> Unit)? = null,
 ) {
     val spacing = LocalNexoSpacing.current
     val surfaces = LocalNexoSurfaces.current
@@ -446,7 +457,20 @@ fun NexoGridTile(
                     .fillMaxWidth()
                     .height(78.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(surfaces.panelElevated),
+                    .background(surfaces.panelElevated)
+                    .then(
+                        if (!model.isSelectionMode && onThumbnailLongClick != null) {
+                            Modifier.combinedClickable(
+                                onClick = onClick,
+                                onLongClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onThumbnailLongClick()
+                                },
+                            )
+                        } else {
+                            Modifier
+                        }
+                    ),
             ) {
                 if (entry.isDirectory) {
                     NexoFolderThumbnailOrBadge(
@@ -570,7 +594,7 @@ fun NexoBreadcrumbBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
@@ -580,7 +604,7 @@ fun NexoBreadcrumbBar(
                     else onSegmentClick(matchingVolume?.rootPath ?: "/storage/emulated/0")
                 },
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
+                    .size(36.dp)
                     .testTag("breadcrumb_root_button"),
             ) {
                 Icon(

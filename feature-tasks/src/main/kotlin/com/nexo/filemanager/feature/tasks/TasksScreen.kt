@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -108,6 +109,7 @@ fun TasksScreen(
     journalRecords: List<FileOpJournalRecord> = emptyList(),
     showUndoJournal: Boolean = true,
     onUndoJournalRecord: (FileOpJournalRecord) -> Unit = {},
+    onRedoJournalRecord: (FileOpJournalRecord) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val spacing = LocalNexoSpacing.current
@@ -142,6 +144,7 @@ fun TasksScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                expandedHeight = spacing.compactBarHeight,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = {
                     Text(
@@ -165,14 +168,20 @@ fun TasksScreen(
             )
         },
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 840.dp),
         ) {
             LazyRow(
-                contentPadding = PaddingValues(horizontal = spacing.md, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = spacing.screenHorizontal, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 val filterChips = listOf(
                     TaskFilter.ALL to R.string.tasks_filter_all,
@@ -197,8 +206,8 @@ fun TasksScreen(
                 LazyColumn(
                     state = tasksListState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                    contentPadding = PaddingValues(horizontal = spacing.screenHorizontal, vertical = spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
                 ) {
                 if (showDiscoveryCoachmark) {
                     item(key = "tasks_coachmark") {
@@ -208,7 +217,7 @@ fun TasksScreen(
                             description = stringResource(R.string.coach_tasks_desc),
                             dismissLabel = stringResource(R.string.action_got_it),
                             onDismiss = onDismissCoachmark,
-                            modifier = Modifier.padding(horizontal = 0.dp),
+                            horizontalPadding = 0.dp,
                         )
                     }
                 }
@@ -303,6 +312,7 @@ fun TasksScreen(
                         UndoJournalRow(
                             record = record,
                             onUndo = { onUndoJournalRecord(record) },
+                            onRedo = { onRedoJournalRecord(record) },
                         )
                     }
                 }
@@ -329,7 +339,7 @@ fun TasksScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = spacing.screenHorizontal, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
                     SummaryMetric(
@@ -349,6 +359,7 @@ fun TasksScreen(
                     )
                 }
             }
+        }
         }
     }
 
@@ -555,6 +566,7 @@ private fun SummaryMetric(
 private fun UndoJournalRow(
     record: FileOpJournalRecord,
     onUndo: () -> Unit,
+    onRedo: () -> Unit,
 ) {
     val surfaces = LocalNexoSurfaces.current
     val opLabel = when (record.opType) {
@@ -606,16 +618,29 @@ private fun UndoJournalRow(
                     Text(stringResource(R.string.journal_undo_btn))
                 }
             } else {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = surfaces.subtleBorder.copy(alpha = 0.45f),
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = stringResource(R.string.journal_status_undone),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = surfaces.subtleBorder.copy(alpha = 0.45f),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.journal_status_undone),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                    TextButton(
+                        onClick = onRedo,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("redo_journal_${record.id}"),
+                    ) {
+                        Text(stringResource(R.string.journal_redo_btn))
+                    }
                 }
             }
         }

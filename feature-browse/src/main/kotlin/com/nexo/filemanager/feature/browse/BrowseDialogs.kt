@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Palette
@@ -201,6 +202,7 @@ fun EntryContextMenuSheet(
     onPinHomeShortcut: () -> Unit = {},
     onToggleVault: () -> Unit = {},
     onColorTag: (() -> Unit)? = null,
+    onAddToShelf: (() -> Unit)? = null,
     onEncryptToNxVault: (() -> Unit)? = null,
     onDecryptNxVault: (() -> Unit)? = null,
     onProperties: () -> Unit,
@@ -350,6 +352,15 @@ fun EntryContextMenuSheet(
                 leadingContent = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
                 modifier = Modifier.clickableRow { onDismiss(); onCopyPath() },
             )
+            if (onAddToShelf != null) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.shelf_add_action)) },
+                    leadingContent = { Icon(Icons.Rounded.Inventory2, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier
+                        .clickableRow { onDismiss(); onAddToShelf() }
+                        .testTag("ctx_add_to_shelf"),
+                )
+            }
             if (onColorTag != null) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.action_color_tag)) },

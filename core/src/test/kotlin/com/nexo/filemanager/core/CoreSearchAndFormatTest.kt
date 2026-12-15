@@ -50,5 +50,27 @@ class CoreSearchAndFormatTest {
         assertTrue(anyTag.isFilterOnly)
         assertEquals("tag:any", anyTag.toCanonicalQuery())
     }
+
+    @Test
+    fun `parses semicolon and comma multi-value filters`() {
+        val multi = SearchQueryParser.parse("type:image;video ext:pdf;docx,xlsx tag:red;blue report")
+        assertEquals(setOf(FileCategory.IMAGES, FileCategory.VIDEOS), multi.categoryFilters)
+        assertEquals(setOf("pdf", "docx", "xlsx"), multi.extensions)
+        assertEquals(setOf(1, 4), multi.tagFilters)
+        assertEquals(listOf("report"), multi.textTerms)
+        val canonical = multi.toCanonicalQuery()
+        assertTrue(canonical.contains("type:image;video"))
+        assertTrue(canonical.contains("ext:pdf;docx;xlsx"))
+        assertTrue(canonical.contains("tag:red;blue"))
+    }
+
+    @Test
+    fun `fuzzySubsequenceScore prefers contiguous and word-start matches`() {
+        val wordStart = SearchQueryParser.fuzzySubsequenceScore("BaoCaoRoRang.pdf", listOf("bcrr"))
+        val scattered = SearchQueryParser.fuzzySubsequenceScore("backup_misc_archive_record.pdf", listOf("bcrr"))
+        val miss = SearchQueryParser.fuzzySubsequenceScore("notes.txt", listOf("bcrr"))
+        assertTrue(wordStart != null && scattered != null && wordStart > scattered)
+        assertEquals(null, miss)
+    }
 }
 

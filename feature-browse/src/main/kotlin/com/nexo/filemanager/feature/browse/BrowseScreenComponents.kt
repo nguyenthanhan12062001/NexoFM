@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LinearScale
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NoteAdd
@@ -36,6 +37,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Splitscreen
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -76,6 +79,7 @@ import com.nexo.filemanager.designsystem.R
 import com.nexo.filemanager.designsystem.components.FileRowUiModel
 import com.nexo.filemanager.designsystem.components.NexoFileRow
 import com.nexo.filemanager.designsystem.components.NexoGridTile
+import com.nexo.filemanager.designsystem.theme.LocalNexoSpacing
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.orchestrator.FileErrorResolution
 import kotlinx.coroutines.flow.StateFlow
@@ -141,14 +145,18 @@ internal fun BrowseTopBarHost(
     onPinHomeShortcut: (FileEntry) -> Unit,
     onOpenPathInput: () -> Unit,
     onRefresh: () -> Unit,
+    shelfCount: Int = 0,
+    onOpenShelf: () -> Unit = {},
 ) {
     val surfaces = LocalNexoSurfaces.current
+    val spacing = LocalNexoSpacing.current
     val selectionState by selectionStateFlow.collectAsStateWithLifecycle()
     val selectedCount = selectionState.selectedPaths.size
     var showOverflowMenu by remember { mutableStateOf(false) }
 
     if (selectedCount > 0) {
         TopAppBar(
+            expandedHeight = spacing.compactBarHeight,
             colors = TopAppBarDefaults.topAppBarColors(containerColor = surfaces.panelElevated),
             title = {
                 Text(
@@ -198,6 +206,7 @@ internal fun BrowseTopBarHost(
         )
     } else {
         TopAppBar(
+            expandedHeight = spacing.compactBarHeight,
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             navigationIcon = {
                 IconButton(
@@ -242,6 +251,34 @@ internal fun BrowseTopBarHost(
                 }
             },
             actions = {
+                IconButton(
+                    onClick = onOpenShelf,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("browse_shelf_button"),
+                ) {
+                    if (shelfCount > 0) {
+                        BadgedBox(
+                            badge = {
+                                Badge {
+                                    Text(if (shelfCount > 99) "99+" else "$shelfCount")
+                                }
+                            },
+                        ) {
+                            Icon(
+                                Icons.Rounded.Inventory2,
+                                contentDescription = stringResource(R.string.shelf_cd_open),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    } else {
+                        Icon(
+                            Icons.Rounded.Inventory2,
+                            contentDescription = stringResource(R.string.shelf_cd_open),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 IconButton(
                     onClick = onToggleDualPane,
                     modifier = Modifier
@@ -389,6 +426,7 @@ internal fun BrowseBottomBarHost(
     onOpenInteractivePaste: () -> Unit,
     onPasteClipboardHere: () -> Unit,
     onCancelClipboard: () -> Unit,
+    onAddSelectedToShelf: () -> Unit = {},
 ) {
     val surfaces = LocalNexoSurfaces.current
     val selectionState by selectionStateFlow.collectAsStateWithLifecycle()
@@ -439,6 +477,7 @@ internal fun BrowseBottomBarHost(
                         if (listState.entries.isNotEmpty()) onStartClipboardMove()
                         else onPendingTransfer("MOVE")
                     },
+                    onAddToShelf = onAddSelectedToShelf,
                     onCompress = onOpenCompress,
                     onDelete = onDeleteSelected,
                     onRename = onRename,
@@ -498,6 +537,7 @@ internal fun BrowseSelectableRowSlot(
     onToggleSelect: (String) -> Unit,
     onEntryClick: (FileEntry) -> Unit,
     onMoreClick: (FileEntry) -> Unit,
+    onThumbnailLongClick: ((FileEntry) -> Unit)? = null,
 ) {
     val selectionState = selectionStateFlow.collectAsStateWithLifecycle()
     val isSelected by remember(entry.path) {
@@ -534,6 +574,7 @@ internal fun BrowseSelectableRowSlot(
         onLongClick = { onToggleSelect(entry.path) },
         onMoreClick = { onMoreClick(entry) },
         showDivider = !isColumnCard,
+        onThumbnailLongClick = onThumbnailLongClick?.let { cb -> { cb(entry) } },
     )
 }
 
@@ -546,6 +587,7 @@ internal fun BrowseSelectableGridSlot(
     onToggleSelect: (String) -> Unit,
     onEntryClick: (FileEntry) -> Unit,
     onMoreClick: (FileEntry) -> Unit,
+    onThumbnailLongClick: ((FileEntry) -> Unit)? = null,
 ) {
     val selectionState = selectionStateFlow.collectAsStateWithLifecycle()
     val isSelected by remember(entry.path) {
@@ -581,6 +623,7 @@ internal fun BrowseSelectableGridSlot(
         },
         onLongClick = { onToggleSelect(entry.path) },
         onMoreClick = { onMoreClick(entry) },
+        onThumbnailLongClick = onThumbnailLongClick?.let { cb -> { cb(entry) } },
     )
 }
 
@@ -641,8 +684,19 @@ internal fun BrowseOverlayDialogsHost(
     onMoveSelected: (String) -> Unit,
     onEncryptToNxVault: (FileEntry) -> Unit = {},
     onDecryptNxVault: (FileEntry) -> Unit = {},
+    shelfStateFlow: StateFlow<ShelfUiState> = kotlinx.coroutines.flow.MutableStateFlow(ShelfUiState()),
+    onAddEntryToShelf: (FileEntry) -> Unit = {},
+    onDismissShelf: () -> Unit = {},
+    onRemoveShelfItem: (String) -> Unit = {},
+    onClearShelf: () -> Unit = {},
+    onCopyShelfHere: () -> Unit = {},
+    onMoveShelfHere: () -> Unit = {},
+    onShareShelf: () -> Unit = {},
+    onCompressShelf: (name: String, format: String, destDir: String, password: String?) -> Unit = { _, _, _, _ -> },
 ) {
     val overlayState by overlayStateFlow.collectAsStateWithLifecycle()
+    val shelfState by shelfStateFlow.collectAsStateWithLifecycle()
+    var showCompressShelfDialog by remember { mutableStateOf(false) }
 
     contextMenuTarget?.let { target ->
         val extLower = target.extension.lowercase()
@@ -686,6 +740,7 @@ internal fun BrowseOverlayDialogsHost(
             onPinHomeShortcut = { onPinHomeShortcut(target) },
             onToggleVault = { onToggleVault(target) },
             onColorTag = { onSetColorTagTarget(target) },
+            onAddToShelf = { onAddEntryToShelf(target) },
             onEncryptToNxVault = if (displayPrefs.isNxVaultEnabled && !target.isSafUri && extLower != "nxvault") {
                 { onEncryptToNxVault(target) }
             } else null,
@@ -847,6 +902,39 @@ internal fun BrowseOverlayDialogsHost(
             },
         )
     }
+
+    ShelfModalSheet(
+        shelfState = shelfState,
+        currentFolderPath = listState.currentPath,
+        onDismiss = onDismissShelf,
+        onRemoveItem = onRemoveShelfItem,
+        onClearShelf = onClearShelf,
+        onCopyHere = onCopyShelfHere,
+        onMoveHere = onMoveShelfHere,
+        onShareShelf = onShareShelf,
+        onCompressShelf = { showCompressShelfDialog = true },
+    )
+
+    if (showCompressShelfDialog && shelfState.items.isNotEmpty()) {
+        val defaultDest = if (displayPrefs.useCustomArchiveDir && displayPrefs.archiveDirectory.isNotBlank()) {
+            displayPrefs.archiveDirectory
+        } else {
+            listState.currentPath
+        }
+        CompressDialog(
+            initialName = if (shelfState.items.size == 1) {
+                shelfState.items.first().name
+            } else {
+                "shelf_${System.currentTimeMillis() / 1000}"
+            },
+            destinationDir = defaultDest,
+            onDismiss = { showCompressShelfDialog = false },
+            onConfirm = { name, format, destDir, password ->
+                showCompressShelfDialog = false
+                onCompressShelf(name, format, destDir, password)
+            },
+        )
+    }
 }
 
 @Composable
@@ -911,6 +999,7 @@ internal fun ContextualSelectionBar(
     onShare: () -> Unit,
     onCopy: () -> Unit,
     onMove: () -> Unit,
+    onAddToShelf: () -> Unit = {},
     onCompress: () -> Unit,
     onDelete: () -> Unit,
     onRename: (FileEntry) -> Unit,
@@ -952,6 +1041,12 @@ internal fun ContextualSelectionBar(
                 label = stringResource(R.string.action_move),
                 onClick = onMove,
                 modifier = Modifier.weight(1f).testTag("action_move"),
+            )
+            ContextualActionButton(
+                icon = Icons.Rounded.Inventory2,
+                label = stringResource(R.string.shelf_add_action),
+                onClick = onAddToShelf,
+                modifier = Modifier.weight(1f).testTag("selection_add_to_shelf"),
             )
             ContextualActionButton(
                 icon = Icons.Rounded.FolderZip,

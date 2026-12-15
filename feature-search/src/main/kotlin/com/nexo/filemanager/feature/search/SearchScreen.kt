@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -76,6 +77,7 @@ import com.nexo.filemanager.designsystem.components.NexoFileRow
 import com.nexo.filemanager.designsystem.components.NexoSectionHeader
 import com.nexo.filemanager.designsystem.components.NexoVerticalScrollbar
 import com.nexo.filemanager.designsystem.components.NexoWorkspacePanel
+import com.nexo.filemanager.designsystem.theme.LocalNexoSpacing
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.NexoTheme
 import com.nexo.filemanager.designsystem.theme.ThemeMode
@@ -108,6 +110,7 @@ fun SearchScreen(
     modifier: Modifier = Modifier,
 ) {
     val surfaces = LocalNexoSurfaces.current
+    val spacing = LocalNexoSpacing.current
     val focusRequester = remember { FocusRequester() }
     val parsed = remember(state.query) { SearchQueryParser.parse(state.query) }
     var showAdvancedPanel by rememberSaveable { mutableStateOf(false) }
@@ -154,17 +157,23 @@ fun SearchScreen(
         contentWindowInsets = WindowInsets.statusBars,
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(top = 12.dp),
+                .widthIn(max = 840.dp)
+                .padding(top = 4.dp),
         ) {
             // Pill Search Field
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = spacing.screenHorizontal),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedTextField(
@@ -227,11 +236,11 @@ fun SearchScreen(
                 )
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
 
             // Primary Scope & Category Pills (All / Folders / Images / Video / Docs + Current Scope)
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
+                contentPadding = PaddingValues(horizontal = spacing.screenHorizontal),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val scopes = listOf(
@@ -274,7 +283,7 @@ fun SearchScreen(
 
             if (state.interpretedChips.isNotEmpty() && state.query.isNotBlank()) {
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = spacing.screenHorizontal, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.testTag("nl_interpreted_bar"),
@@ -309,7 +318,7 @@ fun SearchScreen(
                     elevated = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .padding(horizontal = spacing.screenHorizontal, vertical = 8.dp)
                         .testTag("search_advanced_panel"),
                 ) {
                     Column(
@@ -345,7 +354,7 @@ fun SearchScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                        .padding(horizontal = spacing.screenHorizontal, vertical = 6.dp),
                     shape = MaterialTheme.shapes.small,
                 ) {
                     Text(
@@ -373,7 +382,7 @@ fun SearchScreen(
                         LazyColumn(
                             state = historyListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            contentPadding = PaddingValues(horizontal = spacing.screenHorizontal, vertical = 10.dp),
                         ) {
                             item(key = "history_header") {
                                 NexoSectionHeader(
@@ -446,7 +455,7 @@ fun SearchScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                                .padding(horizontal = spacing.screenHorizontal, vertical = 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -460,7 +469,7 @@ fun SearchScreen(
                             LazyColumn(
                                 state = resultsListState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 items(
@@ -486,6 +495,7 @@ fun SearchScreen(
                     }
                 }
             }
+        }
         }
     }
 }

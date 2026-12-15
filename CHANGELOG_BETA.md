@@ -74,3 +74,23 @@ _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `beta`
 - **Kênh:** `beta` · **Tag:** `v1.1.0-beta.1`
 - Beta 1 with GitHub auto-update & task orchestrator enhancements.
 
+## 2.14.0-beta.1 (Code: 21401) — 2026-12-11
+- **Kênh:** `beta` · **Tag:** `v2.14.0-beta.1`
+- Beta syncing Compose performance, Baseline Profile, LRU cache budget, SQLite v2, and .so sync.
+
+## 2.16.0-beta.1 (Code: 21601) — 2026-12-11
+- **Kênh:** `beta` · **Tag:** `v2.16.0-beta.1`
+- Beta syncing Android/data & obb app icon rendering and image cache optimizations.
+
+## 2.18.0-beta.1 (Code: 21801) — 2026-12-11
+- **Kênh:** `beta` · **Tag:** `v2.18.0-beta.1`
+- Beta release refining package root app icon filtering.
+
+## 2.19.0-beta.1 (Code: 21901) — 2026-12-14
+- **Kênh:** `beta` · **Tag:** `v2.19.0-beta.1`
+- Beta 2.19.0-beta.1 syncing all v2.18.0 archive isolation, indexing, Undo Journal, Confirmed Cleanup, .nxvault crypto, and security/architecture hardening.
+
+## 2.20.0-beta.1 (Code: 22001) — 2026-12-14
+- **Kênh:** `beta` · **Tag:** `v2.20.0-beta.1`
+- Beta 2.20.0-beta.1 syncing v2.19.0 Multi-Folder Shelf, Quick Look, Fuzzy search fallback, Operations Redo, Per-Volume concurrency, 100k Stress Benchmarks, and CI Lint.
+

@@ -26,9 +26,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
@@ -607,7 +611,12 @@ private fun MainAppShell(
 
     val isOnHome = currentDest?.hasRoute<NexoRoute.Home>() == true
     val isBrowseActive = currentDest?.hasRoute<NexoRoute.Browse>() == true
+    val isSearchActive = currentDest?.hasRoute<NexoRoute.Search>() == true
     val showBottomOrRail = currentDest?.hasRoute<NexoRoute.Settings>() != true
+
+    LaunchedEffect(isSearchActive) {
+        viewModel.setSearchScreenActive(isSearchActive)
+    }
 
     LaunchedEffect(isBrowseActive) {
         val currentBrowse = viewModel.browseListState.value
@@ -749,7 +758,8 @@ private fun MainAppShell(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding)
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
             ) {
                 if (showBottomOrRail && isExpanded) {
                     NavigationRail(
@@ -972,6 +982,19 @@ private fun MainAppShell(
                             onCopyMissingDiffItems = { toRight -> viewModel.copyMissingDiffItems(toRight) },
                             onEncryptToNxVault = { viewModel.promptEncryptToNxVault(it) },
                             onDecryptNxVault = { viewModel.promptDecryptNxVault(it) },
+                            shelfStateFlow = viewModel.shelfState,
+                            onOpenShelf = { viewModel.openShelf() },
+                            onDismissShelf = { viewModel.dismissShelf() },
+                            onAddSelectedToShelf = { viewModel.addSelectedToShelf() },
+                            onAddEntryToShelf = { viewModel.addEntryToShelf(it) },
+                            onRemoveShelfItem = { viewModel.removeFromShelf(it) },
+                            onClearShelf = { viewModel.clearShelf() },
+                            onCopyShelfHere = { viewModel.transferShelfToCurrentFolder(move = false) },
+                            onMoveShelfHere = { viewModel.transferShelfToCurrentFolder(move = true) },
+                            onShareShelf = { viewModel.shareShelf() },
+                            onCompressShelf = { name, format, destDir, password ->
+                                viewModel.compressShelf(name, format, destDir, password)
+                            },
                         )
                     }
 
@@ -1018,6 +1041,7 @@ private fun MainAppShell(
                                 appPrefs.featureFlagOverrides,
                             ),
                             onUndoJournalRecord = { viewModel.undoJournalRecord(it) },
+                            onRedoJournalRecord = { viewModel.redoJournalRecord(it) },
                             onPauseTask = { viewModel.orchestrator.pause(it) },
                             onResumeTask = { viewModel.orchestrator.resume(it) },
                             onCancelTask = { viewModel.orchestrator.cancel(it) },
@@ -1137,7 +1161,8 @@ private fun MainAppShell(
                             onClearAllRegenerableCaches = { viewModel.clearAllRegenerableCaches() },
                             onSetVaultAutoLockTimeout = { viewModel.setVaultAutoLockTimeoutMinutes(it) },
                             onToggleFeatureFlag = { flagId, enabled -> viewModel.setFeatureFlag(flagId, enabled) },
-                            onRunDiagnosticsBenchmark = { viewModel.runDiagnosticsBenchmark() },
+                            onSelectDiagnosticsPreset = { preset -> viewModel.selectDiagnosticsPreset(preset) },
+                            onRunDiagnosticsBenchmark = { preset -> viewModel.runDiagnosticsBenchmark(preset) },
                             onShareDiagnosticsReport = { viewModel.shareFile(it) },
                             onLoadLicenses = { viewModel.loadOpenSourceLicenses() },
                             onWipeDeviceWithOptions = { includeSafeVault ->

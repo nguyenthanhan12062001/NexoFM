@@ -792,5 +792,71 @@ class IndexingOptimizationTest {
             assertEquals(2L, userVersion)
         }
     }
+
+    @Test
+    fun `queryFuzzyCandidates honors scope and extension filters for fuzzy subsequence fallback`() = runBlocking {
+        val dbFile = File(tempFolder.root, "fuzzy_fallback.db")
+        val db = NexoIndexDatabase(dbFile.absolutePath, AndroidSQLiteDriver())
+        try {
+            val root = "/storage/emulated/0"
+            val docs = "$root/Documents"
+            val dl = "$root/Download"
+            db.upsertEntriesBatch(
+                listOf(
+                    FileEntry(
+                        volumeId = "internal",
+                        parentPath = docs,
+                        name = "budget_draft_report.pdf",
+                        path = "$docs/budget_draft_report.pdf",
+                        extension = "pdf",
+                        sizeBytes = 4096L,
+                        modifiedAtMillis = 1765000001000L,
+                        isDirectory = false,
+                        isHidden = false,
+                        category = FileCategory.DOCUMENTS,
+                        mimeType = "application/pdf",
+                    ),
+                    FileEntry(
+                        volumeId = "internal",
+                        parentPath = docs,
+                        name = "budget_draft_notes.txt",
+                        path = "$docs/budget_draft_notes.txt",
+                        extension = "txt",
+                        sizeBytes = 512L,
+                        modifiedAtMillis = 1765000002000L,
+                        isDirectory = false,
+                        isHidden = false,
+                        category = FileCategory.DOCUMENTS,
+                        mimeType = "text/plain",
+                    ),
+                    FileEntry(
+                        volumeId = "internal",
+                        parentPath = dl,
+                        name = "backup_data_release.pdf",
+                        path = "$dl/backup_data_release.pdf",
+                        extension = "pdf",
+                        sizeBytes = 2048L,
+                        modifiedAtMillis = 1765000003000L,
+                        isDirectory = false,
+                        isHidden = false,
+                        category = FileCategory.DOCUMENTS,
+                        mimeType = "application/pdf",
+                    ),
+                )
+            )
+            val parsed = SearchQueryParser.parse("ext:pdf bdr")
+            assertTrue(db.searchEntries(parsed, SearchScope.CURRENT_WITH_SUBFOLDERS, docs).isEmpty())
+
+            val candidates = db.queryFuzzyCandidates(parsed, SearchScope.CURRENT_WITH_SUBFOLDERS, docs)
+            assertEquals(listOf("budget_draft_report.pdf"), candidates.map { it.name })
+            val scored = candidates.mapNotNull { entry ->
+                SearchQueryParser.fuzzySubsequenceScore(entry.name, parsed.textTerms)?.let { it to entry.name }
+            }
+            assertEquals(1, scored.size)
+            assertTrue(scored.first().first > 0)
+        } finally {
+            db.close()
+        }
+    }
 }
 

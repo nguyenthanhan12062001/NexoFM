@@ -38,6 +38,12 @@ data class StableStringList(
 )
 
 @Immutable
+data class ShelfUiState(
+    val isOpen: Boolean = false,
+    val items: List<FileEntry> = emptyList(),
+)
+
+@Immutable
 data class BrowseListState(
     val currentPath: String = "/storage/emulated/0",
     val volumes: List<StorageVolumeInfo> = emptyList(),

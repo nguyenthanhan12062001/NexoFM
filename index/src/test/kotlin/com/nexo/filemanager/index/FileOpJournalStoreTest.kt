@@ -64,9 +64,14 @@ class FileOpJournalStoreTest {
             assertTrue(copyUndo.isSuccess)
             assertFalse(dstCopy.exists())
             assertTrue(srcCopy.exists())
-            assertEquals(JournalOpStatus.UNDONE, store.getRecentOperations().first { it.id == copyId }.status)
+            val copyUndone = store.getRecentOperations().first { it.id == copyId }
+            assertEquals(JournalOpStatus.UNDONE, copyUndone.status)
+            assertTrue(store.preflightRedo(copyUndone) is UndoPreflightResult.Ready)
+            assertTrue(store.executeRedo(copyUndone, fileOps).isSuccess)
+            assertTrue(dstCopy.exists())
+            assertEquals(JournalOpStatus.COMMITTED, store.getRecentOperations().first { it.id == copyId }.status)
 
-            // 2. MOVE -> Undo blocks if original path occupied, otherwise moves back cleanly
+            // 2. MOVE -> Undo blocks if original path occupied, otherwise moves back cleanly -> Redo re-applies
             val movedTarget = File(destFolder, "moved.txt").apply { writeText("moved-data") }
             val originalMovedPath = File(workDir, "moved.txt")
             val moveId = store.recordOperation(
@@ -94,7 +99,17 @@ class FileOpJournalStoreTest {
             assertTrue(originalMovedPath.exists())
             assertEquals("moved-data", originalMovedPath.readText())
 
-            // 3. RENAME -> Preflight blocks on size modification, succeeds when intact
+            val moveUndone = store.getRecentOperations().first { it.id == moveId }
+            assertEquals(JournalOpStatus.UNDONE, moveUndone.status)
+            movedTarget.writeText("dest-occupied")
+            assertTrue(store.preflightRedo(moveUndone) is UndoPreflightResult.Blocked)
+            movedTarget.delete()
+            assertTrue(store.executeRedo(moveUndone, fileOps).isSuccess)
+            assertTrue(movedTarget.exists())
+            assertFalse(originalMovedPath.exists())
+            assertEquals("moved-data", movedTarget.readText())
+
+            // 3. RENAME -> Preflight blocks on size modification, succeeds when intact, and trailing UNDONE trims on new op
             val oldName = File(workDir, "before_rename.txt")
             val newName = File(workDir, "after_rename.txt").apply { writeText("123456") }
             val renameId = store.recordOperation(
@@ -120,6 +135,24 @@ class FileOpJournalStoreTest {
             assertTrue(store.executeUndo(renameRecord, fileOps).isSuccess)
             assertTrue(oldName.exists())
             assertFalse(newName.exists())
+
+            // Undo rename stays UNDONE -> Redo works -> Undo again -> recording new op trims trailing UNDONE
+            val renameUndone = store.getRecentOperations().first { it.id == renameId }
+            assertEquals(JournalOpStatus.UNDONE, renameUndone.status)
+            assertTrue(store.executeRedo(renameUndone, fileOps).isSuccess)
+            assertFalse(oldName.exists())
+            assertTrue(newName.exists())
+            val renameRecommitted = store.getRecentOperations().first { it.id == renameId }
+            assertTrue(store.executeUndo(renameRecommitted, fileOps).isSuccess)
+
+            val freshSrc = File(workDir, "fresh.txt").apply { writeText("abc") }
+            val freshDst = File(destFolder, "fresh.txt").apply { writeText("abc") }
+            store.recordOperation(
+                opType = JournalOpType.COPY,
+                items = listOf(JournalOpItem(freshSrc.absolutePath, freshDst.absolutePath, 3L)),
+                destFolder = destFolder.absolutePath,
+            )
+            assertTrue(store.getRecentOperations().none { it.id == renameId })
         } finally {
             db.close()
         }

@@ -4,6 +4,7 @@ import com.hierynomus.msdtyp.AccessMask
 import com.hierynomus.mssmb2.SMB2CreateDisposition
 import com.hierynomus.mssmb2.SMB2ShareAccess
 import com.hierynomus.smbj.SMBClient
+import com.hierynomus.smbj.SmbConfig
 import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.share.DiskShare
 import com.jcraft.jsch.ChannelSftp
@@ -33,6 +34,19 @@ import java.util.concurrent.TimeUnit
 import javax.xml.parsers.DocumentBuilderFactory
 
 class LanNetworkManager {
+
+    companion object {
+        private const val LIST_CONNECT_TIMEOUT_MS = 4_000
+        private const val LIST_READ_TIMEOUT_MS = 8_000
+        private const val TRANSFER_CONNECT_TIMEOUT_MS = 10_000
+        private const val TRANSFER_READ_TIMEOUT_MS = 30_000
+    }
+
+    private val listingHttpClient = OkHttpClient.Builder()
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .writeTimeout(8, TimeUnit.SECONDS)
+        .build()
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -151,12 +165,18 @@ class LanNetworkManager {
         }
     }
 
-    private fun <T> withFtp(config: LanConnectionConfig, block: (FTPClient) -> T): T {
+    private fun <T> withFtp(
+        config: LanConnectionConfig,
+        connectTimeoutMs: Int = TRANSFER_CONNECT_TIMEOUT_MS,
+        readTimeoutMs: Int = TRANSFER_READ_TIMEOUT_MS,
+        block: (FTPClient) -> T,
+    ): T {
         val ftp = FTPClient()
-        ftp.connectTimeout = 10_000
-        ftp.defaultTimeout = 20_000
+        ftp.connectTimeout = connectTimeoutMs
+        ftp.defaultTimeout = readTimeoutMs
         try {
             ftp.connect(config.host.trim(), config.port)
+            ftp.soTimeout = readTimeoutMs
             val user = config.username.ifBlank { "anonymous" }
             val pass = if (config.username.isBlank()) "anonymous@" else config.password
             if (!ftp.login(user, pass)) {
@@ -175,7 +195,11 @@ class LanNetworkManager {
         }
     }
 
-    private fun listFtp(config: LanConnectionConfig, path: String): List<LanFileEntry> = withFtp(config) { ftp ->
+    private fun listFtp(config: LanConnectionConfig, path: String): List<LanFileEntry> = withFtp(
+        config = config,
+        connectTimeoutMs = LIST_CONNECT_TIMEOUT_MS,
+        readTimeoutMs = LIST_READ_TIMEOUT_MS,
+    ) { ftp ->
         ftp.listFiles(path).orEmpty()
             .filter { it.name != "." && it.name != ".." }
             .map { f ->
@@ -201,7 +225,12 @@ class LanNetworkManager {
         }
     }
 
-    private fun <T> withSftp(config: LanConnectionConfig, block: (ChannelSftp) -> T): T {
+    private fun <T> withSftp(
+        config: LanConnectionConfig,
+        connectTimeoutMs: Int = TRANSFER_CONNECT_TIMEOUT_MS,
+        readTimeoutMs: Int = TRANSFER_READ_TIMEOUT_MS,
+        block: (ChannelSftp) -> T,
+    ): T {
         val jsch = JSch()
         val session = jsch.getSession(config.username.trim(), config.host.trim(), config.port)
         session.setPassword(config.password)
@@ -209,10 +238,11 @@ class LanNetworkManager {
             put("StrictHostKeyChecking", "no")
         }
         session.setConfig(props)
-        session.connect(10_000)
+        session.timeout = readTimeoutMs
+        session.connect(connectTimeoutMs)
         val channel = session.openChannel("sftp") as ChannelSftp
         try {
-            channel.connect(10_000)
+            channel.connect(connectTimeoutMs)
             return block(channel)
         } finally {
             runCatching { channel.disconnect() }
@@ -220,7 +250,11 @@ class LanNetworkManager {
         }
     }
 
-    private fun listSftp(config: LanConnectionConfig, path: String): List<LanFileEntry> = withSftp(config) { sftp ->
+    private fun listSftp(config: LanConnectionConfig, path: String): List<LanFileEntry> = withSftp(
+        config = config,
+        connectTimeoutMs = LIST_CONNECT_TIMEOUT_MS,
+        readTimeoutMs = LIST_READ_TIMEOUT_MS,
+    ) { sftp ->
         @Suppress("UNCHECKED_CAST")
         val raw = sftp.ls(path) as? List<ChannelSftp.LsEntry> ?: emptyList()
         raw.filter { it.filename != "." && it.filename != ".." }.map { e ->
@@ -262,7 +296,7 @@ class LanNetworkManager {
             .applyWebDavAuth(config)
             .build()
 
-        return httpClient.newCall(req).execute().use { resp ->
+        return listingHttpClient.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful && resp.code != 207) error("WebDAV PROPFIND failed: ${resp.code}")
             val xml = resp.body?.string().orEmpty()
             parseWebDavResponses(xml, path)
@@ -335,11 +369,19 @@ class LanNetworkManager {
         }
     }
 
-    private fun <T> withSmbShare(config: LanConnectionConfig, block: (DiskShare) -> T): T {
+    private fun <T> withSmbShare(
+        config: LanConnectionConfig,
+        timeoutMs: Int = TRANSFER_READ_TIMEOUT_MS,
+        block: (DiskShare) -> T,
+    ): T {
         val shareName = config.shareName.trim().ifBlank {
             error("SMB share name is required")
         }
-        val client = SMBClient()
+        val smbConfig = SmbConfig.builder()
+            .withTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+            .withSoTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+            .build()
+        val client = SMBClient(smbConfig)
         client.use { c ->
             c.connect(config.host.trim(), config.port).use { conn ->
                 val auth = if (config.username.isBlank()) {
@@ -356,7 +398,10 @@ class LanNetworkManager {
         }
     }
 
-    private fun listSmb(config: LanConnectionConfig, path: String): List<LanFileEntry> = withSmbShare(config) { share ->
+    private fun listSmb(config: LanConnectionConfig, path: String): List<LanFileEntry> = withSmbShare(
+        config = config,
+        timeoutMs = LIST_READ_TIMEOUT_MS,
+    ) { share ->
         val smbDir = toSmbPath(path)
         share.list(smbDir)
             .filter { it.fileName != "." && it.fileName != ".." }

@@ -80,6 +80,7 @@ import com.nexo.filemanager.core.webserver.WebServerRuntimeStatus
 import com.nexo.filemanager.core.webserver.WebsiteProfile
 import com.nexo.filemanager.designsystem.R
 import com.nexo.filemanager.designsystem.theme.JetBrainsMono
+import com.nexo.filemanager.designsystem.theme.LocalNexoSpacing
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -136,7 +137,7 @@ fun WebServerModal(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -293,7 +294,7 @@ private fun OverviewTab(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Surface(
@@ -545,7 +546,7 @@ private fun WebsitesTab(
 ) {
     val surfaces = LocalNexoSurfaces.current
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "add_site_header") {
@@ -683,7 +684,7 @@ private fun PhpConfigTab(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
@@ -790,7 +791,7 @@ private fun DatabaseTab(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Surface(
@@ -897,7 +898,7 @@ private fun LogsTab(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -926,7 +927,7 @@ private fun LogsTab(
             }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(logs) { item ->

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -177,6 +178,7 @@ fun HomeScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                expandedHeight = spacing.compactBarHeight,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
@@ -220,12 +222,18 @@ fun HomeScreen(
             )
         },
     ) { innerPadding ->
-        LazyColumn(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = spacing.md, vertical = spacing.xs),
-            verticalArrangement = Arrangement.spacedBy(spacing.md),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 840.dp),
+            contentPadding = PaddingValues(horizontal = spacing.screenHorizontal, vertical = spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
             if (!state.hasStoragePermission) {
                 item(key = "permission_banner") {
@@ -309,7 +317,7 @@ fun HomeScreen(
                         description = stringResource(R.string.coach_home_desc),
                         dismissLabel = stringResource(R.string.action_got_it),
                         onDismiss = onDismissCoachmark,
-                        modifier = Modifier.padding(horizontal = 0.dp),
+                        horizontalPadding = 0.dp,
                     )
                 }
             }
@@ -495,6 +503,7 @@ fun HomeScreen(
                     onRescan = onRescanIndex,
                 )
             }
+        }
         }
     }
 

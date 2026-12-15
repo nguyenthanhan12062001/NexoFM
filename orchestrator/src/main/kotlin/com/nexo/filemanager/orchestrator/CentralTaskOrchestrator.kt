@@ -94,7 +94,7 @@ class CentralTaskOrchestrator(
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
 
     private val uiGate = Semaphore(4)
-    private val mutationGate = Semaphore(2)
+    private val volumeGates = ConcurrentHashMap<String, Semaphore>()
     private val backgroundGate = Semaphore(1)
 
     private val _tasks = MutableStateFlow<List<TaskRecord>>(emptyList())
@@ -146,6 +146,7 @@ class CentralTaskOrchestrator(
         priority: TaskPriority,
         coalesceKey: String? = null,
         totalItems: Long = 0L,
+        volumeKeys: List<String> = emptyList(),
         block: suspend (TaskExecutionContext) -> Unit,
     ): String {
         val taskId = UUID.randomUUID().toString()
@@ -167,16 +168,11 @@ class CentralTaskOrchestrator(
         _tasks.update { list -> (listOf(initialRecord) + list).take(100) }
 
         val dispatcher = if (group == TaskGroup.SEARCH_QUERY) defaultDispatcher else ioDispatcher
-        val gate = when (priority) {
-            TaskPriority.UI_CRITICAL -> uiGate
-            TaskPriority.USER_MUTATION -> mutationGate
-            TaskPriority.BACKGROUND_INDEX -> backgroundGate
-        }
 
         lateinit var job: Job
         job = scope.launch(dispatcher, start = CoroutineStart.LAZY) {
             try {
-                gate.withPermit {
+                withPriorityGate(priority, volumeKeys) {
                     updateRecord(taskId) { current ->
                         if (current.status.isTerminal()) current else current.copy(status = TaskStatus.RUNNING)
                     }
@@ -295,5 +291,41 @@ class CentralTaskOrchestrator(
         _tasks.update { list ->
             list.map { if (it.id == taskId) transform(it) else it }
         }
+    }
+
+    private suspend fun withPriorityGate(
+        priority: TaskPriority,
+        volumeKeys: List<String>,
+        block: suspend () -> Unit,
+    ) {
+        when (priority) {
+            TaskPriority.UI_CRITICAL -> uiGate.withPermit { block() }
+            TaskPriority.BACKGROUND_INDEX -> backgroundGate.withPermit { block() }
+            TaskPriority.USER_MUTATION -> withVolumePermits(volumeKeys, block)
+        }
+    }
+
+    private suspend fun withVolumePermits(
+        volumeKeys: List<String>,
+        block: suspend () -> Unit,
+    ) {
+        val sortedKeys = volumeKeys.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .sorted()
+            .toList()
+            .ifEmpty { listOf("default") }
+
+        suspend fun acquireAt(index: Int) {
+            if (index >= sortedKeys.size) {
+                block()
+                return
+            }
+            val gate = volumeGates.computeIfAbsent(sortedKeys[index]) { Semaphore(1) }
+            gate.withPermit { acquireAt(index + 1) }
+        }
+
+        acquireAt(0)
     }
 }

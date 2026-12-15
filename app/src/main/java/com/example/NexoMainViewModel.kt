@@ -86,6 +86,7 @@ import com.nexo.filemanager.feature.browse.BrowseListState
 import com.nexo.filemanager.feature.browse.BrowseOverlayState
 import com.nexo.filemanager.feature.browse.BrowseSelectionState
 import com.nexo.filemanager.feature.browse.ConflictPromptUi
+import com.nexo.filemanager.feature.browse.ShelfUiState
 import com.nexo.filemanager.feature.home.HomeUiState
 import com.nexo.filemanager.feature.home.LanBrowserUiState
 import com.nexo.filemanager.feature.search.SearchUiState
@@ -140,6 +141,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
@@ -162,6 +164,11 @@ private data class ClipboardPayload(
 data class NxVaultPromptUi(
     val entry: FileEntry,
     val isEncrypt: Boolean,
+)
+
+private data class CachedLanListing(
+    val entries: List<LanFileEntry>,
+    val cachedAtMillis: Long,
 )
 
 class NexoMainViewModel(application: Application) : AndroidViewModel(application) {
@@ -308,15 +315,25 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     private val _showCleanupDialog = MutableStateFlow(false)
     val showCleanupDialog: StateFlow<Boolean> = _showCleanupDialog.asStateFlow()
 
+    private val lanListingCache = object : LinkedHashMap<String, CachedLanListing>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedLanListing>?): Boolean = size > 64
+    }
+
     private val folderScrollPositions = ConcurrentHashMap<String, Pair<Int, Int>>()
     private var analyzerScanJob: Job? = null
     private var folderSizeJob: Job? = null
+    @Volatile
+    private var isSearchScreenActive: Boolean = false
     @Volatile
     private var lastEnvRefreshAtMillis: Long = 0L
     @Volatile
     private var lastFgNotificationKey: String = ""
     @Volatile
     private var hasEvaluatedInitialAutoIndex: Boolean = false
+
+    fun setSearchScreenActive(active: Boolean) {
+        isSearchScreenActive = active
+    }
 
     private val archiveCoordinator = ArchiveOperationsCoordinator(
         archiveManager = archiveManager,
@@ -492,8 +509,17 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     private var hasRunStorageHygiene: Boolean = false
     private var checkUpdateJob: Job? = null
     private var loadDirectoryJob: Job? = null
+    private var searchJob: Job? = null
     private var isDownloadingUpdate: Boolean = false
     private var pendingConflictDeferred: CompletableDeferred<Pair<FileErrorResolution, Boolean>>? = null
+
+    private val shelfCacheLock = Any()
+    private val shelfEntryMap = LinkedHashMap<String, FileEntry>()
+    private val _shelfEntries = MutableStateFlow<List<FileEntry>>(emptyList())
+    private val _isShelfOpen = MutableStateFlow(false)
+    val shelfState: StateFlow<ShelfUiState> = combine(_isShelfOpen, _shelfEntries) { open, items ->
+        ShelfUiState(isOpen = open, items = items)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, ShelfUiState())
 
     val homeState: StateFlow<HomeUiState> = combine(
         _volumes,
@@ -1472,6 +1498,135 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    fun addSelectedToShelf() {
+        val selectedPaths = _browseSelectionState.value.selectedPaths
+        if (selectedPaths.isEmpty()) return
+        val selectedEntries = _browseListRaw.value.entries.filter { it.path in selectedPaths }
+        clearSelection()
+        if (selectedEntries.isEmpty()) return
+        val addedCount = addEntriesToShelfInternal(selectedEntries)
+        if (addedCount > 0) {
+            _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.shelf_added_msg, addedCount)))
+        }
+    }
+
+    fun addEntryToShelf(entry: FileEntry) {
+        val addedCount = addEntriesToShelfInternal(listOf(entry))
+        if (addedCount > 0) {
+            _events.tryEmit(MainUiEvent.Snackbar(str(DesignR.string.shelf_added_msg, addedCount)))
+        }
+    }
+
+    private fun addEntriesToShelfInternal(entries: List<FileEntry>): Int {
+        var added = 0
+        synchronized(shelfCacheLock) {
+            for (entry in entries) {
+                if (!shelfEntryMap.containsKey(entry.path)) added++
+                shelfEntryMap[entry.path] = entry
+            }
+            _shelfEntries.value = shelfEntryMap.values.toList()
+        }
+        return added
+    }
+
+    fun openShelf() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val pruned = synchronized(shelfCacheLock) {
+                val it = shelfEntryMap.entries.iterator()
+                while (it.hasNext()) {
+                    val (path, entry) = it.next()
+                    if (!entry.isSafUri && !File(path).exists()) {
+                        it.remove()
+                    }
+                }
+                shelfEntryMap.values.toList()
+            }
+            _shelfEntries.value = pruned
+            _isShelfOpen.value = true
+        }
+    }
+
+    fun dismissShelf() {
+        _isShelfOpen.value = false
+    }
+
+    fun removeFromShelf(path: String) {
+        synchronized(shelfCacheLock) {
+            shelfEntryMap.remove(path)
+            _shelfEntries.value = shelfEntryMap.values.toList()
+        }
+    }
+
+    fun clearShelf() {
+        synchronized(shelfCacheLock) {
+            shelfEntryMap.clear()
+            _shelfEntries.value = emptyList()
+        }
+    }
+
+    fun transferShelfToCurrentFolder(move: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val destDir = _browseListRaw.value.currentPath
+            val valid = synchronized(shelfCacheLock) {
+                val it = shelfEntryMap.entries.iterator()
+                val kept = ArrayList<FileEntry>()
+                while (it.hasNext()) {
+                    val (path, entry) = it.next()
+                    if (!entry.isSafUri && !File(path).exists()) {
+                        it.remove()
+                    } else {
+                        kept.add(entry)
+                    }
+                }
+                if (kept.isNotEmpty()) {
+                    shelfEntryMap.clear()
+                    _shelfEntries.value = emptyList()
+                } else {
+                    _shelfEntries.value = emptyList()
+                }
+                kept
+            }
+            _isShelfOpen.value = false
+            if (valid.isEmpty()) return@launch
+            val srcParent = valid.first().parentPath.ifBlank { destDir }
+            executeTransfer(
+                sources = valid.map { it.path },
+                sourceParent = srcParent,
+                destinationDir = destDir,
+                move = move,
+            )
+        }
+    }
+
+    fun shareShelf() {
+        val entries = synchronized(shelfCacheLock) {
+            shelfEntryMap.values.filter { it.isSafUri || File(it.path).exists() }
+        }
+        if (entries.isNotEmpty()) {
+            _isShelfOpen.value = false
+            runCatching { fileOps.shareEntries(entries) }
+        }
+    }
+
+    fun compressShelf(name: String, format: String, destDir: String, password: String? = null) {
+        val sources = synchronized(shelfCacheLock) {
+            val valid = shelfEntryMap.values.filter { it.isSafUri || File(it.path).exists() }.map { it.path }
+            shelfEntryMap.clear()
+            _shelfEntries.value = emptyList()
+            valid
+        }
+        _isShelfOpen.value = false
+        if (sources.isNotEmpty()) {
+            compressSelected(
+                name = name,
+                format = format,
+                destDir = destDir,
+                password = password,
+                explicitSources = sources,
+            )
+        }
+    }
+
     fun createFolder(name: String) {
         val parent = _browseListRaw.value.currentPath
         viewModelScope.launch(Dispatchers.IO) {
@@ -1552,6 +1707,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             group = TaskGroup.FILE_MUTATION,
             priority = TaskPriority.USER_MUTATION,
             totalItems = sources.size.toLong(),
+            volumeKeys = volumeKeysForPaths(sources + destinationDir),
         ) { ctx ->
             var applyAllResolution: FileErrorResolution? = null
             val outcome = fileOps.copyOrMove(
@@ -1649,22 +1805,35 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         parentDir: String,
         entriesMap: Map<String, FileEntry>,
     ) {
+        val pathsToRemove = paths.toSet()
+        if (_browseListRaw.value.currentPath == parentDir) {
+            _browseListRaw.update { state ->
+                state.copy(entries = state.entries.filterNot { it.path in pathsToRemove })
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val outcome = fileOps.moveToTrash(paths)
-            for ((orig, trashPath) in outcome.trashedPairs) {
-                val meta = entriesMap[orig]
-                runCatching {
-                    database.insertTrashEntry(
+            if (outcome.trashedPairs.isNotEmpty()) {
+                val now = System.currentTimeMillis()
+                val trashRows = outcome.trashedPairs.map { (orig, trashPath) ->
+                    val meta = entriesMap[orig]
+                    NexoIndexDatabase.TrashInsertRow(
                         originalPath = orig,
                         trashPath = trashPath,
                         name = meta?.name ?: orig.substringAfterLast('/'),
                         size = meta?.sizeBytes ?: 0L,
                         isDir = meta?.isDirectory ?: false,
+                        deletedAtMillis = now,
                     )
                 }
+                runCatching { database.insertTrashEntries(trashRows) }
             }
             if (outcome.allSucceededPaths.isNotEmpty()) {
                 runCatching { database.deleteEntriesByPaths(outcome.allSucceededPaths) }
+                val deletedSet = outcome.allSucceededPaths.toSet()
+                _searchState.update { s ->
+                    s.copy(results = s.results.filterNot { it.path in deletedSet })
+                }
             }
             val latestTrash = runCatching { database.getTrashEntries() }.getOrElse { _trash.value }
             lastTrashedUndoItems = if (outcome.trashedPairs.isNotEmpty()) {
@@ -1679,8 +1848,10 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             if (activeDir != parentDir) {
                 cacheEngine.invalidateDirectory(activeDir)
             }
-            loadDirectory(activeDir, forceDiskRefresh = true)
-            if (_searchState.value.query.isNotBlank()) {
+            if (outcome.failedErrors.isNotEmpty() || activeDir != parentDir) {
+                loadDirectory(activeDir, forceDiskRefresh = true)
+            }
+            if (isSearchScreenActive && _searchState.value.query.isNotBlank()) {
                 executeSearch(_searchState.value.query, _searchState.value.scope)
             }
 
@@ -1913,11 +2084,12 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun executeSearch(query: String, scope: SearchScope) {
+        searchJob?.cancel()
         if (query.isBlank()) {
             _searchState.update { it.copy(results = emptyList(), interpretedChips = emptyList()) }
             return
         }
-        viewModelScope.launch(Dispatchers.IO) {
+        searchJob = viewModelScope.launch(Dispatchers.IO) {
             val curPath = _browseListRaw.value.currentPath
             val (parsed, chips) = if (isFlagEnabled(NexoFeatureFlagCatalog.FLAG_NATURAL_LANGUAGE_SEARCH)) {
                 val nl = NaturalLanguageSearchParser.parse(query)
@@ -1938,14 +2110,45 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
                 boostFrequent = appPrefs.value.boostFrequentSearch,
                 limit = 250,
             )
-            cacheEngine.putSearch(cacheKey, found)
+            val combined = if (found.size < 5 && parsed.textTerms.isNotEmpty() && parsed.contentTerm == null) {
+                ensureActive()
+                val candidates = database.queryFuzzyCandidates(
+                    parsed = parsed,
+                    scope = scope,
+                    currentFolderPath = curPath,
+                    limit = 20_000,
+                )
+                val existingPaths = found.mapTo(HashSet(found.size * 2)) { it.path }
+                val boostFreq = appPrefs.value.boostFrequentSearch
+                val fuzzyMatches = withContext(Dispatchers.Default) {
+                    val scored = ArrayList<Pair<Int, FileEntry>>()
+                    for (entry in candidates) {
+                        ensureActive()
+                        if (entry.path in existingPaths) continue
+                        val score = SearchQueryParser.fuzzySubsequenceScore(entry.name, parsed.textTerms)
+                        if (score != null) {
+                            scored.add(score to entry)
+                        }
+                    }
+                    scored.sortWith(
+                        compareByDescending<Pair<Int, FileEntry>> { it.first }
+                            .thenByDescending { if (boostFreq) it.second.openCount else 0 }
+                            .thenByDescending { it.second.modifiedAtMillis }
+                    )
+                    scored.take((250 - found.size).coerceAtLeast(0)).map { it.second }
+                }
+                (found + fuzzyMatches).take(250)
+            } else {
+                found
+            }
+            cacheEngine.putSearch(cacheKey, combined)
             if (appPrefs.value.saveSearchHistory && query.length >= 2) {
                 database.addSearchHistory(query)
                 _searchState.update { it.copy(history = database.getSearchHistory()) }
             }
             _searchState.update {
                 it.copy(
-                    results = found,
+                    results = combined,
                     interpretedChips = chips,
                     isIndexScanning = indexingEngine.progress.value.isScanning,
                 )
@@ -2941,7 +3144,14 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             return
         }
         _lanRawState.update {
-            it.copy(activeServer = config, remotePath = config.basePath.ifBlank { "/" }, entries = emptyList())
+            it.copy(
+                activeServer = config,
+                remotePath = config.basePath.ifBlank { "/" },
+                entries = emptyList(),
+                isOfflineCache = false,
+                cachedAtMillis = null,
+                errorMessage = null,
+            )
         }
         openLanDir(config.basePath.ifBlank { "/" })
     }
@@ -2952,12 +3162,53 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
 
     fun openLanDir(remotePath: String) {
         val server = _lanRawState.value.activeServer ?: return
+        val cacheKey = "${server.id}::$remotePath"
         viewModelScope.launch {
-            _lanRawState.update { it.copy(remotePath = remotePath, isLoading = true, errorMessage = null) }
+            _lanRawState.update {
+                it.copy(
+                    remotePath = remotePath,
+                    isLoading = true,
+                    isOfflineCache = false,
+                    cachedAtMillis = null,
+                    errorMessage = null,
+                )
+            }
             lanManager.listDirectory(server, remotePath).onSuccess { list ->
-                _lanRawState.update { it.copy(entries = list, isLoading = false) }
+                val now = System.currentTimeMillis()
+                synchronized(lanListingCache) {
+                    lanListingCache[cacheKey] = CachedLanListing(list, now)
+                }
+                _lanRawState.update {
+                    it.copy(
+                        entries = list,
+                        isLoading = false,
+                        isOfflineCache = false,
+                        cachedAtMillis = null,
+                        errorMessage = null,
+                    )
+                }
             }.onFailure { err ->
-                _lanRawState.update { it.copy(isLoading = false, errorMessage = err.message ?: "Connection failed") }
+                val cached = synchronized(lanListingCache) { lanListingCache[cacheKey] }
+                if (cached != null) {
+                    _lanRawState.update {
+                        it.copy(
+                            entries = cached.entries,
+                            isLoading = false,
+                            isOfflineCache = true,
+                            cachedAtMillis = cached.cachedAtMillis,
+                            errorMessage = err.message ?: "Connection failed",
+                        )
+                    }
+                } else {
+                    _lanRawState.update {
+                        it.copy(
+                            isLoading = false,
+                            isOfflineCache = false,
+                            cachedAtMillis = null,
+                            errorMessage = err.message ?: "Connection failed",
+                        )
+                    }
+                }
             }
         }
     }
@@ -2973,6 +3224,25 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         openLanDir(_lanRawState.value.remotePath)
     }
 
+    private fun volumeKeysForPaths(paths: List<String>): List<String> {
+        val vols = _volumes.value.sortedByDescending { it.rootPath.length }
+        val keys = ArrayList<String>(paths.size)
+        for (raw in paths) {
+            when {
+                raw.startsWith("content://") -> keys.add("saf:${Uri.parse(raw).authority ?: "provider"}")
+                raw.startsWith("lan://") -> keys.add("lan")
+                else -> {
+                    val matched = vols.firstOrNull { vol ->
+                        val root = vol.rootPath.trimEnd('/')
+                        raw == root || raw.startsWith("$root/")
+                    }
+                    keys.add(matched?.id ?: "internal")
+                }
+            }
+        }
+        return keys.ifEmpty { listOf("internal") }.distinct()
+    }
+
     fun downloadLanFile(entry: LanFileEntry) {
         val server = _lanRawState.value.activeServer ?: return
         val destDir = _browseListRaw.value.currentPath
@@ -2982,6 +3252,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             group = TaskGroup.FILE_MUTATION,
             priority = TaskPriority.USER_MUTATION,
             totalItems = 1L,
+            volumeKeys = volumeKeysForPaths(listOf(destDir)) + "lan:${server.id}",
         ) { ctx ->
             val destFile = File(destDir, entry.name)
             lanManager.downloadFile(server, entry.remotePath, destFile).onSuccess {
@@ -3005,6 +3276,7 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
             group = TaskGroup.FILE_MUTATION,
             priority = TaskPriority.USER_MUTATION,
             totalItems = 1L,
+            volumeKeys = volumeKeysForPaths(listOf(file.absolutePath)) + "lan:${server.id}",
         ) { ctx ->
             lanManager.uploadFile(server, file, remoteDir).onSuccess {
                 ctx.updateProgress(1f, 1L, 1L, file.name)
@@ -3140,8 +3412,17 @@ class NexoMainViewModel(application: Application) : AndroidViewModel(application
         cleanupJournalCoordinator.undoOperation(record)
     }
 
+    fun redoJournalRecord(record: FileOpJournalRecord) {
+        if (!isFlagEnabled(NexoFeatureFlagCatalog.FLAG_FILE_OPS_UNDO_JOURNAL)) return
+        cleanupJournalCoordinator.redoOperation(record)
+    }
+
     fun loadOpenSourceLicenses() = diagnosticsCoordinator.loadOpenSourceLicenses()
-    fun runDiagnosticsBenchmark() = diagnosticsCoordinator.runBuiltInBenchmarks()
+    fun selectDiagnosticsPreset(preset: com.nexo.filemanager.core.diagnostics.BenchmarkPreset) =
+        diagnosticsCoordinator.selectPreset(preset)
+    fun runDiagnosticsBenchmark(
+        preset: com.nexo.filemanager.core.diagnostics.BenchmarkPreset = diagnosticsCoordinator.benchmarkState.value.selectedPreset,
+    ) = diagnosticsCoordinator.runBuiltInBenchmarks(preset)
 
     fun shareFile(filePath: String) {
         val file = File(filePath)

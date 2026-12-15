@@ -888,4 +888,33 @@
     <string name="settings_wipe_item_prefs">App preferences &amp; history</string>
     <string name="settings_wipe_vault_checkbox">Also erase Safe Vault list &amp; App Lock PIN</string>
     <string name="cd_toggle_visibility">Toggle password visibility</string>
+
+    <!-- LAN Offline Cache -->
+    <string name="lan_offline_cache_banner">Offline · updated at %1$s</string>
+
+    <!-- Multi-folder Shelf -->
+    <string name="shelf_title">Shelf (%1$d)</string>
+    <string name="shelf_add_action">Add to Shelf</string>
+    <string name="shelf_added_msg">Added %1$d item(s) to Shelf</string>
+    <string name="shelf_empty">Shelf is empty. Select files from any folder and tap Add to Shelf.</string>
+    <string name="shelf_copy_here">Copy Here</string>
+    <string name="shelf_move_here">Move Here</string>
+    <string name="shelf_clear">Clear Shelf</string>
+    <string name="shelf_cd_open">Open Shelf</string>
+
+    <!-- Redo Journal -->
+    <string name="journal_redo_btn">Redo</string>
+    <string name="journal_redo_blocked">Cannot redo: %1$s</string>
+    <string name="journal_redo_success">Re-applied %1$d item(s)</string>
+
+    <!-- Quick Look Popup -->
+    <string name="quick_look_open_full">Open Full Viewer</string>
+    <string name="quick_look_loading">Loading preview…</string>
+    <string name="quick_look_unsupported">Quick preview unavailable for this file type</string>
+
+    <!-- 100k Stress Benchmark & Presets -->
+    <string name="diag_preset_quick">Quick (10k)</string>
+    <string name="diag_preset_stress">Stress (100k)</string>
+    <string name="diag_ops_metrics">Batch, Fuzzy, Hash &amp; Quick Look</string>
+    <string name="diag_preset_hint">Quick runs 10k entries (~1s). Stress benchmarks a full 100k multi-folder tree, p50/p95, deep pagination, batch trash, fuzzy 20k, and XXH64 MB/s.</string>
 </resources>

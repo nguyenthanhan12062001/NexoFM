@@ -57,6 +57,7 @@ import com.nexo.filemanager.core.features.FeatureStability
 import com.nexo.filemanager.core.format.ByteSizeFormatter
 import com.nexo.filemanager.designsystem.R
 import com.nexo.filemanager.designsystem.components.NexoWorkspacePanel
+import com.nexo.filemanager.designsystem.theme.LocalNexoSpacing
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import java.util.Locale
 
@@ -67,7 +68,7 @@ internal fun FeatureFlagsDetailPage(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(flags, key = { it.spec.id }) { item ->
@@ -175,7 +176,7 @@ internal fun LicensesDetailPage(
         modifier = Modifier
             .fillMaxSize()
             .testTag("open_source_licenses_list"),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(licenses, key = { it.coordinate.ifBlank { it.name } }) { lib ->
@@ -219,11 +220,13 @@ internal fun LicensesDetailPage(
 @Composable
 internal fun DiagnosticsBenchmarkDialog(
     state: DiagnosticsBenchmarkUiState,
-    onRunBenchmark: () -> Unit,
+    onSelectPreset: (com.nexo.filemanager.core.diagnostics.BenchmarkPreset) -> Unit,
+    onRunBenchmark: (com.nexo.filemanager.core.diagnostics.BenchmarkPreset) -> Unit,
     onShareReport: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val surfaces = LocalNexoSurfaces.current
+    val selectedPreset = state.selectedPreset
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = {
@@ -239,10 +242,39 @@ internal fun DiagnosticsBenchmarkDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 420.dp)
+                    .heightIn(max = 460.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    androidx.compose.material3.FilterChip(
+                        selected = selectedPreset == com.nexo.filemanager.core.diagnostics.BenchmarkPreset.QUICK_10K,
+                        onClick = { onSelectPreset(com.nexo.filemanager.core.diagnostics.BenchmarkPreset.QUICK_10K) },
+                        enabled = !state.isRunning,
+                        label = { Text(stringResource(R.string.diag_preset_quick)) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("diag_preset_quick"),
+                    )
+                    androidx.compose.material3.FilterChip(
+                        selected = selectedPreset == com.nexo.filemanager.core.diagnostics.BenchmarkPreset.STRESS_100K,
+                        onClick = { onSelectPreset(com.nexo.filemanager.core.diagnostics.BenchmarkPreset.STRESS_100K) },
+                        enabled = !state.isRunning,
+                        label = { Text(stringResource(R.string.diag_preset_stress)) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("diag_preset_stress"),
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.diag_preset_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
                 if (state.isRunning) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -276,7 +308,7 @@ internal fun DiagnosticsBenchmarkDialog(
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             Text(
-                                text = "${res.deviceModel} · ${res.abi} · ${res.cpuCores} cores · ${res.heapLimitMb} MB heap",
+                                text = "${res.deviceModel} · ${res.abi} · ${res.cpuCores} cores · ${res.heapLimitMb} MB heap (${res.preset.name})",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
@@ -296,11 +328,13 @@ internal fun DiagnosticsBenchmarkDialog(
                             Text(
                                 text = String.format(
                                     Locale.US,
-                                    "Entries: %d\nBG Index Build: %.2f ms\nCold Lookup (10 navs): %.3f ms\nWarm Median (10 navs): %.3f ms",
+                                    "Entries: %d\nBG Index Build: %.2f ms\nCold Lookup (10 navs): %.3f ms\nWarm p50 / p95 (10 navs): %.3f / %.3f ms\nIndex Heap Delta: %.2f MB",
                                     res.archiveEntriesCount,
                                     res.archiveBgIndexMs,
                                     res.archiveColdLookup10NavsMs,
                                     res.archiveWarmMedian10NavsMs,
+                                    res.archiveWarmP9510NavsMs,
+                                    res.archiveMemoryMb,
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                             )
@@ -321,11 +355,42 @@ internal fun DiagnosticsBenchmarkDialog(
                             Text(
                                 text = String.format(
                                     Locale.US,
-                                    "Entries: %d\nBulk Insert + FTS5: %.2f ms\nOpen 1st Page (100): %.2f ms\nFTS5 Filtered Search: %.2f ms",
+                                    "Entries: %d\nBulk Insert + FTS5: %.2f ms\nOpen 1st Page (100): %.2f ms\nDeep Offset (%d): %.2f ms\nSort Switch (3x): %.2f ms\nFTS5 Search: %.2f ms\nCompacted DB Size: %.2f MB",
                                     res.dbEntriesCount,
                                     res.dbInsertMs,
                                     res.dbOpenFirstPageMs,
+                                    res.dbDeepPaginationOffset,
+                                    res.dbDeepPaginationOffsetMs,
+                                    res.dbSortSwitchMs,
                                     res.dbFtsSearchMs,
+                                    res.dbFootprintMb,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = surfaces.panelElevated,
+                        border = BorderStroke(1.dp, surfaces.subtleBorder),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = stringResource(R.string.diag_ops_metrics),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = String.format(
+                                    Locale.US,
+                                    "Batch Trash (2k, 1 TX): %.2f ms vs Single (2k): %.2f ms\nFuzzy Fallback (20k): %.2f ms\nFastHash64 Throughput: %.1f MB/s\nQuick Look 128KB TTFF: %.3f ms\nSuite Heap Delta: %.2f MB",
+                                    res.batchTrash2kSingleTxMs,
+                                    res.singleRowTrash2kMs,
+                                    res.fuzzyFallback20kMs,
+                                    res.xxh64ThroughputMbPerSec,
+                                    res.quickLookTtffMs,
+                                    res.heapDeltaMb,
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                             )
@@ -353,7 +418,7 @@ internal fun DiagnosticsBenchmarkDialog(
         },
         confirmButton = {
             Button(
-                onClick = onRunBenchmark,
+                onClick = { onRunBenchmark(selectedPreset) },
                 enabled = !state.isRunning,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()

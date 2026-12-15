@@ -60,16 +60,18 @@ jobs:
       - name: Run unit, architecture, lint and Robolectric tests
         run: |
           chmod +x gradlew
-          ./gradlew :core:test :orchestrator:test :fileaccess:testDebugUnitTest :index:testDebugUnitTest :native:testDebugUnitTest :benchmark:testDebugUnitTest :app:testDebugUnitTest verifyModuleArchitecture --no-daemon
+          ./gradlew :core:test :orchestrator:test :fileaccess:testDebugUnitTest :index:testDebugUnitTest :native:testDebugUnitTest :benchmark:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug verifyModuleArchitecture --no-daemon
 
-      - name: Upload test reports
+      - name: Upload test & lint reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-reports-${{ github.sha }}
           path: |
             app/build/reports/tests/
+            app/build/reports/lint-results-debug.html
             core/build/reports/tests/
+            orchestrator/build/reports/tests/
             fileaccess/build/reports/tests/
             index/build/reports/tests/
             benchmark/build/reports/tests/

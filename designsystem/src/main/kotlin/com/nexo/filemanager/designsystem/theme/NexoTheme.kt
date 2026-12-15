@@ -41,6 +41,8 @@ data class NexoSpacingTokens(
     val md: Dp = 16.dp,
     val lg: Dp = 24.dp,
     val xl: Dp = 32.dp,
+    val screenHorizontal: Dp = 12.dp,
+    val compactBarHeight: Dp = 48.dp,
     val minTouchTarget: Dp = 48.dp,
 )
 

@@ -133,4 +133,26 @@ class CacheBudgetAndTrashTest {
             trashed.startsWith(expectedVolumeTrashPrefix),
         )
     }
+
+    @Test
+    fun `FileOperationsExecutor verifyAfterCopy verifies nested directories recursively`() = runBlocking {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val srcRoot = tempFolder.newFolder("verify_src")
+        val nested = File(srcRoot, "bundle/sub").apply { mkdirs() }
+        File(nested, "part1.bin").writeBytes(ByteArray(2048) { (it % 251).toByte() })
+        File(srcRoot, "bundle/readme.txt").writeText("integrity-check-ok")
+
+        val destDir = tempFolder.newFolder("verify_dest")
+        val executor = FileOperationsExecutor(context = context)
+        val outcome = executor.copyOrMove(
+            sources = listOf(File(srcRoot, "bundle").absolutePath),
+            destinationDir = destDir.absolutePath,
+            move = false,
+            verifyAfterCopy = true,
+        )
+        assertTrue(outcome.failedErrors.isEmpty())
+        assertEquals(1, outcome.succeededPaths.size)
+        assertEquals("integrity-check-ok", File(destDir, "bundle/readme.txt").readText())
+        assertEquals(2048L, File(destDir, "bundle/sub/part1.bin").length())
+    }
 }

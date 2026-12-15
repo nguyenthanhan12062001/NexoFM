@@ -68,6 +68,7 @@ import com.nexo.filemanager.core.plugin.PluginRecord
 import com.nexo.filemanager.core.plugin.PluginState
 import com.nexo.filemanager.core.plugin.PluginType
 import com.nexo.filemanager.designsystem.R
+import com.nexo.filemanager.designsystem.theme.LocalNexoSpacing
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -82,6 +83,7 @@ fun PluginCenterModal(
     BackHandler(onBack = onDismiss)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val surfaces = LocalNexoSurfaces.current
+    val spacing = LocalNexoSpacing.current
     var detailPluginId by remember { mutableStateOf<String?>(null) }
 
     val enabledCount = remember(plugins) { plugins.count { it.enabled } }
@@ -103,7 +105,7 @@ fun PluginCenterModal(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(horizontal = spacing.screenHorizontal, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -141,7 +143,7 @@ fun PluginCenterModal(
 
             LazyColumn(
                 modifier = Modifier.testTag("plugin_center_list"),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(horizontal = spacing.screenHorizontal, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item(key = "plugin_center_banner") {

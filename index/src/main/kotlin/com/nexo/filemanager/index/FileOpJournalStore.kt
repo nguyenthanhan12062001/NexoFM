@@ -32,6 +32,9 @@ class FileOpJournalStore(
         val now = System.currentTimeMillis()
         val payload = json.encodeToString(items)
         return database.withExternalWrite { conn ->
+            conn.execSQL(
+                "DELETE FROM ops_journal WHERE status = 'UNDONE' AND id > COALESCE((SELECT MAX(id) FROM ops_journal WHERE status != 'UNDONE'), 0);"
+            )
             conn.prepare(
                 "INSERT INTO ops_journal(op_type, source_paths, dest_path, status, created_at) VALUES (?, ?, ?, ?, ?);"
             ).use { stmt ->
@@ -177,5 +180,92 @@ class FileOpJournalStore(
         }
         markStatus(record.id, JournalOpStatus.UNDONE)
         Result.success(reverted)
+    }
+
+    suspend fun preflightRedo(record: FileOpJournalRecord): UndoPreflightResult = withContext(Dispatchers.IO) {
+        if (record.status != JournalOpStatus.UNDONE) {
+            return@withContext UndoPreflightResult.Blocked("Operation is already ${record.status.name.lowercase()}")
+        }
+        if (record.items.isEmpty()) {
+            return@withContext UndoPreflightResult.Blocked("No items recorded to redo")
+        }
+        for (item in record.items) {
+            val srcFile = File(item.sourcePath)
+            val destFile = File(item.destPath)
+            if (!srcFile.exists()) {
+                return@withContext UndoPreflightResult.Blocked("Source missing or deleted: ${srcFile.name}")
+            }
+            if (!item.isDirectory && item.expectedSizeBytes > 0L && srcFile.length() != item.expectedSizeBytes) {
+                return@withContext UndoPreflightResult.Blocked("Source file modified since undo: ${srcFile.name}")
+            }
+            if (destFile.exists()) {
+                return@withContext UndoPreflightResult.Blocked("Destination already occupied: ${destFile.name}")
+            }
+        }
+        UndoPreflightResult.Ready(record.items.size)
+    }
+
+    suspend fun executeRedo(
+        record: FileOpJournalRecord,
+        fileOps: FileOperationsExecutor,
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        when (val check = preflightRedo(record)) {
+            is UndoPreflightResult.Blocked -> return@withContext Result.failure(IllegalStateException(check.reason))
+            is UndoPreflightResult.Ready -> Unit
+        }
+        var applied = 0
+        for (item in record.items) {
+            val srcFile = File(item.sourcePath)
+            val destFile = File(item.destPath)
+            when (record.opType) {
+                JournalOpType.COPY -> {
+                    val destParent = destFile.parentFile?.absolutePath ?: record.destFolder ?: "/"
+                    File(destParent).mkdirs()
+                    val copied = runCatching {
+                        val outcome = fileOps.copyOrMove(
+                            sources = listOf(srcFile.absolutePath),
+                            destinationDir = destParent,
+                            move = false,
+                        )
+                        outcome.succeededPaths.isNotEmpty()
+                    }.getOrDefault(false)
+                    if (!copied || !destFile.exists()) {
+                        return@withContext Result.failure(IllegalStateException("Failed to re-copy ${srcFile.name}"))
+                    }
+                    applied++
+                }
+                JournalOpType.MOVE -> {
+                    val destParent = destFile.parentFile?.absolutePath ?: record.destFolder ?: "/"
+                    File(destParent).mkdirs()
+                    val moved = if (srcFile.name == destFile.name) {
+                        runCatching {
+                            val outcome = fileOps.copyOrMove(
+                                sources = listOf(srcFile.absolutePath),
+                                destinationDir = destParent,
+                                move = true,
+                            )
+                            outcome.succeededPaths.isNotEmpty()
+                        }.getOrDefault(false) || srcFile.renameTo(destFile)
+                    } else {
+                        srcFile.renameTo(destFile)
+                    }
+                    if (!moved || !destFile.exists()) {
+                        return@withContext Result.failure(IllegalStateException("Failed to re-move ${srcFile.name}"))
+                    }
+                    applied++
+                }
+                JournalOpType.RENAME, JournalOpType.BATCH_RENAME -> {
+                    val renamed = runCatching {
+                        fileOps.rename(srcFile.absolutePath, destFile.name).isSuccess
+                    }.getOrDefault(false)
+                    if (!renamed && !srcFile.renameTo(destFile)) {
+                        return@withContext Result.failure(IllegalStateException("Failed to re-rename ${srcFile.name}"))
+                    }
+                    applied++
+                }
+            }
+        }
+        markStatus(record.id, JournalOpStatus.COMMITTED)
+        Result.success(applied)
     }
 }

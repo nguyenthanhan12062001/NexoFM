@@ -715,4 +715,33 @@
     <string name="settings_wipe_item_prefs">Cài đặt ứng dụng &amp; lịch sử tìm kiếm</string>
     <string name="settings_wipe_vault_checkbox">Xóa luôn danh sách Két an toàn &amp; mã PIN khóa ứng dụng</string>
     <string name="cd_toggle_visibility">Ẩn hoặc hiện mật khẩu</string>
+
+    <!-- Bộ nhớ đệm LAN ngoại tuyến -->
+    <string name="lan_offline_cache_banner">Ngoại tuyến · cập nhật lúc %1$s</string>
+
+    <!-- Kệ tạm đa thư mục (Shelf) -->
+    <string name="shelf_title">Kệ tạm (%1$d)</string>
+    <string name="shelf_add_action">Đưa vào Kệ tạm</string>
+    <string name="shelf_added_msg">Đã đưa %1$d mục vào Kệ tạm</string>
+    <string name="shelf_empty">Kệ tạm đang trống. Chọn tệp ở bất kỳ thư mục nào và nhấn Đưa vào Kệ tạm.</string>
+    <string name="shelf_copy_here">Sao chép vào đây</string>
+    <string name="shelf_move_here">Di chuyển vào đây</string>
+    <string name="shelf_clear">Dọn Kệ tạm</string>
+    <string name="shelf_cd_open">Mở Kệ tạm</string>
+
+    <!-- Làm lại thao tác (Redo) -->
+    <string name="journal_redo_btn">Làm lại</string>
+    <string name="journal_redo_blocked">Không thể làm lại: %1$s</string>
+    <string name="journal_redo_success">Đã áp dụng lại %1$d mục</string>
+
+    <!-- Xem nhanh (Quick Look) -->
+    <string name="quick_look_open_full">Mở trình xem đầy đủ</string>
+    <string name="quick_look_loading">Đang tải xem nhanh…</string>
+    <string name="quick_look_unsupported">Chưa hỗ trợ xem nhanh cho loại tệp này</string>
+
+    <!-- Benchmark 100k -->
+    <string name="diag_preset_quick">Nhanh (10k)</string>
+    <string name="diag_preset_stress">Stress (100k)</string>
+    <string name="diag_ops_metrics">Xóa lô, Fuzzy, Hash &amp; Xem nhanh</string>
+    <string name="diag_preset_hint">Nhanh kiểm thử 10k mục (~1 giây). Stress đo toàn bộ cây 100k mục, p50/p95, phân trang sâu, xóa lô, fuzzy 20k và tốc độ XXH64 MB/s.</string>
 </resources>

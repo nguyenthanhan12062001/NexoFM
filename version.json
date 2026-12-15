@@ -3,34 +3,50 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "2.18.0",
-    "versionCode": 21802,
+    "versionName": "2.19.0",
+    "versionCode": 21902,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-14",
-    "tag": "v2.18.0",
+    "tag": "v2.19.0",
     "status": "released",
-    "apkName": "nexo-file-stable-2.18.0.apk",
+    "apkName": "nexo-file-stable-2.19.0.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 2.18.0: Cô lập tiến trình giải nén :archive, chỉ mục cây lưu trữ 10k mục O(1), tìm kiếm ngôn ngữ tự nhiên, Nhật ký Hoàn tác (Undo Journal), Dọn dẹp xác nhận trước (Confirmed Cleanup), vùng mã hóa AES-256-GCM .nxvault & tự động khóa Safe Vault, bảng chẩn đoán ẩn 7 lần chạm, Feature Flags, Giấy phép mã nguồn mở, Xóa dữ liệu theo mục và cổng kiểm tra kiến trúc module.",
-      "en": "Release 2.18.0: Isolated :archive worker process, O(1) 10k-entry Archive Tree Indexer, Natural Language Search, File Operations Undo Journal with preflight integrity checks, Confirmed Cleanup Scanner, portable AES-256-GCM .nxvault encryption & Safe Vault auto-lock timeout, 7-tap Diagnostics Benchmark, Feature Flags, Open Source Licenses viewer, Itemized Wipe dialog, hardened updater/StrictMode/backups, and CI architecture gates."
+      "vi": "Phiên bản 2.19.0: Tối ưu mật độ giao diện & tự động thu gọn thanh công cụ, Khay tạm đa thư mục (Shelf), tìm kiếm mờ (Fuzzy Subsequence) & bộ lọc đa giá trị (`;`/`,`), Nhật ký Hoàn tác + Làm lại (Redo), hàng đợi tác vụ theo ổ đĩa (Per-Volume Queue) & kiểm tra hash đệ quy khi di chuyển, Xem nhanh (Quick Look) khi nhấn giữ thumbnail, cache LAN ngoại tuyến, xóa Thùng rác theo lô 1 transaction, bộ Stress Benchmark 100k file & docs/performance.md, và cổng CI Android Lint.",
+      "en": "Release 2.19.0: Compact UI polish & collapsible browse toolbar, persistent Multi-Folder Shelf, Fuzzy Subsequence search fallback & multi-value filter tokens (`;`/`,`), Redo support in Operations Journal, Per-Volume task concurrency & recursive copy-verify hash checks, Quick Look long-press thumbnail preview, offline LAN directory LRU cache, single-transaction batch Trash inserts, 100k Stress Benchmark preset & docs/performance.md, and CI Android Lint gate."
     }
   },
   "beta": {
-    "versionName": "2.19.0-beta.1",
-    "versionCode": 21901,
+    "versionName": "2.20.0-beta.1",
+    "versionCode": 22001,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-14",
-    "tag": "v2.19.0-beta.1",
+    "tag": "v2.20.0-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-2.19.0-beta.1.apk",
+    "apkName": "nexo-file-beta-2.20.0-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 2.19.0-beta.1: Đồng bộ toàn bộ tính năng cô lập :archive, O(1) ArchiveTreeIndexer, Undo Journal, Confirmed Cleanup, .nxvault AES-256-GCM, Natural Language Search và công cụ chẩn đoán 2.18.0.",
-      "en": "Beta 2.19.0-beta.1: Syncing isolated :archive process, O(1) ArchiveTreeIndexer, Undo Journal, Confirmed Cleanup, AES-256-GCM .nxvault containers, Natural Language Search, and diagnostics suite from 2.18.0."
+      "vi": "Bản thử nghiệm 2.20.0-beta.1: Đồng bộ toàn bộ tối ưu 2.19.0 gồm Shelf đa thư mục, Quick Look, Fuzzy fallback, Redo Journal, Per-Volume Queue, Stress Benchmark 100k và CI Android Lint.",
+      "en": "Beta 2.20.0-beta.1: Syncing Multi-Folder Shelf, Quick Look preview, Fuzzy Subsequence search, Operations Redo, Per-Volume task queues, 100k Stress Benchmarks, and CI Lint from v2.19.0."
     }
   },
   "history": [
+    {
+      "channel": "stable",
+      "versionName": "2.19.0",
+      "versionCode": 21902,
+      "releaseDate": "2026-12-14",
+      "tag": "v2.19.0",
+      "notes": "Compact UI & collapsible toolbar, Multi-Folder Shelf, Fuzzy Subsequence search fallback & multi-value filters, Undo/Redo Operations Journal, Per-Volume task queues & recursive copy-verify hashing, Quick Look long-press preview, offline LAN cache, batched Trash inserts, 100k Stress Benchmarks (docs/performance.md), and CI Android Lint gate."
+    },
+    {
+      "channel": "beta",
+      "versionName": "2.20.0-beta.1",
+      "versionCode": 22001,
+      "releaseDate": "2026-12-14",
+      "tag": "v2.20.0-beta.1",
+      "notes": "Beta 2.20.0-beta.1 syncing v2.19.0 Multi-Folder Shelf, Quick Look, Fuzzy search fallback, Operations Redo, Per-Volume concurrency, 100k Stress Benchmarks, and CI Lint."
+    },
     {
       "channel": "stable",
       "versionName": "2.18.0",

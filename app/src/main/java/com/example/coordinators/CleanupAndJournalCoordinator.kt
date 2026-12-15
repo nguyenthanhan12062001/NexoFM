@@ -174,6 +174,32 @@ class CleanupAndJournalCoordinator(
         }
     }
 
+    fun redoOperation(record: FileOpJournalRecord) {
+        scope.launch(Dispatchers.IO) {
+            when (val preflight = journalStore.preflightRedo(record)) {
+                is UndoPreflightResult.Blocked -> {
+                    onEmitSnackbar(str(DesignR.string.journal_redo_blocked, arrayOf(preflight.reason)))
+                }
+                is UndoPreflightResult.Ready -> {
+                    journalStore.executeRedo(record, fileOps).onSuccess { count ->
+                        val affectedDirs = record.items.flatMap {
+                            listOfNotNull(File(it.sourcePath).parent, File(it.destPath).parent)
+                        }.distinct()
+                        affectedDirs.forEach { cacheEngine.invalidateDirectory(it) }
+                        onRefreshHomeLists()
+                        onRefreshDirectory(currentBrowsePath())
+                        refreshJournal()
+                        onEmitSnackbar(str(DesignR.string.journal_redo_success, arrayOf(count)))
+                    }.onFailure { err ->
+                        onEmitSnackbar(
+                            str(DesignR.string.journal_redo_blocked, arrayOf(err.message ?: "Error"))
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     suspend fun clearJournal() {
         runCatching { journalStore.clearAll() }
         _journalRecords.value = emptyList()

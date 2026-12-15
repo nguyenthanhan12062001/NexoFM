@@ -210,13 +210,8 @@ class FileOperationsExecutor(
                         Unit
                     } else {
                         copyRecursive(srcFile, target)
-                        if (verifyAfterCopy && srcFile.isFile && target.isFile) {
-                            val srcHash = NativeCore.fastHash64(srcFile.absolutePath, -1L)
-                            val dstHash = NativeCore.fastHash64(target.absolutePath, -1L)
-                            if (srcHash != dstHash) {
-                                target.delete()
-                                error("Post-copy integrity check failed for ${srcFile.name}")
-                            }
+                        if (verifyAfterCopy) {
+                            verifyCopiedIntegrityRecursive(srcFile, target)
                         }
                         if (move) {
                             val deleted = srcFile.deleteRecursively() || !srcFile.exists()
@@ -443,6 +438,30 @@ class FileOperationsExecutor(
                         output.write(buffer, 0, read)
                     }
                 }
+            }
+        }
+    }
+
+    private fun verifyCopiedIntegrityRecursive(source: File, target: File) {
+        if (source.isDirectory) {
+            if (!target.isDirectory) {
+                target.deleteRecursively()
+                error("Post-copy integrity check failed for directory ${source.name}")
+            }
+            val children = source.listFiles() ?: return
+            for (child in children) {
+                verifyCopiedIntegrityRecursive(child, File(target, child.name))
+            }
+        } else if (source.isFile) {
+            if (!target.isFile || target.length() != source.length()) {
+                target.delete()
+                error("Post-copy integrity check failed for ${source.name}")
+            }
+            val srcHash = NativeCore.fastHash64(source.absolutePath, -1L)
+            val dstHash = NativeCore.fastHash64(target.absolutePath, -1L)
+            if (srcHash != dstHash) {
+                target.delete()
+                error("Post-copy integrity check failed for ${source.name}")
             }
         }
     }

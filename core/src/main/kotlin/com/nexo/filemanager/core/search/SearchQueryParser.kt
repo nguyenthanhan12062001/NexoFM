@@ -59,31 +59,37 @@ data class ParsedSearchQuery(
 
     fun toCanonicalQuery(): String {
         val parts = mutableListOf<String>()
-        categoryFilters.forEach { cat ->
-            val token = when (cat) {
-                FileCategory.IMAGES -> "image"
-                FileCategory.VIDEOS -> "video"
-                FileCategory.AUDIO -> "audio"
-                FileCategory.DOCUMENTS -> "doc"
-                FileCategory.ARCHIVES -> "archive"
-                FileCategory.APK -> "apk"
-                FileCategory.DOWNLOADS -> "downloads"
-                FileCategory.FOLDERS -> "folder"
-                FileCategory.OTHER -> "other"
+        if (categoryFilters.isNotEmpty()) {
+            val typeTokens = categoryFilters.map { cat ->
+                when (cat) {
+                    FileCategory.IMAGES -> "image"
+                    FileCategory.VIDEOS -> "video"
+                    FileCategory.AUDIO -> "audio"
+                    FileCategory.DOCUMENTS -> "doc"
+                    FileCategory.ARCHIVES -> "archive"
+                    FileCategory.APK -> "apk"
+                    FileCategory.DOWNLOADS -> "downloads"
+                    FileCategory.FOLDERS -> "folder"
+                    FileCategory.OTHER -> "other"
+                }
             }
-            parts.add("type:$token")
+            parts.add("type:${typeTokens.joinToString(";")}")
         }
-        extensions.forEach { parts.add("ext:$it") }
-        tagFilters.forEach { tag ->
-            val label = when (tag) {
-                1 -> "red"
-                2 -> "amber"
-                3 -> "green"
-                4 -> "blue"
-                5 -> "purple"
-                else -> "any"
+        if (extensions.isNotEmpty()) {
+            parts.add("ext:${extensions.joinToString(";")}")
+        }
+        if (tagFilters.isNotEmpty()) {
+            val tagLabels = tagFilters.map { tag ->
+                when (tag) {
+                    1 -> "red"
+                    2 -> "amber"
+                    3 -> "green"
+                    4 -> "blue"
+                    5 -> "purple"
+                    else -> "any"
+                }
             }
-            parts.add("tag:$label")
+            parts.add("tag:${tagLabels.joinToString(";")}")
         }
         if (kindFilter == EntryKindFilter.FILE_ONLY) parts.add("file:")
         if (kindFilter == EntryKindFilter.FOLDER_ONLY) parts.add("folder:")
@@ -113,16 +119,20 @@ object SearchQueryParser {
             val lower = token.lowercase(Locale.ROOT)
             when {
                 lower.startsWith("type:") -> {
-                    val value = lower.removePrefix("type:")
-                    mapTypeToCategory(value)?.let { categories.add(it) }
+                    lower.removePrefix("type:").split(Regex("[,;]"))
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .forEach { value ->
+                            mapTypeToCategory(value)?.let { categories.add(it) }
+                        }
                 }
                 lower.startsWith("ext:") -> {
-                    lower.removePrefix("ext:").split(',').map { it.trim().trimStart('.') }
+                    lower.removePrefix("ext:").split(Regex("[,;]")).map { it.trim().trimStart('.') }
                         .filter { it.isNotEmpty() }
                         .forEach { extensions.add(it) }
                 }
                 lower.startsWith("tag:") -> {
-                    lower.removePrefix("tag:").split(',').map { it.trim() }
+                    lower.removePrefix("tag:").split(Regex("[,;]")).map { it.trim() }
                         .filter { it.isNotEmpty() }
                         .forEach { tagToken ->
                             mapTagToken(tagToken)?.let { tagFilters.add(it) }
@@ -291,5 +301,55 @@ object SearchQueryParser {
             }
         }
         return ranges
+    }
+
+    /**
+     * Scores [candidate] against all [terms] using exact-substring + ordered subsequence matching.
+     * Returns `null` if any term in [terms] does not match as a subsequence.
+     * Higher scores indicate contiguous or word-boundary matches.
+     */
+    fun fuzzySubsequenceScore(candidate: String, terms: List<String>): Int? {
+        if (terms.isEmpty() || candidate.isEmpty()) return null
+        val lowerCandidate = candidate.lowercase(Locale.ROOT)
+        var totalScore = 0
+        for (rawTerm in terms) {
+            val lowerTerm = rawTerm.trim().lowercase(Locale.ROOT)
+            if (lowerTerm.isEmpty()) continue
+            val exactIdx = lowerCandidate.indexOf(lowerTerm)
+            if (exactIdx >= 0) {
+                val boundaryBonus = when {
+                    exactIdx == 0 -> 220
+                    !candidate[exactIdx - 1].isLetterOrDigit() -> 150
+                    candidate[exactIdx].isUpperCase() && candidate[exactIdx - 1].isLowerCase() -> 120
+                    else -> 0
+                }
+                totalScore += 1_000 + boundaryBonus - (candidate.length - lowerTerm.length).coerceAtMost(200)
+                continue
+            }
+
+            var ci = 0
+            var prevMatch = -2
+            var termScore = 0
+            for (ch in lowerTerm) {
+                val found = lowerCandidate.indexOf(ch, ci)
+                if (found < 0) return null
+                termScore += 15
+                if (found == prevMatch + 1) {
+                    termScore += 30
+                }
+                val isWordStart = found == 0 ||
+                    !candidate[found - 1].isLetterOrDigit() ||
+                    (candidate[found].isUpperCase() && candidate[found - 1].isLowerCase())
+                if (isWordStart) {
+                    termScore += 20
+                }
+                termScore -= (found - ci).coerceAtMost(20)
+                prevMatch = found
+                ci = found + 1
+            }
+            termScore -= (candidate.length / 2).coerceAtMost(80)
+            totalScore += termScore
+        }
+        return totalScore
     }
 }

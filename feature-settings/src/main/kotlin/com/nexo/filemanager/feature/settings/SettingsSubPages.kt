@@ -99,6 +99,7 @@ import com.nexo.filemanager.designsystem.components.NexoBrandMark
 import com.nexo.filemanager.designsystem.components.NexoEmptyOrErrorState
 import com.nexo.filemanager.designsystem.components.NexoWorkspacePanel
 import com.nexo.filemanager.designsystem.theme.LocalNexoCategories
+import com.nexo.filemanager.designsystem.theme.LocalNexoSpacing
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.ThemeMode
 import kotlinx.coroutines.flow.StateFlow
@@ -200,8 +201,8 @@ internal fun GeneralDetailPage(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
             SettingsGroupCard(title = stringResource(R.string.settings_sec_storage_config)) {
@@ -402,8 +403,8 @@ internal fun InterfaceDetailPage(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
             SettingsGroupCard(title = stringResource(R.string.settings_appearance)) {
@@ -590,8 +591,8 @@ internal fun FileManagementDetailPage(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
             SettingsGroupCard(title = stringResource(R.string.settings_sec_sorting)) {
@@ -738,8 +739,8 @@ internal fun CompressionDetailPage(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
             SettingsGroupCard(title = stringResource(R.string.settings_sec_general_archive)) {
@@ -854,8 +855,8 @@ internal fun IndexingDetailPage(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             val progress = if (indexProgressFlow != null) {
@@ -1032,8 +1033,8 @@ internal fun NexoStorageDetailPage(
         modifier = Modifier
             .fillMaxSize()
             .testTag("nexo_storage_page"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "nexo_storage_summary") {
             NexoWorkspacePanel {
@@ -1197,8 +1198,8 @@ internal fun AccessDetailPage(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             ShizukuSettingsCard(
@@ -1267,8 +1268,8 @@ internal fun UpdatesDetailPage(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             NexoWorkspacePanel {
@@ -1410,7 +1411,7 @@ internal fun TrashDetailPage(
     )
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "trash_retention_schedule") {
@@ -1563,7 +1564,8 @@ internal fun TrashDetailPage(
 @Composable
 internal fun AboutDetailPage(
     state: SettingsUiState,
-    onRunDiagnosticsBenchmark: () -> Unit = {},
+    onSelectDiagnosticsPreset: (com.nexo.filemanager.core.diagnostics.BenchmarkPreset) -> Unit = {},
+    onRunDiagnosticsBenchmark: (com.nexo.filemanager.core.diagnostics.BenchmarkPreset) -> Unit = {},
     onShareDiagnosticsReport: (String) -> Unit = {},
     onOpenLicenses: () -> Unit = {},
     onWipeConfirmRequest: () -> Unit,
@@ -1573,8 +1575,8 @@ internal fun AboutDetailPage(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
             NexoWorkspacePanel {
@@ -1703,6 +1705,7 @@ internal fun AboutDetailPage(
     if (showDiagnosticsDialog) {
         DiagnosticsBenchmarkDialog(
             state = state.diagnosticsState,
+            onSelectPreset = onSelectDiagnosticsPreset,
             onRunBenchmark = onRunDiagnosticsBenchmark,
             onShareReport = onShareDiagnosticsReport,
             onDismiss = { showDiagnosticsDialog = false },
@@ -1819,8 +1822,8 @@ internal fun SecurityDetailPage(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             SettingsGroupCard(title = stringResource(R.string.settings_security_section)) {
@@ -1851,7 +1854,7 @@ internal fun SecurityDetailPage(
                     },
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Column(modifier = Modifier.padding(horizontal = LocalNexoSpacing.current.screenHorizontal, vertical = 12.dp)) {
                     Text(
                         text = stringResource(R.string.settings_vault_autolock),
                         style = MaterialTheme.typography.bodyLarge,

@@ -76,7 +76,11 @@ import com.nexo.filemanager.core.model.LanConnectionConfig
 import com.nexo.filemanager.core.model.LanFileEntry
 import com.nexo.filemanager.core.model.LanProtocol
 import com.nexo.filemanager.designsystem.R
+import com.nexo.filemanager.designsystem.theme.LocalNexoSpacing
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 data class LanBrowserUiState(
@@ -85,6 +89,8 @@ data class LanBrowserUiState(
     val remotePath: String = "/",
     val entries: List<LanFileEntry> = emptyList(),
     val isLoading: Boolean = false,
+    val isOfflineCache: Boolean = false,
+    val cachedAtMillis: Long? = null,
     val errorMessage: String? = null,
 )
 
@@ -110,6 +116,7 @@ fun LanClientsModal(
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val surfaces = LocalNexoSurfaces.current
+    val spacing = LocalNexoSpacing.current
     var showAddDialog by remember { mutableStateOf(false) }
     var showMkdirDialog by remember { mutableStateOf(false) }
     var showUploadDialog by remember { mutableStateOf(false) }
@@ -124,7 +131,7 @@ fun LanClientsModal(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(horizontal = spacing.screenHorizontal, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (state.activeServer != null) {
@@ -192,7 +199,7 @@ fun LanClientsModal(
                     }
                 } else {
                     LazyColumn(
-                        contentPadding = PaddingValues(16.dp),
+                        contentPadding = PaddingValues(horizontal = spacing.screenHorizontal, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(state.savedServers, key = { it.id }) { srv ->
@@ -242,7 +249,7 @@ fun LanClientsModal(
                             CircularProgressIndicator()
                         }
                     }
-                    state.errorMessage != null -> {
+                    state.errorMessage != null && !state.isOfflineCache -> {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -256,8 +263,39 @@ fun LanClientsModal(
                         }
                     }
                     else -> {
+                        if (state.isOfflineCache) {
+                            val formattedTime = remember(state.cachedAtMillis) {
+                                state.cachedAtMillis?.let {
+                                    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it))
+                                } ?: "--:--"
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = spacing.screenHorizontal, vertical = 6.dp)
+                                    .testTag("lan_offline_cache_banner"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.lan_offline_cache_banner, formattedTime),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(onClick = onRefreshRemote) {
+                                        Text(stringResource(R.string.action_retry))
+                                    }
+                                }
+                            }
+                        }
                         LazyColumn(
-                            contentPadding = PaddingValues(12.dp),
+                            contentPadding = PaddingValues(horizontal = spacing.screenHorizontal, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             if (state.remotePath != "/" && state.remotePath.isNotBlank()) {

@@ -74,3 +74,23 @@ _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `stabl
 - **Kênh:** `stable` · **Tag:** `v1.0.0`
 - Initial Stable release of Nexo File.
 
+## 2.13.0 (Code: 21302) — 2026-12-11
+- **Kênh:** `stable` · **Tag:** `v2.13.0`
+- Comprehensive Compose performance overhaul, Baseline Profile, unified 64MB LRU cache budget, normalized SQLite v2 database, scan exclusions, and automated .so synchronization.
+
+## 2.15.0 (Code: 21500) — 2026-12-11
+- **Kênh:** `stable` · **Tag:** `v2.15.0`
+- Added actual application icon rendering for Android/data and Android/obb folders with Coil WebP caching.
+
+## 2.17.0 (Code: 21700) — 2026-12-11
+- **Kênh:** `stable` · **Tag:** `v2.17.0`
+- Restricted app icon rendering strictly to direct package root folders under Android/data and Android/obb.
+
+## 2.18.0 (Code: 21802) — 2026-12-14
+- **Kênh:** `stable` · **Tag:** `v2.18.0`
+- Isolated :archive process, O(1) ArchiveTreeIndexer (10k entries), Natural Language Search, Undo Journal, Confirmed Cleanup, AES-256-GCM .nxvault + Safe Vault auto-lock, 7-tap Diagnostics Benchmark, Feature Flags, Open Source Licenses, Itemized Wipe, and CI/architecture gates.
+
+## 2.19.0 (Code: 21902) — 2026-12-14
+- **Kênh:** `stable` · **Tag:** `v2.19.0`
+- Compact UI & collapsible toolbar, Multi-Folder Shelf, Fuzzy Subsequence search fallback & multi-value filters, Undo/Redo Operations Journal, Per-Volume task queues & recursive copy-verify hashing, Quick Look long-press preview, offline LAN cache, batched Trash inserts, 100k Stress Benchmarks (docs/performance.md), and CI Android Lint gate.
+

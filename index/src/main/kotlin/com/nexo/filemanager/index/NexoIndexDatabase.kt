@@ -1557,13 +1557,11 @@ class NexoIndexDatabase(
         result
     }
 
-    suspend fun searchEntries(
+    private fun buildSearchFilterConditions(
         parsed: ParsedSearchQuery,
         scope: SearchScope,
         currentFolderPath: String,
-        boostFrequent: Boolean = true,
-        limit: Int = 250,
-    ): List<FileEntry> = withReadRecovery { conn ->
+    ): Pair<MutableList<String>, MutableList<Any>> {
         val cleanFolder = cleanDirPath(currentFolderPath)
         val conditions = mutableListOf(
             "e.is_trashed = 0",
@@ -1640,6 +1638,18 @@ class NexoIndexDatabase(
             args.add("%$frag%")
         }
 
+        return conditions to args
+    }
+
+    suspend fun searchEntries(
+        parsed: ParsedSearchQuery,
+        scope: SearchScope,
+        currentFolderPath: String,
+        boostFrequent: Boolean = true,
+        limit: Int = 250,
+    ): List<FileEntry> = withReadRecovery { conn ->
+        val (conditions, args) = buildSearchFilterConditions(parsed, scope, currentFolderPath)
+
         val useFts = fts5Available && !isBulkIndexingActive && parsed.textTerms.any { it.length >= 3 }
         val joinFts = if (useFts) {
             val matchTerms = parsed.textTerms.filter { it.length >= 3 }
@@ -1676,6 +1686,44 @@ class NexoIndexDatabase(
             $joinFts
             WHERE ${conditions.joinToString(" AND ")}
             ORDER BY $orderBy
+            LIMIT ?;
+        """.trimIndent()
+        args.add(limit.toLong())
+
+        val result = mutableListOf<FileEntry>()
+        conn.prepare(sql).use { stmt ->
+            args.forEachIndexed { idx, arg ->
+                val bindIdx = idx + 1
+                when (arg) {
+                    is Long -> stmt.bindLong(bindIdx, arg)
+                    is Int -> stmt.bindLong(bindIdx, arg.toLong())
+                    else -> stmt.bindText(bindIdx, arg.toString())
+                }
+            }
+            while (stmt.step()) {
+                result.add(readEntryRow(stmt))
+            }
+        }
+        result
+    }
+
+    suspend fun queryFuzzyCandidates(
+        parsed: ParsedSearchQuery,
+        scope: SearchScope,
+        currentFolderPath: String,
+        limit: Int = 20_000,
+    ): List<FileEntry> = withReadRecovery { conn ->
+        val (conditions, args) = buildSearchFilterConditions(parsed, scope, currentFolderPath)
+        val sql = """
+            SELECT e.id, e.volume_id, d.path, e.name,
+                   CASE WHEN d.path = '/' THEN '/' || e.name ELSE d.path || '/' || e.name END,
+                   e.ext, e.size, e.mtime, e.is_dir, e.is_hidden, e.category_id, m.mime,
+                   e.is_saf, e.is_cloud, e.open_count, e.tag_color
+            FROM entries e
+            INNER JOIN dirs d ON d.id = e.dir_id
+            INNER JOIN mime_types m ON m.id = e.mime_id
+            WHERE ${conditions.joinToString(" AND ")}
+            ORDER BY e.open_count DESC, e.mtime DESC
             LIMIT ?;
         """.trimIndent()
         args.add(limit.toLong())
@@ -1885,23 +1933,55 @@ class NexoIndexDatabase(
         conn.execSQL("DELETE FROM search_history;")
     }
 
+    data class TrashInsertRow(
+        val originalPath: String,
+        val trashPath: String,
+        val name: String,
+        val size: Long,
+        val isDir: Boolean,
+        val deletedAtMillis: Long = System.currentTimeMillis(),
+    )
+
     suspend fun insertTrashEntry(
         originalPath: String,
         trashPath: String,
         name: String,
         size: Long,
         isDir: Boolean,
-    ) = withWriteRecovery { conn ->
-        conn.prepare(
-            "INSERT INTO trash(original_path, trash_path, name, size, deleted_at, is_dir) VALUES (?, ?, ?, ?, ?, ?);"
-        ).use { stmt ->
-            stmt.bindText(1, originalPath)
-            stmt.bindText(2, trashPath)
-            stmt.bindText(3, name)
-            stmt.bindLong(4, size)
-            stmt.bindLong(5, System.currentTimeMillis())
-            stmt.bindLong(6, if (isDir) 1L else 0L)
-            stmt.step()
+    ) = insertTrashEntries(
+        listOf(
+            TrashInsertRow(
+                originalPath = originalPath,
+                trashPath = trashPath,
+                name = name,
+                size = size,
+                isDir = isDir,
+            )
+        )
+    )
+
+    suspend fun insertTrashEntries(rows: List<TrashInsertRow>) = withWriteRecovery { conn ->
+        if (rows.isEmpty()) return@withWriteRecovery
+        conn.execSQL("BEGIN IMMEDIATE;")
+        try {
+            conn.prepare(
+                "INSERT INTO trash(original_path, trash_path, name, size, deleted_at, is_dir) VALUES (?, ?, ?, ?, ?, ?);"
+            ).use { stmt ->
+                for (row in rows) {
+                    stmt.reset()
+                    stmt.bindText(1, row.originalPath)
+                    stmt.bindText(2, row.trashPath)
+                    stmt.bindText(3, row.name)
+                    stmt.bindLong(4, row.size)
+                    stmt.bindLong(5, row.deletedAtMillis)
+                    stmt.bindLong(6, if (row.isDir) 1L else 0L)
+                    stmt.step()
+                }
+            }
+            conn.execSQL("COMMIT;")
+        } catch (t: Throwable) {
+            runCatching { conn.execSQL("ROLLBACK;") }
+            throw t
         }
     }
 

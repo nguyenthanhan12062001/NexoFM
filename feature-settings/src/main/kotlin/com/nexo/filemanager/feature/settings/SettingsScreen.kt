@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -76,6 +78,7 @@ import com.nexo.filemanager.core.versioning.UpdateChannel
 import com.nexo.filemanager.core.versioning.UpdateStatus
 import com.nexo.filemanager.designsystem.R
 import com.nexo.filemanager.designsystem.theme.LocalNexoCategories
+import com.nexo.filemanager.designsystem.theme.LocalNexoSpacing
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.NexoTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -306,7 +309,8 @@ fun SettingsScreen(
     onClearAllRegenerableCaches: () -> Unit = {},
     onSetVaultAutoLockTimeout: (Int) -> Unit = {},
     onToggleFeatureFlag: (String, Boolean) -> Unit = { _, _ -> },
-    onRunDiagnosticsBenchmark: () -> Unit = {},
+    onSelectDiagnosticsPreset: (com.nexo.filemanager.core.diagnostics.BenchmarkPreset) -> Unit = {},
+    onRunDiagnosticsBenchmark: (com.nexo.filemanager.core.diagnostics.BenchmarkPreset) -> Unit = {},
     onShareDiagnosticsReport: (String) -> Unit = {},
     onLoadLicenses: () -> Unit = {},
     onWipeDeviceWithOptions: (includeSafeVault: Boolean) -> Unit = { onWipeAllData() },
@@ -318,6 +322,7 @@ fun SettingsScreen(
 ) {
     val surfaces = LocalNexoSurfaces.current
     val palette = LocalNexoCategories.current
+    val spacing = LocalNexoSpacing.current
 
     var activePage by rememberSaveable { mutableStateOf(initialSubPage) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -358,6 +363,7 @@ fun SettingsScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                expandedHeight = spacing.compactBarHeight,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = {
                     Text(
@@ -396,24 +402,30 @@ fun SettingsScreen(
             )
         },
     ) { innerPadding ->
-        androidx.compose.foundation.layout.Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            if (activePage == SettingsSubPage.HUB) {
-                AnimatedVisibility(visible = searchOpen) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text(stringResource(R.string.settings_search_hint)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                    )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 840.dp),
+            ) {
+                if (activePage == SettingsSubPage.HUB) {
+                    AnimatedVisibility(visible = searchOpen) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text(stringResource(R.string.settings_search_hint)) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = spacing.screenHorizontal, vertical = 6.dp),
+                        )
+                    }
                 }
-            }
 
             when (activePage) {
                 SettingsSubPage.HUB -> {
@@ -463,8 +475,8 @@ fun SettingsScreen(
 
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        contentPadding = PaddingValues(horizontal = spacing.screenHorizontal, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         if (showWorkspaceCard) {
                             item(key = "group_workspace") {
@@ -836,6 +848,7 @@ fun SettingsScreen(
                 )
                 SettingsSubPage.ABOUT -> AboutDetailPage(
                     state = state,
+                    onSelectDiagnosticsPreset = onSelectDiagnosticsPreset,
                     onRunDiagnosticsBenchmark = onRunDiagnosticsBenchmark,
                     onShareDiagnosticsReport = onShareDiagnosticsReport,
                     onOpenLicenses = {
@@ -844,6 +857,7 @@ fun SettingsScreen(
                     },
                     onWipeConfirmRequest = { showWipeConfirm = true },
                 )
+            }
             }
         }
     }

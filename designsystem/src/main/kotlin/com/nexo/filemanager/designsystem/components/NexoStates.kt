@@ -197,6 +197,7 @@ fun FeatureDiscoveryCoachmark(
     dismissLabel: String,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    horizontalPadding: androidx.compose.ui.unit.Dp = LocalNexoSpacing.current.screenHorizontal,
 ) {
     val reducedMotion = LocalReducedMotion.current
     val surfaces = LocalNexoSurfaces.current
@@ -205,7 +206,7 @@ fun FeatureDiscoveryCoachmark(
         Surface(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .padding(horizontal = horizontalPadding, vertical = 6.dp)
                 .testTag("feature_discovery_coachmark"),
             shape = MaterialTheme.shapes.medium,
             color = surfaces.panelElevated,
