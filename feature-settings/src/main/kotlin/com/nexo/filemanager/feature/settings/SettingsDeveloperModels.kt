@@ -1,6 +1,9 @@
 package com.nexo.filemanager.feature.settings
 
 import androidx.compose.runtime.Immutable
+import com.nexo.filemanager.core.model.AppLogTarget
+import com.nexo.filemanager.core.model.AppLogcatCaptureMode
+import com.nexo.filemanager.core.model.AppLogcatOutputMode
 import com.nexo.filemanager.core.model.DeveloperInspectorSnapshot
 import com.nexo.filemanager.core.model.ShellExecutionMode
 import com.nexo.filemanager.core.model.ShellLogcatLevel
@@ -27,6 +30,13 @@ data class DeveloperConsoleUiState(
     val logcatLevel: ShellLogcatLevel = ShellLogcatLevel.INFO,
     val logcatTag: String = "",
     val logcatPidOnly: Boolean = false,
+    val installedApps: List<AppLogTarget> = emptyList(),
+    val isLoadingInstalledApps: Boolean = false,
+    val lastAppLogcatPackage: String = "",
+    val appLogcatRecordingFile: String? = null,
+    val appLogcatLinesWritten: Long = 0L,
+    val appLogcatBytesWritten: Long = 0L,
+    val lastAppLogcatSavedPath: String? = null,
     val inspector: DeveloperInspectorSnapshot = DeveloperInspectorSnapshot(),
 )
 
@@ -49,6 +59,17 @@ data class DeveloperConsoleCallbacks(
     val onStartLogcat: (ShellLogcatLevel, String, Boolean) -> Unit = { _, _, _ -> },
     val onStopLogcat: () -> Unit = {},
     val onClearLogcat: () -> Unit = {},
+    val onLoadInstalledApps: () -> Unit = {},
+    val onStartAppLogcat: (
+        target: AppLogTarget,
+        level: ShellLogcatLevel,
+        captureMode: AppLogcatCaptureMode,
+        outputMode: AppLogcatOutputMode,
+        clearBufferFirst: Boolean,
+    ) -> Unit = { _, _, _, _, _ -> },
+    val onOpenFile: (String) -> Unit = {},
+    val onShareFile: (String) -> Unit = {},
+    val onDismissSavedAppLogcatBanner: () -> Unit = {},
     val onRefreshInspector: () -> Unit = {},
     val onVacuumRebuildFts: () -> Unit = {},
     val onCopyDeviceInfo: () -> Unit = {},

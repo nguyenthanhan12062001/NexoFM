@@ -5,9 +5,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.Environment
 import android.os.Process
+import androidx.core.content.FileProvider
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -17,6 +19,9 @@ import com.nexo.filemanager.app.R
 import com.nexo.filemanager.app.prefs.NexoAppPreferences
 import com.nexo.filemanager.app.prefs.NexoPreferencesRepository
 import com.nexo.filemanager.core.format.ByteSizeFormatter
+import com.nexo.filemanager.core.model.AppLogTarget
+import com.nexo.filemanager.core.model.AppLogcatCaptureMode
+import com.nexo.filemanager.core.model.AppLogcatOutputMode
 import com.nexo.filemanager.core.model.DeveloperInspectorSnapshot
 import com.nexo.filemanager.core.model.DeveloperShellCatalog
 import com.nexo.filemanager.core.model.ShellExecutionMode
@@ -57,6 +62,7 @@ class DeveloperConsoleCoordinator(
     private val localizedString: (Int, Array<out Any>) -> String,
     private val onSnackbar: (String) -> Unit,
     private val onOpenConsoleEvent: () -> Unit,
+    private val onFileSavedSnackbar: (message: String, filePath: String) -> Unit = { msg, _ -> onSnackbar(msg) },
 ) {
     private val shellExecutor = LocalShellExecutor(shizukuManager)
     private val _state = MutableStateFlow(DeveloperConsoleUiState())
@@ -77,6 +83,7 @@ class DeveloperConsoleCoordinator(
                 bookmarks = prefs.shellBookmarks,
                 history = prefs.shellHistory,
                 macros = prefs.shellMacros,
+                lastAppLogcatPackage = prefs.lastLogcatPackage,
             )
         }
         syncDynamicTerminalShortcut(prefs.developerModeUnlocked)
@@ -96,6 +103,11 @@ class DeveloperConsoleCoordinator(
         onStartLogcat = ::startLogcat,
         onStopLogcat = ::stopLogcat,
         onClearLogcat = ::clearLogcat,
+        onLoadInstalledApps = ::loadInstalledApps,
+        onStartAppLogcat = ::startAppLogcat,
+        onOpenFile = ::openExportedFile,
+        onShareFile = ::shareExportedFile,
+        onDismissSavedAppLogcatBanner = ::dismissSavedAppLogcatBanner,
         onRefreshInspector = ::refreshInspector,
         onVacuumRebuildFts = ::vacuumAndRebuildFts,
         onCopyDeviceInfo = ::copyDeviceInfo,
@@ -303,22 +315,245 @@ class DeveloperConsoleCoordinator(
         _state.update { it.copy(logcatLines = emptyList()) }
     }
 
+    fun loadInstalledApps() {
+        _state.update { it.copy(isLoadingInstalledApps = true) }
+        scope.launch(Dispatchers.IO) {
+            val pm = context.packageManager
+            val myPkg = context.packageName
+            val lastPkg = _state.value.lastAppLogcatPackage
+            val apps = runCatching {
+                pm.getInstalledApplications(0).map { info ->
+                    val label = runCatching { pm.getApplicationLabel(info).toString() }
+                        .getOrNull()
+                        ?.takeIf { it.isNotBlank() }
+                        ?: info.packageName
+                    val isSys = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
+                        (info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+                    AppLogTarget(
+                        packageName = info.packageName,
+                        label = label,
+                        uid = info.uid,
+                        isSystem = isSys,
+                    )
+                }
+            }.getOrDefault(emptyList())
+                .distinctBy { it.packageName }
+                .sortedWith(
+                    compareByDescending<AppLogTarget> { it.packageName == lastPkg }
+                        .thenByDescending { it.packageName == myPkg }
+                        .thenBy { it.isSystem }
+                        .thenBy { it.label.lowercase() },
+                )
+            _state.update {
+                it.copy(
+                    installedApps = apps,
+                    isLoadingInstalledApps = false,
+                )
+            }
+        }
+    }
+
+    fun startAppLogcat(
+        target: AppLogTarget,
+        level: ShellLogcatLevel,
+        captureMode: AppLogcatCaptureMode,
+        outputMode: AppLogcatOutputMode,
+        clearBufferFirst: Boolean,
+    ) {
+        stopCommand()
+        _state.update {
+            it.copy(
+                lastAppLogcatPackage = target.packageName,
+                lastAppLogcatSavedPath = null,
+            )
+        }
+        scope.launch { prefsRepo.setLastLogcatPackage(target.packageName) }
+
+        val cmd = DeveloperShellCatalog.buildAppLogcatCommand(
+            packageName = target.packageName,
+            uid = target.uid,
+            sdkInt = Build.VERSION.SDK_INT,
+            level = level,
+            captureMode = captureMode,
+            clearBufferFirst = clearBufferFirst,
+        )
+        val sessionId = UUID.randomUUID().toString()
+        activeCommandSessionId = sessionId
+        val workDir = context.filesDir.absolutePath
+        appendTerminalLine("$ $cmd")
+
+        if (outputMode == AppLogcatOutputMode.TERMINAL) {
+            _state.update { it.copy(isCommandRunning = true, lastExitCode = null) }
+            commandJob = scope.launch(Dispatchers.IO) {
+                try {
+                    val result = shellExecutor.executeStreaming(
+                        command = cmd,
+                        workingDir = workDir,
+                        preferShizuku = _state.value.preferShizuku,
+                        maxLines = DeveloperShellCatalog.MAX_TERMINAL_LINES,
+                        sessionId = sessionId,
+                        onModeResolved = { mode -> _state.update { it.copy(executionMode = mode) } },
+                        onLine = { line -> appendTerminalLine(line) },
+                    )
+                    if (!result.errorMessage.isNullOrBlank()) {
+                        appendTerminalLine("[error: ${result.errorMessage}]")
+                    }
+                    appendTerminalLine("[exit ${result.exitCode}]")
+                    _state.update { it.copy(isCommandRunning = false, lastExitCode = result.exitCode) }
+                } catch (_: CancellationException) {
+                    appendTerminalLine("[stopped]")
+                    _state.update { it.copy(isCommandRunning = false) }
+                } finally {
+                    if (activeCommandSessionId == sessionId) {
+                        activeCommandSessionId = null
+                    }
+                }
+            }
+        } else {
+            val exportDir = resolveExportDir()
+            val safePkg = target.packageName.replace(Regex("""[^A-Za-z0-9._-]"""), "_").take(40).ifBlank { "app" }
+            val outFile = File(exportDir, "logcat_${safePkg}_${System.currentTimeMillis()}.txt")
+            appendTerminalLine("[recording ${target.packageName} -> ${outFile.absolutePath}]")
+            _state.update {
+                it.copy(
+                    isCommandRunning = true,
+                    lastExitCode = null,
+                    appLogcatRecordingFile = outFile.name,
+                    appLogcatLinesWritten = 0L,
+                    appLogcatBytesWritten = 0L,
+                )
+            }
+            commandJob = scope.launch(Dispatchers.IO) {
+                var writtenLines = 0L
+                var exitCode = 0
+                try {
+                    val result = shellExecutor.executeStreamingToFile(
+                        command = cmd,
+                        workingDir = workDir,
+                        preferShizuku = _state.value.preferShizuku,
+                        outputFile = outFile,
+                        sessionId = sessionId,
+                        onModeResolved = { mode -> _state.update { it.copy(executionMode = mode) } },
+                        onProgress = { lines, bytes ->
+                            writtenLines = lines
+                            _state.update {
+                                it.copy(
+                                    appLogcatLinesWritten = lines,
+                                    appLogcatBytesWritten = bytes,
+                                )
+                            }
+                        },
+                    )
+                    exitCode = result.exitCode
+                    if (!result.errorMessage.isNullOrBlank()) {
+                        appendTerminalLine("[error: ${result.errorMessage}]")
+                    }
+                    appendTerminalLine("[saved ${outFile.name} ($writtenLines lines), exit $exitCode]")
+                } catch (_: CancellationException) {
+                    writtenLines = _state.value.appLogcatLinesWritten
+                    appendTerminalLine("[stopped; saved ${outFile.name} ($writtenLines lines)]")
+                } finally {
+                    if (activeCommandSessionId == sessionId) {
+                        activeCommandSessionId = null
+                    }
+                    val savedPath = outFile.takeIf { it.exists() }?.absolutePath
+                    _state.update {
+                        it.copy(
+                            isCommandRunning = false,
+                            lastExitCode = exitCode,
+                            appLogcatRecordingFile = null,
+                            lastAppLogcatSavedPath = savedPath ?: it.lastAppLogcatSavedPath,
+                        )
+                    }
+                    if (savedPath != null) {
+                        val msg = localizedString(
+                            DesignR.string.dev_app_logcat_saved,
+                            arrayOf<Any>(outFile.name, writtenLines),
+                        )
+                        onFileSavedSnackbar(msg, savedPath)
+                    }
+                }
+            }
+        }
+    }
+
+    fun dismissSavedAppLogcatBanner() {
+        _state.update { it.copy(lastAppLogcatSavedPath = null) }
+    }
+
+    fun openExportedFile(filePath: String) {
+        val file = File(filePath)
+        if (!file.exists()) {
+            onSnackbar(localizedString(DesignR.string.msg_access_error, emptyArray()))
+            return
+        }
+        runCatching {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file,
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "text/plain")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }.onFailure {
+            onSnackbar(localizedString(DesignR.string.msg_no_app_to_open, arrayOf(file.name)))
+        }
+    }
+
+    fun shareExportedFile(filePath: String) {
+        val file = File(filePath)
+        if (!file.exists()) {
+            onSnackbar(localizedString(DesignR.string.msg_access_error, emptyArray()))
+            return
+        }
+        runCatching {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file,
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(
+                Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.onFailure { err ->
+            onSnackbar(err.message ?: localizedString(DesignR.string.msg_access_error, emptyArray()))
+        }
+    }
+
+    private fun resolveExportDir(): File {
+        val downloadsDir = runCatching {
+            File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "NexoFM/Terminal",
+            )
+        }.getOrNull()
+        val dir = if (downloadsDir != null && (downloadsDir.exists() || downloadsDir.mkdirs())) {
+            downloadsDir
+        } else {
+            File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: context.filesDir, "terminal_exports")
+        }
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
     fun exportOutput(prefix: String, content: String) {
         scope.launch(Dispatchers.IO) {
-            val downloadsDir = runCatching {
-                File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                    "NexoFM/Terminal",
-                )
-            }.getOrNull()
-            val targetDir = if (downloadsDir != null && (downloadsDir.exists() || downloadsDir.mkdirs())) {
-                downloadsDir
-            } else {
-                File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: context.filesDir, "terminal_exports")
-            }
+            val targetDir = resolveExportDir()
             val result = LocalShellExecutor.saveOutputToTxt(targetDir, prefix, content)
             result.onSuccess { file ->
-                onSnackbar(localizedString(DesignR.string.dev_term_exported, arrayOf(file.absolutePath)))
+                _state.update { it.copy(lastAppLogcatSavedPath = file.absolutePath) }
+                onFileSavedSnackbar(
+                    localizedString(DesignR.string.dev_term_exported, arrayOf(file.absolutePath)),
+                    file.absolutePath,
+                )
             }.onFailure { err ->
                 onSnackbar(err.message ?: "Export failed")
             }

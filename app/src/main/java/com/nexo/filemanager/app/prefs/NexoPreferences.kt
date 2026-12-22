@@ -126,6 +126,7 @@ data class NexoAppPreferences(
     val shellBookmarks: List<String> = emptyList(),
     val shellHistory: List<String> = emptyList(),
     val shellMacros: List<ShellMacro> = emptyList(),
+    val lastLogcatPackage: String = "",
 ) {
     fun toCustomFontConfig(): CustomFontConfig = CustomFontConfig(
         displayName = customFontDisplayName,
@@ -261,6 +262,7 @@ class NexoPreferencesRepository(private val context: Context) {
         val SHELL_BOOKMARKS_JSON = stringPreferencesKey("shell_bookmarks_json")
         val SHELL_HISTORY_JSON = stringPreferencesKey("shell_history_json")
         val SHELL_MACROS_JSON = stringPreferencesKey("shell_macros_json")
+        val LAST_LOGCAT_PACKAGE = stringPreferencesKey("last_logcat_package")
     }
 
     fun readStartupSnapshot(): StartupPrefsSnapshot {
@@ -438,6 +440,7 @@ class NexoPreferencesRepository(private val context: Context) {
             shellBookmarks = decodeStringList(prefs[Keys.SHELL_BOOKMARKS_JSON].orEmpty()),
             shellHistory = decodeStringList(prefs[Keys.SHELL_HISTORY_JSON].orEmpty()),
             shellMacros = decodeShellMacros(prefs[Keys.SHELL_MACROS_JSON].orEmpty()),
+            lastLogcatPackage = prefs[Keys.LAST_LOGCAT_PACKAGE] ?: "",
         ).also(::syncStartupCache)
     }
 
@@ -787,6 +790,10 @@ class NexoPreferencesRepository(private val context: Context) {
     suspend fun saveShellMacros(macros: List<ShellMacro>) {
         val encoded = runCatching { jsonCodec.encodeToString(macros) }.getOrDefault("[]")
         context.nexoDataStore.edit { it[Keys.SHELL_MACROS_JSON] = encoded }
+    }
+
+    suspend fun setLastLogcatPackage(packageName: String) {
+        context.nexoDataStore.edit { it[Keys.LAST_LOGCAT_PACKAGE] = packageName }
     }
 
     suspend fun clearAll(preserveVaultAndLock: Boolean = false) {

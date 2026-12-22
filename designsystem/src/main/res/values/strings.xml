@@ -1077,4 +1077,24 @@
     <string name="shortcut_terminal_short">Terminal</string>
     <string name="shortcut_terminal_long">Open Developer Terminal</string>
     <string name="dev_font_moved_hint">Custom font import is housed exclusively in the hidden Developer Console. Font size remains in Interface settings.</string>
+    <string name="dev_app_logcat">App Logcat</string>
+    <string name="dev_app_logcat_search_hint">Search app name, package, or UID…</string>
+    <string name="dev_app_logcat_show_system">System apps</string>
+    <string name="dev_app_logcat_loading">Scanning installed apps…</string>
+    <string name="dev_app_logcat_empty">No matching apps found.</string>
+    <string name="dev_app_logcat_change">Change</string>
+    <string name="dev_app_logcat_recent">Recent</string>
+    <string name="dev_app_logcat_mode">Capture mode</string>
+    <string name="dev_app_logcat_dump_all">Dump All</string>
+    <string name="dev_app_logcat_continuous">Continuous</string>
+    <string name="dev_app_logcat_clear_buffer">Clear old buffer (logcat -c) first</string>
+    <string name="dev_app_logcat_level">Log level</string>
+    <string name="dev_app_logcat_output">Output</string>
+    <string name="dev_app_logcat_out_terminal">Terminal</string>
+    <string name="dev_app_logcat_out_txt">.txt File</string>
+    <string name="dev_app_logcat_start_terminal">Start in Terminal</string>
+    <string name="dev_app_logcat_start_file">Save to .txt File</string>
+    <string name="dev_app_logcat_recording">%1$s · %2$d lines (%3$s)</string>
+    <string name="dev_app_logcat_saved">Saved %1$s (%2$d lines)</string>
+    <string name="dev_app_logcat_hint">Without Shizuku/ADB, Android only allows reading NexoFM logs. Enable Shizuku to capture other apps.</string>
 </resources>

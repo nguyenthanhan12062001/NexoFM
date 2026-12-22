@@ -70,7 +70,7 @@
 | `:feature-browse` | Android Library | 20 | 1 | 0 | 0 |
 | `:feature-search` | Android Library | 3 | 1 | 0 | 0 |
 | `:feature-tasks` | Android Library | 3 | 1 | 0 | 0 |
-| `:feature-settings` | Android Library | 12 | 1 | 0 | 0 |
+| `:feature-settings` | Android Library | 13 | 1 | 0 | 0 |
 | `:app` | Android Application | 20 | 7\* | 0 | 0 |
 | `:benchmark` | Android Library | 1 | 2 | 0 | 0 |
 | `:baselineprofile` | Android Test | 2 | 0 | 0 | 0 |
@@ -206,8 +206,8 @@
   - `TasksViewModel.kt`, `TasksUiModels.kt`, `TasksScreen.kt`
   - Test: `TasksViewModelTest.kt`
 - **`:feature-settings`** (`feature-settings/src/main/kotlin/com/nexo/filemanager/feature/settings/`):
-  - `SettingsViewModel.kt`, `SettingsUiModels.kt`, `SettingsScreen.kt`, `SettingsSubPages.kt`, `SettingsTypographyCard.kt` (nhóm **Font chữ**: cỡ chữ, nhập `.ttf`/`.otf` qua `OpenDocument`, preview tiếng Việt trực tiếp, phát hiện Variable/Static font, các ô độ đậm tùy chọn Medium/SemiBold/Bold & nút Mặc định)
-  - Split pages: `SettingsAppearanceAndFilePages.kt` (có `FilterChip` chọn Icon Style `Modern`/`Classic`/`Minimal` nối `onSetFileIconTheme` và gắn `TypographySettingsCard`), `SettingsCompressionAndStoragePages.kt`, `SettingsSecurityAndAccessPages.kt` (đọc `NativeCore.isNativeLoaded`), `SettingsUpdatesAndTrashPages.kt`, `SettingsDiagnosticsPages.kt`
+  - `SettingsViewModel.kt`, `SettingsUiModels.kt`, `SettingsScreen.kt`, `SettingsSubPages.kt`, `SettingsTypographyCard.kt` (cỡ chữ ở Giao diện; nhập font tùy chỉnh chuyển vào Developer Console), `SettingsDeveloperModels.kt`, `SettingsDeveloperPage.kt`, `SettingsDeveloperTerminalTab.kt`, `SettingsAppLogcatSheet.kt` (bắt logcat riêng từng app: chọn app gần đây, dump/liên tục, `logcat -c`, xuất Terminal hoặc `.txt` kèm Mở/Chia sẻ)
+  - Split pages: `SettingsAppearanceAndFilePages.kt` (có `FilterChip` chọn Icon Style `Modern`/`Classic`/`Minimal` nối `onSetFileIconTheme` và gắn `TypographySettingsCard`), `SettingsCompressionAndStoragePages.kt`, `SettingsSecurityAndAccessPages.kt` (chạm 7 lần mở Developer Console), `SettingsUpdatesAndTrashPages.kt`, `SettingsDiagnosticsPages.kt`
   - Test: `SettingsViewModelTest.kt`
 
 ### 3.8 `:app` (`app/src/main/java/com/nexo/filemanager/app/`) — Shell, DI & Services

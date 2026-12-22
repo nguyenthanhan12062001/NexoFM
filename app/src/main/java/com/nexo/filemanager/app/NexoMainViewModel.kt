@@ -166,6 +166,7 @@ sealed interface MainUiEvent {
         val message: String,
         val withUndoTrash: Boolean = false,
         val undoJournalRecordId: Long? = null,
+        val fileActionPath: String? = null,
     ) : MainUiEvent
     data object NavigateToBrowse : MainUiEvent
     data object NavigateToDeveloperConsole : MainUiEvent
@@ -252,6 +253,9 @@ class NexoMainViewModel(
             localizedString = { resId, args -> str(resId, *args) },
             onSnackbar = { msg -> _events.tryEmit(MainUiEvent.Snackbar(msg)) },
             onOpenConsoleEvent = { _events.tryEmit(MainUiEvent.NavigateToDeveloperConsole) },
+            onFileSavedSnackbar = { msg, path ->
+                _events.tryEmit(MainUiEvent.Snackbar(message = msg, fileActionPath = path))
+            },
         )
     }
 

@@ -1,5 +1,6 @@
 package com.nexo.filemanager.core
 
+import com.nexo.filemanager.core.model.AppLogcatCaptureMode
 import com.nexo.filemanager.core.model.DeveloperInspectorSnapshot
 import com.nexo.filemanager.core.model.DeveloperShellCatalog
 import com.nexo.filemanager.core.model.HackerAccentVariant
@@ -77,5 +78,53 @@ class DeveloperShellCatalogTest {
         assertTrue(summary.contains("arm64-v8a"))
         assertTrue(summary.contains("uid=2000"))
         assertTrue(summary.contains("1234"))
+    }
+
+    @Test
+    fun buildAppLogcatCommandHandlesApi29UidAndLegacyPidofAndClearFlag() {
+        assertEquals(
+            "logcat -d -v time --uid=10245",
+            DeveloperShellCatalog.buildAppLogcatCommand(
+                packageName = "com.example.demo",
+                uid = 10245,
+                sdkInt = 31,
+                level = ShellLogcatLevel.ALL,
+                captureMode = AppLogcatCaptureMode.DUMP_ALL,
+                clearBufferFirst = false,
+            ),
+        )
+        assertEquals(
+            "logcat -c 2>/dev/null; logcat -v time --uid=10245 *:E",
+            DeveloperShellCatalog.buildAppLogcatCommand(
+                packageName = "com.example.demo",
+                uid = 10245,
+                sdkInt = 31,
+                level = ShellLogcatLevel.ERROR,
+                captureMode = AppLogcatCaptureMode.CONTINUOUS,
+                clearBufferFirst = true,
+            ),
+        )
+        val legacyDump = DeveloperShellCatalog.buildAppLogcatCommand(
+            packageName = "com.example.demo; rm -rf /",
+            uid = 10245,
+            sdkInt = 28,
+            level = ShellLogcatLevel.WARN,
+            captureMode = AppLogcatCaptureMode.DUMP_ALL,
+            clearBufferFirst = false,
+        )
+        assertTrue(legacyDump.contains("pidof -s com.example.demorm-rf"))
+        assertTrue(legacyDump.contains("logcat -d -v time --pid=\"\$PID\" *:W"))
+        assertFalse(legacyDump.contains("; rm"))
+
+        val legacyLoop = DeveloperShellCatalog.buildAppLogcatCommand(
+            packageName = "com.example.demo",
+            uid = null,
+            sdkInt = 28,
+            level = ShellLogcatLevel.INFO,
+            captureMode = AppLogcatCaptureMode.CONTINUOUS,
+            clearBufferFirst = true,
+        )
+        assertTrue(legacyLoop.startsWith("logcat -c 2>/dev/null; while true;"))
+        assertTrue(legacyLoop.contains("logcat -v time --pid=\"\$PID\" *:I"))
     }
 }

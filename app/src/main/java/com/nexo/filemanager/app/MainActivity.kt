@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Search
@@ -57,11 +58,13 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -188,6 +191,7 @@ class MainActivity : FragmentActivity() {
 
             val scope = rememberCoroutineScope()
             val snackbarHostState = remember { SnackbarHostState() }
+            var pendingSnackbarFilePath by remember { mutableStateOf<String?>(null) }
             val undoLabel = stringResource(DesignR.string.action_undo)
 
             // Dialog / Modal state toggles
@@ -262,16 +266,24 @@ class MainActivity : FragmentActivity() {
                     when (event) {
                         is MainUiEvent.Snackbar -> {
                             val hasUndo = event.withUndoTrash || event.undoJournalRecordId != null
-                            val res = snackbarHostState.showSnackbar(
-                                message = event.message,
-                                actionLabel = if (hasUndo) undoLabel else null,
-                                duration = SnackbarDuration.Short,
-                            )
-                            if (res == SnackbarResult.ActionPerformed) {
-                                if (event.withUndoTrash) {
-                                    viewModel.undoLastTrash()
-                                } else {
-                                    event.undoJournalRecordId?.let { viewModel.undoJournalRecordById(it) }
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            pendingSnackbarFilePath = if (!hasUndo) event.fileActionPath else null
+                            try {
+                                val res = snackbarHostState.showSnackbar(
+                                    message = event.message,
+                                    actionLabel = if (hasUndo) undoLabel else null,
+                                    duration = if (pendingSnackbarFilePath != null) SnackbarDuration.Long else SnackbarDuration.Short,
+                                )
+                                if (res == SnackbarResult.ActionPerformed) {
+                                    if (event.withUndoTrash) {
+                                        viewModel.undoLastTrash()
+                                    } else {
+                                        event.undoJournalRecordId?.let { viewModel.undoJournalRecordById(it) }
+                                    }
+                                }
+                            } finally {
+                                if (pendingSnackbarFilePath == event.fileActionPath) {
+                                    pendingSnackbarFilePath = null
                                 }
                             }
                         }
@@ -364,6 +376,7 @@ class MainActivity : FragmentActivity() {
                     } else {
                         MainAppShell(
                             snackbarHostState = snackbarHostState,
+                            snackbarFilePath = pendingSnackbarFilePath,
                             onGrantStoragePermission = requestStoragePermission,
                             onAddSafFolder = { safTreeLauncher.launch(null) },
                             onApplyLanguage = { tag -> applyRuntimeLocale(tag) },
@@ -603,6 +616,7 @@ class MainActivity : FragmentActivity() {
 @Composable
 private fun MainAppShell(
     snackbarHostState: SnackbarHostState,
+    snackbarFilePath: String?,
     onGrantStoragePermission: () -> Unit,
     onAddSafFolder: () -> Unit,
     onApplyLanguage: (String) -> Unit,
@@ -933,7 +947,54 @@ private fun MainAppShell(
         Scaffold(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
+            snackbarHost = {
+                SnackbarHost(snackbarHostState) { data ->
+                    if (snackbarFilePath != null && data.visuals.actionLabel == null) {
+                        Snackbar(
+                            modifier = Modifier.padding(12.dp),
+                            action = {
+                                Row {
+                                    TextButton(
+                                        onClick = {
+                                            data.dismiss()
+                                            viewModel.developerConsoleCoordinator.openExportedFile(snackbarFilePath)
+                                        },
+                                    ) {
+                                        Text(stringResource(DesignR.string.plugin_action_open))
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            data.dismiss()
+                                            viewModel.developerConsoleCoordinator.shareExportedFile(snackbarFilePath)
+                                        },
+                                    ) {
+                                        Text(stringResource(DesignR.string.action_share))
+                                    }
+                                }
+                            },
+                            dismissAction = {
+                                IconButton(
+                                    onClick = { data.dismiss() },
+                                    modifier = Modifier.minimumInteractiveComponentSize(),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        contentDescription = stringResource(DesignR.string.action_close),
+                                    )
+                                }
+                            },
+                        ) {
+                            Text(
+                                text = data.visuals.message,
+                                maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else {
+                        Snackbar(snackbarData = data)
+                    }
+                }
+            },
             bottomBar = {
                 if (showBottomOrRail && !isExpanded) {
                     Column {

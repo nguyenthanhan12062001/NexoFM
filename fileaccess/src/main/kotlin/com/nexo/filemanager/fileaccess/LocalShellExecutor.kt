@@ -7,8 +7,11 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
+import java.io.BufferedWriter
 import java.io.File
+import java.io.FileOutputStream
 import java.io.InputStreamReader
+import java.io.OutputStreamWriter
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -49,8 +52,7 @@ class LocalShellExecutor(
         }
 
         val manager = shizukuManager
-        val shizukuReady = preferShizuku && manager?.state?.value?.isGranted == true
-        if (shizukuReady && manager != null) {
+        if (preferShizuku && manager != null && manager.state.value.isGranted) {
             val pfd = manager.execCommandStream(sessionId, cleanCommand, workingDir)
             if (pfd != null) {
                 onModeResolved(ShellExecutionMode.SHIZUKU_SHELL)
@@ -60,6 +62,42 @@ class LocalShellExecutor(
 
         onModeResolved(ShellExecutionMode.APP_SANDBOX)
         streamFromLocalProcess(sessionId, cleanCommand, workingDir, maxLines, onLine)
+    }
+
+    suspend fun executeStreamingToFile(
+        command: String,
+        workingDir: String,
+        preferShizuku: Boolean,
+        outputFile: File,
+        sessionId: String = UUID.randomUUID().toString(),
+        onModeResolved: (ShellExecutionMode) -> Unit = {},
+        onProgress: (lines: Long, bytes: Long) -> Unit = { _, _ -> },
+    ): ShellExecutionResult = withContext(Dispatchers.IO) {
+        val cleanCommand = command.trim()
+        if (cleanCommand.isEmpty()) {
+            return@withContext ShellExecutionResult(
+                mode = ShellExecutionMode.APP_SANDBOX,
+                exitCode = 0,
+                truncated = false,
+                cancelled = false,
+            )
+        }
+
+        outputFile.parentFile?.let { parent ->
+            if (!parent.exists()) parent.mkdirs()
+        }
+
+        val manager = shizukuManager
+        if (preferShizuku && manager != null && manager.state.value.isGranted) {
+            val pfd = manager.execCommandStream(sessionId, cleanCommand, workingDir)
+            if (pfd != null) {
+                onModeResolved(ShellExecutionMode.SHIZUKU_SHELL)
+                return@withContext streamPfdToFile(sessionId, pfd, manager, outputFile, onProgress)
+            }
+        }
+
+        onModeResolved(ShellExecutionMode.APP_SANDBOX)
+        streamLocalProcessToFile(sessionId, cleanCommand, workingDir, outputFile, onProgress)
     }
 
     fun stopSession(sessionId: String) {
@@ -174,6 +212,126 @@ class LocalShellExecutor(
             mode = ShellExecutionMode.APP_SANDBOX,
             exitCode = exitCode,
             truncated = truncated,
+            cancelled = cancelled,
+            errorMessage = errorMessage,
+        )
+    }
+
+    private suspend fun streamPfdToFile(
+        sessionId: String,
+        pfd: ParcelFileDescriptor,
+        manager: ShizukuManager,
+        outputFile: File,
+        onProgress: (lines: Long, bytes: Long) -> Unit,
+    ): ShellExecutionResult {
+        var lineCount = 0L
+        var byteCount = 0L
+        var cancelled = false
+        var errorMessage: String? = null
+        var lastEmitAt = 0L
+        try {
+            ParcelFileDescriptor.AutoCloseInputStream(pfd).use { input ->
+                BufferedReader(InputStreamReader(input, Charsets.UTF_8), 16 * 1024).use { reader ->
+                    BufferedWriter(OutputStreamWriter(FileOutputStream(outputFile), Charsets.UTF_8), 32 * 1024).use { writer ->
+                        try {
+                            while (true) {
+                                currentCoroutineContext().ensureActive()
+                                val line = reader.readLine() ?: break
+                                writer.write(line)
+                                writer.newLine()
+                                lineCount++
+                                byteCount += line.toByteArray(Charsets.UTF_8).size + 1L
+                                val now = System.currentTimeMillis()
+                                if (lineCount % 50L == 0L || now - lastEmitAt >= 400L) {
+                                    writer.flush()
+                                    lastEmitAt = now
+                                    onProgress(lineCount, byteCount)
+                                }
+                            }
+                        } finally {
+                            runCatching { writer.flush() }
+                            onProgress(lineCount, byteCount)
+                        }
+                    }
+                }
+            }
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            cancelled = true
+            runCatching { manager.stopCommand(sessionId) }
+            throw ce
+        } catch (t: Throwable) {
+            errorMessage = t.message
+        } finally {
+            runCatching { pfd.close() }
+        }
+        val exitCode = runCatching { manager.getCommandExitCode(sessionId) }.getOrDefault(-1)
+        return ShellExecutionResult(
+            mode = ShellExecutionMode.SHIZUKU_SHELL,
+            exitCode = if (exitCode == -999) 0 else exitCode,
+            truncated = false,
+            cancelled = cancelled,
+            errorMessage = errorMessage,
+        )
+    }
+
+    private suspend fun streamLocalProcessToFile(
+        sessionId: String,
+        command: String,
+        workingDir: String,
+        outputFile: File,
+        onProgress: (lines: Long, bytes: Long) -> Unit,
+    ): ShellExecutionResult {
+        var lineCount = 0L
+        var byteCount = 0L
+        var cancelled = false
+        var errorMessage: String? = null
+        var process: Process? = null
+        var lastEmitAt = 0L
+        try {
+            val pb = ProcessBuilder("sh", "-c", command).redirectErrorStream(true)
+            val dir = File(workingDir)
+            if (workingDir.isNotBlank() && dir.isDirectory) {
+                pb.directory(dir)
+            }
+            process = pb.start()
+            localProcesses[sessionId] = process
+            BufferedReader(InputStreamReader(process.inputStream, Charsets.UTF_8), 16 * 1024).use { reader ->
+                BufferedWriter(OutputStreamWriter(FileOutputStream(outputFile), Charsets.UTF_8), 32 * 1024).use { writer ->
+                    try {
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val line = reader.readLine() ?: break
+                            writer.write(line)
+                            writer.newLine()
+                            lineCount++
+                            byteCount += line.toByteArray(Charsets.UTF_8).size + 1L
+                            val now = System.currentTimeMillis()
+                            if (lineCount % 50L == 0L || now - lastEmitAt >= 400L) {
+                                writer.flush()
+                                lastEmitAt = now
+                                onProgress(lineCount, byteCount)
+                            }
+                        }
+                    } finally {
+                        runCatching { writer.flush() }
+                        onProgress(lineCount, byteCount)
+                    }
+                }
+            }
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            cancelled = true
+            runCatching { process?.destroyForcibly() }
+            throw ce
+        } catch (t: Throwable) {
+            errorMessage = t.message
+        } finally {
+            localProcesses.remove(sessionId)
+        }
+        val exitCode = runCatching { process?.waitFor() ?: -1 }.getOrDefault(-1)
+        return ShellExecutionResult(
+            mode = ShellExecutionMode.APP_SANDBOX,
+            exitCode = exitCode,
+            truncated = false,
             cancelled = cancelled,
             errorMessage = errorMessage,
         )

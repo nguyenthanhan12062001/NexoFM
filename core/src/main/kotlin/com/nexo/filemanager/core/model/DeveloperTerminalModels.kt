@@ -38,6 +38,32 @@ enum class ShellLogcatLevel(val flag: String, val label: String) {
 }
 
 /**
+ * Installed app metadata used to filter Logcat output by application UID/package.
+ */
+data class AppLogTarget(
+    val packageName: String,
+    val label: String,
+    val uid: Int,
+    val isSystem: Boolean,
+)
+
+/**
+ * Capture duration mode for per-app Logcat.
+ */
+enum class AppLogcatCaptureMode {
+    DUMP_ALL,
+    CONTINUOUS,
+}
+
+/**
+ * Output destination for per-app Logcat captures.
+ */
+enum class AppLogcatOutputMode {
+    TERMINAL,
+    TXT_FILE,
+}
+
+/**
  * Preloaded aShell-style command preset categorized for quick access.
  */
 data class ShellCommandPreset(
@@ -214,6 +240,32 @@ object DeveloperShellCatalog {
             sb.append(" *:").append(level.flag)
         }
         return sb.toString()
+    }
+
+    fun buildAppLogcatCommand(
+        packageName: String,
+        uid: Int?,
+        sdkInt: Int,
+        level: ShellLogcatLevel,
+        captureMode: AppLogcatCaptureMode,
+        clearBufferFirst: Boolean = false,
+    ): String {
+        val cleanPkg = packageName.trim()
+            .replace(Regex("""[^A-Za-z0-9._\-]"""), "")
+            .ifEmpty { "com.nexo.filemanager.app" }
+        val levelArg = if (level == ShellLogcatLevel.ALL) "" else " *:${level.flag}"
+        val clearPrefix = if (clearBufferFirst) "logcat -c 2>/dev/null; " else ""
+        return if (sdkInt >= 29 && uid != null && uid > 0) {
+            val dumpFlag = if (captureMode == AppLogcatCaptureMode.DUMP_ALL) "-d " else ""
+            "${clearPrefix}logcat ${dumpFlag}-v time --uid=$uid$levelArg"
+        } else {
+            when (captureMode) {
+                AppLogcatCaptureMode.DUMP_ALL ->
+                    "${clearPrefix}PID=\$(pidof -s $cleanPkg 2>/dev/null); if [ -n \"\$PID\" ]; then logcat -d -v time --pid=\"\$PID\"$levelArg; else echo \"[app not running: $cleanPkg]\"; fi"
+                AppLogcatCaptureMode.CONTINUOUS ->
+                    "${clearPrefix}while true; do PID=\$(pidof -s $cleanPkg 2>/dev/null); if [ -n \"\$PID\" ]; then logcat -v time --pid=\"\$PID\"$levelArg; fi; sleep 1; done"
+            }
+        }
     }
 
     fun suggestCommands(input: String, history: List<String>, maxItems: Int = 6): List<String> {

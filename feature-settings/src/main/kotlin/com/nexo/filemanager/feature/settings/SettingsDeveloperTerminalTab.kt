@@ -37,10 +37,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ClearAll
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
@@ -48,6 +51,7 @@ import androidx.compose.material.icons.rounded.ListAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
@@ -88,6 +92,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nexo.filemanager.core.format.ByteSizeFormatter
 import com.nexo.filemanager.core.model.DeveloperShellCatalog
 import com.nexo.filemanager.core.model.ShellExecutionMode
 import com.nexo.filemanager.core.model.ShellMacro
@@ -96,10 +101,12 @@ import com.nexo.filemanager.designsystem.theme.JetBrainsMono
 import com.nexo.filemanager.designsystem.theme.LocalHackerCursorEnabled
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.LocalReducedMotion
+import java.io.File
 import java.util.UUID
 
 private enum class TerminalSheetType {
     PRESETS,
+    APP_LOGCAT,
     BOOKMARKS,
     HISTORY,
     MACROS,
@@ -208,6 +215,16 @@ internal fun DeveloperTerminalTab(
                 label = { Text(stringResource(R.string.dev_term_presets), style = MaterialTheme.typography.labelSmall) },
                 leadingIcon = { Icon(Icons.Rounded.ListAlt, contentDescription = null, modifier = Modifier.size(16.dp)) },
                 modifier = Modifier.testTag("dev_term_presets_btn"),
+            )
+            FilterChip(
+                selected = activeSheet == TerminalSheetType.APP_LOGCAT || terminal.appLogcatRecordingFile != null,
+                onClick = {
+                    callbacks.onLoadInstalledApps()
+                    activeSheet = TerminalSheetType.APP_LOGCAT
+                },
+                label = { Text(stringResource(R.string.dev_app_logcat), style = MaterialTheme.typography.labelSmall) },
+                leadingIcon = { Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                modifier = Modifier.testTag("dev_term_app_logcat_btn"),
             )
             FilterChip(
                 selected = activeSheet == TerminalSheetType.BOOKMARKS,
@@ -392,6 +409,94 @@ internal fun DeveloperTerminalTab(
             )
         }
 
+        // Live .txt recording banner
+        AnimatedVisibility(visible = terminal.appLogcatRecordingFile != null) {
+            val fileName = terminal.appLogcatRecordingFile.orEmpty()
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = surfaces.panelElevated,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+                modifier = Modifier.fillMaxWidth().testTag("dev_app_logcat_recording_banner"),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.dev_app_logcat_recording,
+                            fileName,
+                            terminal.appLogcatLinesWritten,
+                            ByteSizeFormatter.format(terminal.appLogcatBytesWritten),
+                        ),
+                        fontFamily = JetBrainsMono,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    )
+                    TextButton(
+                        onClick = callbacks.onStopCommand,
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("dev_app_logcat_stop_banner_btn"),
+                    ) {
+                        Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.dev_term_stop), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+
+        // Saved .txt quick Open / Share banner
+        AnimatedVisibility(visible = terminal.appLogcatRecordingFile == null && terminal.lastAppLogcatSavedPath != null) {
+            val savedPath = terminal.lastAppLogcatSavedPath.orEmpty()
+            val savedName = remember(savedPath) { File(savedPath).name }
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = surfaces.panelElevated,
+                border = BorderStroke(1.dp, surfaces.subtleBorder),
+                modifier = Modifier.fillMaxWidth().testTag("dev_app_logcat_saved_banner"),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = savedName,
+                        fontFamily = JetBrainsMono,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = { callbacks.onOpenFile(savedPath) },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("dev_app_logcat_open_banner_btn"),
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.plugin_action_open))
+                    }
+                    TextButton(
+                        onClick = { callbacks.onShareFile(savedPath) },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("dev_app_logcat_share_banner_btn"),
+                    ) {
+                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.action_share))
+                    }
+                    IconButton(
+                        onClick = callbacks.onDismissSavedAppLogcatBanner,
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("dev_app_logcat_dismiss_banner_btn"),
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close), modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+
         // Terminal output console
         Surface(
             shape = RoundedCornerShape(4.dp),
@@ -512,6 +617,17 @@ internal fun DeveloperTerminalTab(
                     onSelectCommand = { cmd ->
                         activeSheet = null
                         triggerRun(cmd)
+                    },
+                )
+                TerminalSheetType.APP_LOGCAT -> AppLogcatSheetContent(
+                    apps = terminal.installedApps,
+                    isLoading = terminal.isLoadingInstalledApps,
+                    shizukuGranted = shizukuGranted,
+                    lastSelectedPackage = terminal.lastAppLogcatPackage,
+                    onReload = callbacks.onLoadInstalledApps,
+                    onStart = { target, level, captureMode, outputMode, clearBufferFirst ->
+                        activeSheet = null
+                        callbacks.onStartAppLogcat(target, level, captureMode, outputMode, clearBufferFirst)
                     },
                 )
                 TerminalSheetType.BOOKMARKS -> BookmarksSheetContent(
