@@ -63,7 +63,7 @@
 | `:core` | Kotlin JVM | 21 | 5 | 0 | 0 |
 | `:orchestrator` | Kotlin JVM / Lib | 2 | 2 | 0 | 0 |
 | `:designsystem` | Android Library | 10 | 0 | 0 | 0 |
-| `:native` | Android Library + C++17 | 1 | 2 | 7 | 0 |
+| `:native` | Android Library + C++17 | 1 | 2 | 8 | 0 |
 | `:fileaccess` | Android Library | 25 | 4 | 0 | 2 |
 | `:index` | Android Library | 9 | 4 | 0 | 0 |
 | `:feature-home` | Android Library | 9 | 1 | 0 | 0 |
@@ -134,7 +134,7 @@
   - `CMakeLists.txt` — biên dịch `nexo_native` (`SHARED`) với `cxx_std_17` và link `log`.
   - `utf8_unicode.h` — Helper giải mã UTF-8 & lower/case folding dùng chung (`fuzzy_scorer.cpp`, `natural_sort.cpp`).
   - `nexo_native.cpp` — Export đủ **17 hàm JNI** (`#include "tree_scanner.cpp"`).
-  - `dir_scanner.cpp` — `scanDirectoryChunked`, `computeRecursiveStats`, `getPosixMode`, session `BatchStats` đếm dung lượng selection bất đồng bộ có progress & hủy.
+  - `dir_scanner.h` & `dir_scanner.cpp` — `scanDirectoryChunked`, `computeRecursiveStats`, `getPosixMode`, session `NativeBatchStatsSession` đếm dung lượng selection bất đồng bộ có progress & hủy.
   - `tree_scanner.cpp` — `NativeTreeScanSession` (đa luồng POSIX `fstatat`, lọc thư mục mặc định & bỏ qua thư mục không đổi `mtime`).
   - `hasher.cpp` — `Xxh64Stream` (XXH64 khớp bit-for-bit với `NativeCore.Xxh64Stream`), `computeFastXxh64`, `computeHeadTailHash64`, `computeHashBatch` (tối đa 4 worker thread), `isLikelyBinaryFile`.
   - `fuzzy_scorer.cpp` — Chấm điểm fuzzy UTF-8 `fuzzyScoreBatch` khớp `SearchQueryParser.fuzzySubsequenceScoreLowered`.

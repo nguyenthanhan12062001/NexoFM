@@ -1,13 +1,10 @@
-#include <atomic>
-#include <cstdint>
+#include "dir_scanner.h"
+
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
-#include <string>
 #include <sys/stat.h>
-#include <thread>
 #include <unordered_set>
-#include <vector>
 
 namespace nexo {
 
@@ -183,39 +180,42 @@ int32_t getPosixMode(const char* filePath) {
     return static_cast<int32_t>(st.st_mode & 07777);
 }
 
-class NativeBatchStatsSession {
-public:
-    NativeBatchStatsSession(std::vector<std::string> paths, bool includeHidden)
-        : paths_(std::move(paths)), includeHidden_(includeHidden) {
-        worker_ = std::thread([this]() { run(); });
-    }
+NativeBatchStatsSession::NativeBatchStatsSession(
+    std::vector<std::string> paths,
+    bool includeHidden
+) : paths_(std::move(paths)), includeHidden_(includeHidden) {
+    worker_ = std::thread([this]() { run(); });
+}
 
-    ~NativeBatchStatsSession() {
-        cancel();
-        join();
-    }
+NativeBatchStatsSession::~NativeBatchStatsSession() {
+    cancel();
+    join();
+}
 
-    void cancel() {
-        cancelled_.store(true, std::memory_order_relaxed);
-    }
+void NativeBatchStatsSession::cancel() {
+    cancelled_.store(true, std::memory_order_relaxed);
+}
 
-    void join() {
-        if (worker_.joinable()) {
-            worker_.join();
-        }
+void NativeBatchStatsSession::join() {
+    if (worker_.joinable()) {
+        worker_.join();
     }
+}
 
-    bool poll(int64_t* outTotalBytes, int64_t* outFileCount, int64_t* outDirCount) const {
-        *outTotalBytes = totalBytes_.load(std::memory_order_relaxed);
-        *outFileCount = fileCount_.load(std::memory_order_relaxed);
-        *outDirCount = dirCount_.load(std::memory_order_relaxed);
-        return done_.load(std::memory_order_acquire);
-    }
+bool NativeBatchStatsSession::poll(
+    int64_t* outTotalBytes,
+    int64_t* outFileCount,
+    int64_t* outDirCount
+) const {
+    *outTotalBytes = totalBytes_.load(std::memory_order_relaxed);
+    *outFileCount = fileCount_.load(std::memory_order_relaxed);
+    *outDirCount = dirCount_.load(std::memory_order_relaxed);
+    return done_.load(std::memory_order_acquire);
+}
 
-private:
-    void run() {
-        std::vector<std::string> stack;
-        std::unordered_set<uint64_t> visitedDirs;
+void NativeBatchStatsSession::run() {
+    std::vector<std::string> stack;
+    std::unordered_set<uint64_t> visitedDirs;
         for (const auto& rawPath : paths_) {
             if (cancelled_.load(std::memory_order_relaxed)) break;
             if (rawPath.empty()) continue;
@@ -270,17 +270,7 @@ private:
             closedir(dir);
         }
 
-        done_.store(true, std::memory_order_release);
-    }
-
-    std::vector<std::string> paths_;
-    bool includeHidden_;
-    std::atomic<bool> cancelled_{false};
-    std::atomic<bool> done_{false};
-    std::atomic<int64_t> totalBytes_{0};
-    std::atomic<int64_t> fileCount_{0};
-    std::atomic<int64_t> dirCount_{0};
-    std::thread worker_;
-};
+    done_.store(true, std::memory_order_release);
+}
 
 } // namespace nexo

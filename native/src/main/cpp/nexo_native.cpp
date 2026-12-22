@@ -4,30 +4,10 @@
 #include <unordered_map>
 #include <vector>
 
+#include "dir_scanner.h"
 #include "tree_scanner.cpp"
 
 namespace nexo {
-
-// Implemented in dir_scanner.cpp
-int scanDirectoryChunked(
-    const char* dirPath,
-    bool includeHidden,
-    bool eagerStat,
-    uint8_t* outBuffer,
-    int32_t bufferCapacity,
-    int32_t* outWrittenBytes,
-    int32_t* outEntryCount
-);
-
-// Implemented in dir_scanner.cpp
-void computeRecursiveStats(
-    const char* rootPath,
-    bool includeHidden,
-    int64_t* outTotalBytes,
-    int64_t* outFileCount,
-    int64_t* outDirCount
-);
-int32_t getPosixMode(const char* filePath);
 
 // Implemented in hasher.cpp
 uint64_t computeFastXxh64(const char* filePath, int64_t maxBytes);
@@ -65,16 +45,6 @@ int32_t naturalSortIndices(
     bool ascending,
     int32_t* outIndices
 );
-
-// Implemented in dir_scanner.cpp
-class NativeBatchStatsSession {
-public:
-    NativeBatchStatsSession(std::vector<std::string> paths, bool includeHidden);
-    ~NativeBatchStatsSession();
-    void cancel();
-    void join();
-    bool poll(int64_t* outTotalBytes, int64_t* outFileCount, int64_t* outDirCount) const;
-};
 
 } // namespace nexo
 
