@@ -543,6 +543,7 @@ class NexoMainViewModel(
     private var hasRunStorageHygiene: Boolean = false
     private var checkUpdateJob: Job? = null
     private var loadDirectoryJob: Job? = null
+    private var homeRefreshJob: Job? = null
     private var searchJob: Job? = null
     private var isDownloadingUpdate: Boolean = false
     private var pendingConflictDeferred: CompletableDeferred<Pair<FileErrorResolution, Boolean>>? = null
@@ -1045,9 +1046,19 @@ class NexoMainViewModel(
         cleanupJournalCoordinator.refreshJournal()
     }
 
+    private fun scheduleHomeListsRefresh(delayMs: Long = 450L) {
+        homeRefreshJob?.cancel()
+        homeRefreshJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(delayMs)
+            refreshHomeLists()
+        }
+    }
+
     fun loadDirectory(path: String, forceDiskRefresh: Boolean = false) {
         loadDirectoryJob?.cancel()
         loadDirectoryJob = viewModelScope.launch {
+            val thisJob = kotlin.coroutines.coroutineContext[Job]
+            try {
             val isArchiveVirtual = path.startsWith("archive://")
             val prefsSnapshot = appPrefs.value
             val defaultViewMode = runCatching { ViewMode.valueOf(prefsSnapshot.defaultViewMode) }
@@ -1197,7 +1208,10 @@ class NexoMainViewModel(
             }
 
             // 2. Always reconcile with live filesystem (or virtual archive FS) via UI-critical orchestrator gate
-            val liveResult = orchestrator.runUiCritical(coalesceKey = "dir_$path") {
+            val liveResult = orchestrator.runUiCritical(
+                coalesceKey = "dir_$path",
+                timeoutMillis = if (isArchiveVirtual || path.startsWith("content://")) 25_000L else 10_000L,
+            ) {
                 val raw = if (isArchiveVirtual) {
                     container.createFileSystemRouter { archPath -> archiveCoordinator.passwordFor(archPath) }
                         .listAll(FileRef.fromPathOrUri(path), folderPref.showHidden)
@@ -1265,7 +1279,7 @@ class NexoMainViewModel(
                 if (changed && !isArchiveVirtual) {
                     viewModelScope.launch(Dispatchers.IO) {
                         runCatching { database.replaceDirectoryEntries(path, sorted) }
-                        refreshHomeLists()
+                        scheduleHomeListsRefresh()
                     }
                 }
             }.onFailure { err ->
@@ -1278,6 +1292,17 @@ class NexoMainViewModel(
                             isRefreshing = false,
                             errorMessage = if (it.entries.isEmpty()) (err.message ?: str(DesignR.string.msg_access_error)) else null,
                         )
+                    }
+                }
+            }
+            } finally {
+                if (loadDirectoryJob === thisJob) {
+                    _browseListRaw.update {
+                        if (it.currentPath != path || (!it.isLoading && !it.isRefreshing)) {
+                            it
+                        } else {
+                            it.copy(isLoading = false, isRefreshing = false)
+                        }
                     }
                 }
             }
@@ -1866,15 +1891,40 @@ class NexoMainViewModel(
             volumeKeys = volumeKeysForPaths(sources + destinationDir),
         ) { ctx ->
             var applyAllResolution: FileErrorResolution? = null
+            var hasByteTotal = false
             val outcome = fileOps.copyOrMove(
                 sources = sources,
                 destinationDir = destinationDir,
                 move = move,
                 verifyAfterCopy = appPrefs.value.verifyAfterCopy,
                 onProgress = { done, total, currentName ->
-                    val frac = if (total > 0) done.toFloat() / total.toFloat() else 0f
-                    ctx.updateProgress(frac, done.toLong(), total.toLong(), currentName)
+                    if (!hasByteTotal) {
+                        val frac = if (total > 0) done.toFloat() / total.toFloat() else 0f
+                        ctx.updateProgress(frac, done.toLong(), total.toLong(), currentName)
+                    }
                 },
+                onByteProgress = { bytesCopied, totalBytes, bytesPerSecond, currentName ->
+                    if (totalBytes > 0L) {
+                        hasByteTotal = true
+                        val frac = (bytesCopied.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+                        val detail = buildString {
+                            append(ByteSizeFormatter.format(bytesCopied))
+                            append(" / ")
+                            append(ByteSizeFormatter.format(totalBytes))
+                            if (bytesPerSecond > 0L) {
+                                append(" · ")
+                                append(ByteSizeFormatter.format(bytesPerSecond))
+                                append("/s")
+                            }
+                            if (currentName.isNotBlank()) {
+                                append(" · ")
+                                append(currentName)
+                            }
+                        }
+                        ctx.updateProgress(frac, bytesCopied, totalBytes, detail, bytesPerSecond)
+                    }
+                },
+                onCheckPauseOrCancel = { ctx.checkPauseOrCancel() },
                 onConflictOrError = { conflictPath, _ ->
                     ctx.checkPauseOrCancel()
                     if (!appPrefs.value.confirmBeforeOverwrite) {

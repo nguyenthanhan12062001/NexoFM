@@ -7,7 +7,10 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -126,12 +129,19 @@ class CentralTaskOrchestrator(
         return try {
             val result = withContext(ioDispatcher) {
                 uiGate.withPermit {
-                    withTimeout(timeoutMillis) {
+                    if (timeoutMillis > 0L) {
+                        withTimeout(timeoutMillis) {
+                            block()
+                        }
+                    } else {
                         block()
                     }
                 }
             }
             Result.success(result)
+        } catch (tce: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Result.failure(tce)
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {

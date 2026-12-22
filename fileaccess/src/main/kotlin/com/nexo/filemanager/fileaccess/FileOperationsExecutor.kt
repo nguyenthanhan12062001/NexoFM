@@ -9,9 +9,19 @@ import androidx.core.content.FileProvider
 import com.nexo.filemanager.core.model.FileEntry
 import com.nexo.filemanager.nativecore.NativeCore
 import com.nexo.filemanager.orchestrator.FileErrorResolution
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicLong
 
 data class FileOpOutcome(
     val succeededPaths: List<String>,
@@ -149,6 +159,8 @@ class FileOperationsExecutor(
         move: Boolean,
         verifyAfterCopy: Boolean = false,
         onProgress: (processed: Int, total: Int, currentName: String) -> Unit = { _, _, _ -> },
+        onByteProgress: ((bytesCopied: Long, totalBytes: Long, bytesPerSecond: Long, currentName: String) -> Unit)? = null,
+        onCheckPauseOrCancel: (suspend () -> Unit)? = null,
         onConflictOrError: suspend (path: String, message: String) -> FileErrorResolution = { _, _ ->
             FileErrorResolution.KEEP_BOTH
         },
@@ -163,9 +175,32 @@ class FileOperationsExecutor(
             }
         }
 
+        val totalBytes = if (onByteProgress != null) computeTotalBytes(sources) else 0L
+        val copiedBytes = AtomicLong(0L)
+        val startedAtMs = System.currentTimeMillis()
+        val lastProgressEmitMs = AtomicLong(0L)
+
+        fun reportBytes(deltaBytes: Long, currentName: String, force: Boolean = false) {
+            val cb = onByteProgress ?: return
+            val done = if (deltaBytes > 0L) copiedBytes.addAndGet(deltaBytes) else copiedBytes.get()
+            val now = System.currentTimeMillis()
+            val prev = lastProgressEmitMs.get()
+            if (force || now - prev >= PROGRESS_EMIT_INTERVAL_MS) {
+                if (force || lastProgressEmitMs.compareAndSet(prev, now)) {
+                    val elapsedMs = (now - startedAtMs).coerceAtLeast(1L)
+                    val speed = (done * 1_000L) / elapsedMs
+                    cb(done, totalBytes, speed, currentName)
+                }
+            }
+        }
+
         sources.forEachIndexed { index, srcPath ->
+            currentCoroutineContext().ensureActive()
+            onCheckPauseOrCancel?.invoke()
+
             val srcFile = File(srcPath)
             onProgress(index, sources.size, srcFile.name)
+            reportBytes(0L, srcFile.name, force = true)
 
             var target = File(destFolder, srcFile.name)
             if (target.exists()) {
@@ -194,6 +229,8 @@ class FileOperationsExecutor(
                     !destFolder.canWrite()
                 )
 
+            val srcBytes = if (onByteProgress != null && !useShizukuDirectly) computeSingleBytes(srcFile) else 0L
+
             val opResult = runCatching {
                 if (useShizukuDirectly) {
                     val mgr = shizukuManager ?: error("Shizuku unavailable")
@@ -207,9 +244,14 @@ class FileOperationsExecutor(
                 } else {
                     if (!srcFile.exists()) error("Source missing")
                     if (move && srcFile.renameTo(target)) {
-                        Unit
+                        reportBytes(srcBytes, srcFile.name, force = true)
                     } else {
-                        copyRecursive(srcFile, target)
+                        copyRecursive(
+                            source = srcFile,
+                            target = target,
+                            onBytesChunk = { delta, name -> reportBytes(delta, name) },
+                            onCheckPauseOrCancel = onCheckPauseOrCancel,
+                        )
                         if (verifyAfterCopy) {
                             verifyCopiedIntegrityRecursive(srcFile, target)
                         }
@@ -226,14 +268,19 @@ class FileOperationsExecutor(
                 }
             }
 
+            val err = opResult.exceptionOrNull()
+            if (err is CancellationException) {
+                throw err
+            }
             if (opResult.isSuccess) {
                 succeeded.add(srcPath)
                 created.add(target.absolutePath)
             } else {
-                failed[srcPath] = opResult.exceptionOrNull()?.message ?: "I/O error"
+                failed[srcPath] = err?.message ?: "I/O error"
             }
         }
         onProgress(sources.size, sources.size, "")
+        reportBytes(0L, "", force = true)
         return FileOpOutcome(succeeded, created, skipped, failed)
     }
 
@@ -421,25 +468,122 @@ class FileOperationsExecutor(
         context.startActivity(intent)
     }
 
-    private fun copyRecursive(source: File, target: File) {
-        if (source.isDirectory) {
-            target.mkdirs()
-            source.listFiles()?.forEach { child ->
-                copyRecursive(child, File(target, child.name))
-            }
-        } else {
-            target.parentFile?.mkdirs()
-            val buffer = ByteArray(64 * 1024)
-            FileInputStream(source).use { input ->
-                FileOutputStream(target).use { output ->
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read <= 0) break
-                        output.write(buffer, 0, read)
-                    }
+    private suspend fun copyRecursive(
+        source: File,
+        target: File,
+        onBytesChunk: ((deltaBytes: Long, fileName: String) -> Unit)? = null,
+        onCheckPauseOrCancel: (suspend () -> Unit)? = null,
+    ) {
+        currentCoroutineContext().ensureActive()
+        onCheckPauseOrCancel?.invoke()
+        if (!source.isDirectory) {
+            copySingleFileChunked(source, target, onBytesChunk, onCheckPauseOrCancel)
+            return
+        }
+
+        // Collect tree so directories are created up front and small files can copy concurrently
+        val dirs = mutableListOf<File>()
+        val smallFiles = mutableListOf<Pair<File, File>>()
+        val largeFiles = mutableListOf<Pair<File, File>>()
+
+        fun collectTree(srcDir: File, dstDir: File) {
+            dirs.add(dstDir)
+            val children = srcDir.listFiles() ?: return
+            for (child in children) {
+                val childDst = File(dstDir, child.name)
+                if (child.isDirectory) {
+                    collectTree(child, childDst)
+                } else if (child.length() < SMALL_FILE_PARALLEL_THRESHOLD_BYTES) {
+                    smallFiles.add(child to childDst)
+                } else {
+                    largeFiles.add(child to childDst)
                 }
             }
         }
+
+        collectTree(source, target)
+        for (dir in dirs) {
+            currentCoroutineContext().ensureActive()
+            dir.mkdirs()
+        }
+
+        if (smallFiles.size > 1) {
+            val workerGate = Semaphore(SMALL_FILE_PARALLEL_WORKERS)
+            coroutineScope {
+                smallFiles.map { (srcFile, dstFile) ->
+                    async(Dispatchers.IO) {
+                        workerGate.withPermit {
+                            copySingleFileChunked(srcFile, dstFile, onBytesChunk, onCheckPauseOrCancel)
+                        }
+                    }
+                }.awaitAll()
+            }
+        } else {
+            for ((srcFile, dstFile) in smallFiles) {
+                copySingleFileChunked(srcFile, dstFile, onBytesChunk, onCheckPauseOrCancel)
+            }
+        }
+
+        for ((srcFile, dstFile) in largeFiles) {
+            copySingleFileChunked(srcFile, dstFile, onBytesChunk, onCheckPauseOrCancel)
+        }
+    }
+
+    private suspend fun copySingleFileChunked(
+        source: File,
+        target: File,
+        onBytesChunk: ((deltaBytes: Long, fileName: String) -> Unit)?,
+        onCheckPauseOrCancel: (suspend () -> Unit)?,
+    ) {
+        currentCoroutineContext().ensureActive()
+        onCheckPauseOrCancel?.invoke()
+        target.parentFile?.mkdirs()
+        val buffer = ByteArray(COPY_BUFFER_BYTES)
+        var completed = false
+        try {
+            FileInputStream(source).use { input ->
+                FileOutputStream(target).use { output ->
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        onCheckPauseOrCancel?.invoke()
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        output.write(buffer, 0, read)
+                        onBytesChunk?.invoke(read.toLong(), source.name)
+                    }
+                }
+            }
+            completed = true
+        } finally {
+            if (!completed) {
+                runCatching { target.delete() }
+            }
+        }
+    }
+
+    private fun computeTotalBytes(sources: List<String>): Long {
+        var total = 0L
+        for (path in sources) {
+            total += computeSingleBytes(File(path))
+        }
+        return total
+    }
+
+    private fun computeSingleBytes(file: File): Long {
+        if (!file.exists()) return 0L
+        if (!file.isDirectory) return file.length().coerceAtLeast(0L)
+        var total = 0L
+        val stack = ArrayDeque<File>()
+        stack.addLast(file)
+        while (stack.isNotEmpty()) {
+            val cur = stack.removeLast()
+            val children = cur.listFiles() ?: continue
+            for (c in children) {
+                if (c.isDirectory) stack.addLast(c)
+                else total += c.length().coerceAtLeast(0L)
+            }
+        }
+        return total
     }
 
     private fun verifyCopiedIntegrityRecursive(source: File, target: File) {
@@ -476,5 +620,12 @@ class FileOperationsExecutor(
             if (!candidate.exists()) return candidate
             counter++
         }
+    }
+
+    private companion object {
+        const val COPY_BUFFER_BYTES = 512 * 1024
+        const val SMALL_FILE_PARALLEL_THRESHOLD_BYTES = 4L * 1024L * 1024L
+        const val SMALL_FILE_PARALLEL_WORKERS = 3
+        const val PROGRESS_EMIT_INTERVAL_MS = 80L
     }
 }

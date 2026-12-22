@@ -18,3 +18,7 @@ _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `stabl
 - **Kênh:** `stable` · **Tag:** `v3.1.3`
 - Custom app-wide .ttf/.otf font import with optional weight slots; 3-phase Home/Browse UX & gesture overhaul (Quick Filter, Quick Look popup, Media-first grid, virtual archive:// tabs, storage drawer, Dual-Pane drag & drop, Audio Mini Player, instant Undo, desktop shortcuts); Native C++ naturalSortIndices/BatchStats/UTF-8 fuzzy; and hardened R8 keep rules.
 
+## 3.1.4 (Code: 31400) — 2026-12-22
+- **Kênh:** `stable` · **Tag:** `v3.1.4`
+- Fix stuck spinner on runUiCritical TimeoutCancellationException, fix Baseline Profile package prefix to com/nexo/filemanager/app, upgrade FileOperationsExecutor copy (512 KB buffer, concurrent small files, byte/speed progress, mid-file pause/cancel + partial cleanup), and isolate background SQLite WAL read connection + debounce Home refresh.
+

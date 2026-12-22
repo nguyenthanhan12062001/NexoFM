@@ -115,4 +115,23 @@ class CentralTaskOrchestratorTest {
         }
         assertTrue(cross1.isCompleted && cross2.isCompleted)
     }
+
+    @Test
+    fun `runUiCritical returns Result failure on timeout without cancelling caller coroutine`() = runBlocking {
+        val orchestrator = CentralTaskOrchestrator(
+            ioDispatcher = Dispatchers.IO,
+            defaultDispatcher = Dispatchers.Default,
+        )
+
+        val result = orchestrator.runUiCritical(
+            coalesceKey = "slow_dir",
+            timeoutMillis = 60L,
+        ) {
+            delay(1_000L)
+            "late"
+        }
+
+        assertTrue("Timeout must return Result.failure rather than cancelling caller", result.isFailure)
+        assertTrue(result.exceptionOrNull() is kotlinx.coroutines.TimeoutCancellationException)
+    }
 }

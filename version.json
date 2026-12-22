@@ -3,34 +3,50 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "3.1.3",
-    "versionCode": 31300,
+    "versionName": "3.1.4",
+    "versionCode": 31400,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-22",
-    "tag": "v3.1.3",
+    "tag": "v3.1.4",
     "status": "released",
-    "apkName": "nexo-file-stable-3.1.3.apk",
+    "apkName": "nexo-file-stable-3.1.4.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 3.1.3: Hỗ trợ nhập font chữ tùy chỉnh (.ttf/.otf) toàn app kèm ô độ đậm & preview trực tiếp; đại tu Home/Browse với Quick Filter tức thì, Quick Look popup, Media-first grid, mở file nén thành tab ảo, Drawer lưu trữ, Dual-Pane kéo-thả, trình phát nhạc nền thu gọn, Undo tức thì, phím tắt desktop; nâng cấp C++ Native (naturalSortIndices, BatchStats, UTF-8 fuzzy) và bổ sung keep rules R8.",
-      "en": "Release 3.1.3: Custom app-wide .ttf/.otf font import with optional weight slots and live preview; Home/Browse UX overhaul with inline Quick Filter, Quick Look popup, Media-first grid, virtual archive:// tabs, storage drawer, Dual-Pane drag & drop, persistent Audio Mini Player, instant Undo snackbar, and desktop shortcuts; Native C++ upgrades (naturalSortIndices, BatchStats, UTF-8 fuzzy) and hardened R8 keep rules."
+      "vi": "Phiên bản 3.1.4: Sửa triệt để lỗi kẹt vòng xoay tải khi mở thư mục/thẻ SD/file nén quá timeout; sửa package trong Baseline Profile (com.nexo.filemanager.app) để biên dịch AOT đúng lớp khởi động; nâng cấp sao chép buffer 512 KB, song song cho tệp nhỏ, tiến độ theo byte/tốc độ thực, hỗ trợ tạm dừng/hủy tức thì giữa tệp và dọn file dở; tách kết nối đọc DB nền khỏi luồng Browse cùng debounce làm mới Home để bấm mở thư mục liên tiếp luôn mượt.",
+      "en": "Release 3.1.4: Fix stuck loading spinner when runUiCritical times out on large/SD/archive folders; align Baseline Profile package rules to com.nexo.filemanager.app for AOT warmup; upgrade Copy to 512 KB chunks with concurrent small-file workers, real-time byte/speed progress, mid-file pause/cancel checks, and partial file cleanup; isolate background SQLite read connection and debounce Home refreshes to eliminate navigation lock contention."
     }
   },
   "beta": {
-    "versionName": "3.2.3-beta.1",
-    "versionCode": 32301,
+    "versionName": "3.2.4-beta.1",
+    "versionCode": 32401,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-22",
-    "tag": "v3.2.3-beta.1",
+    "tag": "v3.2.4-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-3.2.3-beta.1.apk",
+    "apkName": "nexo-file-beta-3.2.4-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 3.2.3-beta.1: Đồng bộ kênh beta với 3.1.3 — nhập font chữ tùy chỉnh toàn app, Quick Filter & Quick Look, tab ảo file nén, Dual-Pane kéo-thả, Mini Audio Player, C++ Native sort/stats/fuzzy và hoàn thiện R8 keep rules.",
-      "en": "Beta 3.2.3-beta.1: Syncing beta channel with 3.1.3 — custom app-wide font import, Quick Filter & Quick Look, virtual archive:// tabs, Dual-Pane drag & drop, Mini Audio Player, Native C++ sort/stats/fuzzy, and hardened R8 keep rules."
+      "vi": "Bản thử nghiệm 3.2.4-beta.1: Đồng bộ kênh beta với 3.1.4 — sửa lỗi kẹt vòng xoay timeout trong runUiCritical, chuẩn hóa package Baseline Profile, nâng cấp sao chép đa luồng 512 KB/tiến độ byte/hủy giữa tệp và tách khóa đọc SQLite nền + debounce Home.",
+      "en": "Beta 3.2.4-beta.1: Syncing beta channel with 3.1.4 — fix runUiCritical timeout spinner hang, align Baseline Profile rules, upgrade Copy with 512 KB chunked byte progress & mid-file cancellation, and isolate background SQLite reads with debounced Home refresh."
     }
   },
   "history": [
+    {
+      "channel": "stable",
+      "versionName": "3.1.4",
+      "versionCode": 31400,
+      "releaseDate": "2026-12-22",
+      "tag": "v3.1.4",
+      "notes": "Fix stuck spinner on runUiCritical TimeoutCancellationException, fix Baseline Profile package prefix to com/nexo/filemanager/app, upgrade FileOperationsExecutor copy (512 KB buffer, concurrent small files, byte/speed progress, mid-file pause/cancel + partial cleanup), and isolate background SQLite WAL read connection + debounce Home refresh."
+    },
+    {
+      "channel": "beta",
+      "versionName": "3.2.4-beta.1",
+      "versionCode": 32401,
+      "releaseDate": "2026-12-22",
+      "tag": "v3.2.4-beta.1",
+      "notes": "Beta 3.2.4-beta.1 syncing beta channel with 3.1.4: timeout spinner fix, Baseline Profile package alignment, 512 KB chunked/cancellable Copy with byte progress, and isolated background DB reads + Home refresh debounce."
+    },
     {
       "channel": "stable",
       "versionName": "3.1.3",

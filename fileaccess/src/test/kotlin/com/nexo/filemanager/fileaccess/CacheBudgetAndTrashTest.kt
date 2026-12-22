@@ -155,4 +155,80 @@ class CacheBudgetAndTrashTest {
         assertEquals("integrity-check-ok", File(destDir, "bundle/readme.txt").readText())
         assertEquals(2048L, File(destDir, "bundle/sub/part1.bin").length())
     }
+
+    @Test
+    fun `FileOperationsExecutor reports byte progress and copies nested trees cleanly`() = runBlocking {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val srcRoot = tempFolder.newFolder("byte_src")
+        val bigFile = File(srcRoot, "large_blob.bin").apply {
+            writeBytes(ByteArray(1_600_000) { (it % 199).toByte() })
+        }
+        val smallDir = File(srcRoot, "small_docs").apply { mkdirs() }
+        repeat(6) { idx ->
+            File(smallDir, "doc_$idx.txt").writeText("doc-content-$idx")
+        }
+
+        val destDir = tempFolder.newFolder("byte_dest")
+        val executor = FileOperationsExecutor(context = context)
+        val progressEvents = mutableListOf<Pair<Long, Long>>()
+
+        val outcome = executor.copyOrMove(
+            sources = listOf(bigFile.absolutePath, smallDir.absolutePath),
+            destinationDir = destDir.absolutePath,
+            move = false,
+            onByteProgress = { bytesCopied, totalBytes, _, _ ->
+                synchronized(progressEvents) {
+                    progressEvents.add(bytesCopied to totalBytes)
+                }
+            },
+        )
+
+        assertTrue(outcome.failedErrors.isEmpty())
+        assertEquals(2, outcome.succeededPaths.size)
+        val copiedBig = File(destDir, "large_blob.bin")
+        assertEquals(bigFile.length(), copiedBig.length())
+        repeat(6) { idx ->
+            assertEquals("doc-content-$idx", File(destDir, "small_docs/doc_$idx.txt").readText())
+        }
+        assertTrue(progressEvents.isNotEmpty())
+        val expectedTotal = progressEvents.first().second
+        assertTrue(expectedTotal > 1_600_000L)
+        assertEquals(expectedTotal, progressEvents.last().first)
+    }
+
+    @Test
+    fun `FileOperationsExecutor cancels mid-file and removes incomplete partial destination`() = runBlocking {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val srcRoot = tempFolder.newFolder("cancel_src")
+        val bigFile = File(srcRoot, "abort_me.bin").apply {
+            writeBytes(ByteArray(2 * 1024 * 1024) { 0x5A })
+        }
+        val destDir = tempFolder.newFolder("cancel_dest")
+        val executor = FileOperationsExecutor(context = context)
+
+        var checkCount = 0
+        var caughtCancellation = false
+        try {
+            executor.copyOrMove(
+                sources = listOf(bigFile.absolutePath),
+                destinationDir = destDir.absolutePath,
+                move = false,
+                onCheckPauseOrCancel = {
+                    checkCount += 1
+                    // Abort during the second 512 KB chunk of abort_me.bin
+                    if (checkCount >= 3) {
+                        throw kotlinx.coroutines.CancellationException("User cancelled mid-copy")
+                    }
+                },
+            )
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            caughtCancellation = true
+        }
+
+        assertTrue("Expected CancellationException to propagate", caughtCancellation)
+        assertFalse(
+            "Partial copied destination file should be cleaned up on cancel",
+            File(destDir, "abort_me.bin").exists(),
+        )
+    }
 }

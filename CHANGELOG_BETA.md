@@ -18,3 +18,7 @@ _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `beta`
 - **Kênh:** `beta` · **Tag:** `v3.2.3-beta.1`
 - Beta 3.2.3-beta.1 syncing beta channel with 3.1.3: custom font import, Quick Filter & Quick Look, virtual archive:// tabs, Dual-Pane drag & drop, Audio Mini Player, Native C++ upgrades, and hardened R8 keep rules.
 
+## 3.2.4-beta.1 (Code: 32401) — 2026-12-22
+- **Kênh:** `beta` · **Tag:** `v3.2.4-beta.1`
+- Beta 3.2.4-beta.1 syncing beta channel with 3.1.4: timeout spinner fix, Baseline Profile package alignment, 512 KB chunked/cancellable Copy with byte progress, and isolated background DB reads + Home refresh debounce.
+

@@ -74,11 +74,13 @@ class NexoIndexDatabase(
     private val dbMutex = Mutex()
     private val isMemoryDb: Boolean = dbPath == ":memory:" || dbPath.startsWith("file::memory:")
     private val readMutex: Mutex = if (isMemoryDb) dbMutex else Mutex()
+    private val bgReadMutex: Mutex = if (isMemoryDb) dbMutex else Mutex()
 
     @Volatile
     private var isInitialized: Boolean = false
     private lateinit var connection: SQLiteConnection
     private lateinit var readConnection: SQLiteConnection
+    private lateinit var bgReadConnection: SQLiteConnection
 
     private var fts5Available: Boolean = true
     private val inMemoryTags = ConcurrentHashMap<String, Int>()
@@ -101,6 +103,7 @@ class NexoIndexDatabase(
     private fun openAndInitializeSafely() {
         connection = driver.open(dbPath)
         readConnection = if (isMemoryDb) connection else driver.open(dbPath)
+        bgReadConnection = if (isMemoryDb) connection else driver.open(dbPath)
         try {
             initializeSchemaInternal(runIntegrityCheck = false)
         } catch (t: Throwable) {
@@ -117,7 +120,9 @@ class NexoIndexDatabase(
             dbMutex.withLock { block() }
         } else {
             dbMutex.withLock {
-                readMutex.withLock { block() }
+                readMutex.withLock {
+                    bgReadMutex.withLock { block() }
+                }
             }
         }
     }
@@ -127,6 +132,9 @@ class NexoIndexDatabase(
 
     internal suspend fun <T> withExternalRead(block: (SQLiteConnection) -> T): T =
         withReadRecovery { conn -> block(conn) }
+
+    internal suspend fun <T> withExternalBackgroundRead(block: (SQLiteConnection) -> T): T =
+        withBackgroundReadRecovery { conn -> block(conn) }
 
     private suspend inline fun <T> withWriteRecovery(crossinline block: (SQLiteConnection) -> T): T {
         ensureInitialized()
@@ -139,7 +147,9 @@ class NexoIndexDatabase(
                     rebuildFreshDatabaseFileSync(preserveUserTables = true)
                 } else {
                     readMutex.withLock {
-                        rebuildFreshDatabaseFileSync(preserveUserTables = true)
+                        bgReadMutex.withLock {
+                            rebuildFreshDatabaseFileSync(preserveUserTables = true)
+                        }
                     }
                 }
                 block(connection)
@@ -160,6 +170,19 @@ class NexoIndexDatabase(
         }
     }
 
+    private suspend inline fun <T> withBackgroundReadRecovery(crossinline block: (SQLiteConnection) -> T): T {
+        ensureInitialized()
+        try {
+            return bgReadMutex.withLock { block(bgReadConnection) }
+        } catch (t: Throwable) {
+            if (!isCorruptionError(t)) throw t
+            withBothLocks {
+                rebuildFreshDatabaseFileSync(preserveUserTables = true)
+            }
+            return bgReadMutex.withLock { block(bgReadConnection) }
+        }
+    }
+
     private fun rebuildFreshDatabaseFileSync(preserveUserTables: Boolean) {
         val rescued = if (preserveUserTables) {
             rescueUserDataBeforeRebuild(connection)
@@ -169,6 +192,7 @@ class NexoIndexDatabase(
 
         if (!isMemoryDb) {
             runCatching { readConnection.close() }
+            runCatching { bgReadConnection.close() }
         }
         runCatching { connection.close() }
 
@@ -184,6 +208,7 @@ class NexoIndexDatabase(
         mimeToId.clear()
         connection = driver.open(dbPath)
         readConnection = if (isMemoryDb) connection else driver.open(dbPath)
+        bgReadConnection = if (isMemoryDb) connection else driver.open(dbPath)
         initializeSchemaInternal(runIntegrityCheck = false)
         restoreRescuedUserData(connection, rescued, inMemoryTags)
     }
@@ -341,14 +366,17 @@ class NexoIndexDatabase(
             if (currentAutoVacuum != 2L) {
                 runCatching {
                     runCatching { readConnection.close() }
+                    runCatching { bgReadConnection.close() }
                     connection.execSQL("PRAGMA wal_checkpoint(TRUNCATE);")
                     connection.execSQL("PRAGMA auto_vacuum = INCREMENTAL;")
                     connection.execSQL("VACUUM;")
                     connection.execSQL("PRAGMA wal_checkpoint(TRUNCATE);")
                 }
                 readConnection = driver.open(dbPath)
+                bgReadConnection = driver.open(dbPath)
             }
             configureConnectionPragmas(readConnection, readOnly = true)
+            configureConnectionPragmas(bgReadConnection, readOnly = true)
         }
     }
 
@@ -795,19 +823,19 @@ class NexoIndexDatabase(
         NexoIndexQueryDao.queryByCategory(conn, category, limit)
     }
 
-    suspend fun queryRecentFiles(limit: Int = 20): List<FileEntry> = withReadRecovery { conn ->
+    suspend fun queryRecentFiles(limit: Int = 20): List<FileEntry> = withBackgroundReadRecovery { conn ->
         NexoIndexQueryDao.queryRecentFiles(conn, limit)
     }
 
-    suspend fun queryFrequentFiles(limit: Int = 20): List<FileEntry> = withReadRecovery { conn ->
+    suspend fun queryFrequentFiles(limit: Int = 20): List<FileEntry> = withBackgroundReadRecovery { conn ->
         NexoIndexQueryDao.queryFrequentFiles(conn, limit)
     }
 
-    suspend fun queryTaggedFiles(limit: Int = 200): List<FileEntry> = withReadRecovery { conn ->
+    suspend fun queryTaggedFiles(limit: Int = 200): List<FileEntry> = withBackgroundReadRecovery { conn ->
         NexoIndexQueryDao.queryTaggedFiles(conn, limit)
     }
 
-    suspend fun queryHomeCategorySummary(): HomeCategorySummary = withReadRecovery { conn ->
+    suspend fun queryHomeCategorySummary(): HomeCategorySummary = withBackgroundReadRecovery { conn ->
         NexoIndexMaintenanceDao.queryHomeCategorySummary(conn)
     }
 
@@ -1032,7 +1060,7 @@ class NexoIndexDatabase(
         NexoIndexMaintenanceDao.deleteExpiredTrash(conn, cutoffMillis)
     }
 
-    suspend fun queryStorageAnalysisFromIndex(rootPath: String): StorageAnalysisSnapshot = withReadRecovery { conn ->
+    suspend fun queryStorageAnalysisFromIndex(rootPath: String): StorageAnalysisSnapshot = withBackgroundReadRecovery { conn ->
         NexoIndexMaintenanceDao.queryStorageAnalysisFromIndex(conn, rootPath)
     }
 
@@ -1138,6 +1166,7 @@ class NexoIndexDatabase(
     private fun compactDatabaseLocked(forceVacuum: Boolean) {
         if (isMemoryDb) return
         runCatching { readConnection.close() }
+        runCatching { bgReadConnection.close() }
         try {
             runCatching { connection.execSQL("PRAGMA wal_checkpoint(TRUNCATE);") }
             if (forceVacuum) {
@@ -1157,6 +1186,8 @@ class NexoIndexDatabase(
         } finally {
             readConnection = driver.open(dbPath)
             configureConnectionPragmas(readConnection, readOnly = true)
+            bgReadConnection = driver.open(dbPath)
+            configureConnectionPragmas(bgReadConnection, readOnly = true)
         }
     }
 
@@ -1164,6 +1195,7 @@ class NexoIndexDatabase(
         if (!isInitialized) return
         if (!isMemoryDb) {
             runCatching { readConnection.close() }
+            runCatching { bgReadConnection.close() }
         }
         runCatching { connection.close() }
         dirPathToId.clear()

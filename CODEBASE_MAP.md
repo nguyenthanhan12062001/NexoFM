@@ -1,7 +1,7 @@
 # NEXO FILE (NexoFM) — CODEBASE MAP
 
 > Bản đồ kiến trúc & mã nguồn được đối chiếu trực tiếp từ workspace.
-> **Cập nhật:** 2026-12-22 · **Stable:** `3.1.3` (`31300`) · **Beta:** `3.2.3-beta.1` (`32301`)
+> **Cập nhật:** 2026-12-22 · **Stable:** `3.1.4` (`31400`) · **Beta:** `3.2.4-beta.1` (`32401`)
 
 ---
 
@@ -106,7 +106,7 @@
 - **Tests** (`core/src/test/kotlin/...`): `ArchiveTreeIndexerTest.kt`, `CoreFeaturesAndNlSearchTest.kt`, `CoreFoundationsTest.kt`, `CoreSearchAndFormatTest.kt`, `PluginRegistryTest.kt`.
 
 ### 3.2 `:orchestrator` (`orchestrator/src/main/kotlin/com/nexo/filemanager/orchestrator/`)
-- `CentralTaskOrchestrator.kt` — Hàng đợi tác vụ nền theo từng volume (tuần tự cùng volume, song song khác volume), tiến độ, hủy, `FileErrorResolution`.
+- `CentralTaskOrchestrator.kt` — Hàng đợi tác vụ nền theo từng volume (tuần tự cùng volume, song song khác volume), tiến độ, hủy, `FileErrorResolution`; `runUiCritical` trả `Result.failure(TimeoutCancellationException)` an toàn khi quá hạn (vẫn tôn trọng hủy từ coroutine cha).
 - `RuntimeRegistry.kt` — Quản lý trạng thái runtime dùng chung.
 - **Tests**: `CentralTaskOrchestratorTest.kt`, `RuntimeRegistryTest.kt`.
 
@@ -170,7 +170,7 @@
   - `FileSystemRouter.kt` — Điều phối `FileRef` theo scheme.
   - `LocalNativeFs.kt`, `SafFs.kt`, `ShizukuFs.kt`, `ArchiveFs.kt`, `LanRemoteFs.kt` (`smb`, `ftp`, `sftp`, `webdav`).
 - **Gateway, Storage, Archive & Tools** (`kotlin/.../fileaccess/`):
-  - `FileAccessGateway.kt`, `FileOperationsExecutor.kt`, `StorageSourceRegistry.kt`, `CacheBudgetManager.kt` (giới hạn cache 64 MB).
+  - `FileAccessGateway.kt`, `FileOperationsExecutor.kt` (buffer 512 KB, song song tệp nhỏ `< 4 MB`, tiến độ theo byte/tốc độ, kiểm tra tạm dừng/hủy giữa tệp & dọn file dở), `StorageSourceRegistry.kt`, `CacheBudgetManager.kt` (giới hạn cache 64 MB).
   - `ArchiveManager.kt`, `ArchiveIsolationService.kt`, `ArchiveIsolationClient.kt`.
   - `ShizukuManager.kt`, `ShizukuFileService.kt`.
   - `LanNetworkManager.kt`, `WebServerEngine.kt`, `PhpCgiExecutor.kt`, `WifiTransferServer.kt`.
@@ -179,7 +179,7 @@
 
 ### 3.6 `:index` (`index/src/main/kotlin/com/nexo/filemanager/index/`)
 - **SQLite v3 + FTS5** (`NexoIndexSchemaManager.SCHEMA_VERSION = 3L`):
-  - `NexoIndexDatabase.kt` — Facade điều phối SQLite driver (`BundledSQLiteDriver` fallback `AndroidSQLiteDriver`).
+  - `NexoIndexDatabase.kt` — Facade điều phối SQLite driver (`BundledSQLiteDriver` fallback `AndroidSQLiteDriver`), tách riêng `readConnection`/`readMutex` (Browse/Search ưu tiên UI) với `bgReadConnection`/`bgReadMutex` (truy vấn nền Home/Analyzer/Journal).
   - `NexoIndexSchemaManager.kt` — Bảng `dirs`, `mime_types`, `entries`, `folder_prefs`, `ops_journal`, `trash`, `excluded_paths`, `pinned_folders`, `search_history`, bảng ảo FTS5 `entries_fts`.
   - `NexoIndexQueryDao.kt` — Keyset pagination, filter/sort, tìm kiếm FTS5 & ứng viên fuzzy.
   - `NexoIndexMaintenanceDao.kt` — Migration, batch insert, rebuild FTS5, bảo trì DB.
@@ -210,7 +210,7 @@
   - Test: `SettingsViewModelTest.kt`
 
 ### 3.8 `:app` (`app/src/main/java/com/nexo/filemanager/app/`) — Shell, DI & Services
-- **Entry & Navigation**: `NexoApplication.kt`, `MainActivity.kt` (điều hướng 5 tab, `BadgedBox` tiến trình chạy nền, `AudioMiniPlayerBar` nổi, SnackBar Undo tức thì cho Rename/Move/BatchRename/Trash, phím tắt desktop `Ctrl+A/C/X/V/Z/T/W/Tab/Esc/F`), `NexoMainViewModel.kt` (tính dung lượng selection C++, quick filter fuzzy, `naturalSortIndices` khi >10k item, duyệt `archive://`, dual-pane DnD, `MediaPlayer` mini audio), `ui/GlobalOverlaysHost.kt`, `onboarding/OnboardingScreen.kt`.
+- **Entry & Navigation**: `NexoApplication.kt`, `MainActivity.kt` (điều hướng 5 tab, `BadgedBox` tiến trình chạy nền, `AudioMiniPlayerBar` nổi, SnackBar Undo tức thì cho Rename/Move/BatchRename/Trash, phím tắt desktop `Ctrl+A/C/X/V/Z/T/W/Tab/Esc/F`), `NexoMainViewModel.kt` (tính dung lượng selection C++, quick filter fuzzy, `naturalSortIndices` khi >10k item, duyệt `archive://`, dual-pane DnD, `MediaPlayer` mini audio, `loadDirectory` bảo vệ timeout + `finally` & `scheduleHomeListsRefresh` debounce 450 ms, `executeTransfer` nối tiến độ byte & hủy giữa chừng), `ui/GlobalOverlaysHost.kt`, `onboarding/OnboardingScreen.kt`. Baseline profile: `app/src/main/baseline-prof.txt` khớp namespace `com/nexo/filemanager/app/**`.
 - **Manual DI**: `di/NexoAppContainer.kt` — khởi tạo singleton/manager (`dispatchers`, `prefsRepo`, `orchestrator`, `storageRegistry`, `shizukuManager`, `cacheBudgetManager`, `cacheEngine`, `archiveManager`, `storageAnalyzer`, `appInventory`, `lanManager`, `database`, `journalStore`, `pluginRegistry`, `fileSystemRouter`), fallback fuzzy Search qua `NativeCore.fuzzyScoreBatch`, và `ViewModelProvider.Factory` cho `NexoMainViewModel` + 5 feature ViewModels.
 - **Coordinators**: `coordinators/ArchiveOperationsCoordinator.kt`, `coordinators/CleanupAndJournalCoordinator.kt`, `coordinators/DiagnosticsAndBenchmarkCoordinator.kt`, `coordinators/VaultSecurityCoordinator.kt`.
 - **Prefs, Security, Plugins, Runtime & Apps**:

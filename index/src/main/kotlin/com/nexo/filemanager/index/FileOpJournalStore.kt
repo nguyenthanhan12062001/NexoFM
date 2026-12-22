@@ -52,7 +52,7 @@ class FileOpJournalStore(
     }
 
     suspend fun getRecentOperations(limit: Int = 25): List<FileOpJournalRecord> {
-        return database.withExternalRead { conn ->
+        return database.withExternalBackgroundRead { conn ->
             val result = mutableListOf<FileOpJournalRecord>()
             conn.prepare(
                 "SELECT id, op_type, source_paths, dest_path, status, created_at FROM ops_journal ORDER BY id DESC LIMIT ?;"
