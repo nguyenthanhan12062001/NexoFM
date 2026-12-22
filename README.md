@@ -1,8 +1,5 @@
 # Nexo File
 
-<p align="center">
-  <img src="docs/screenshots/home.png" alt="Nexo File Logo" width="120"/>
-</p>
 <h3 align="center">A high-performance, extensible Android file manager & local server platform powered by Kotlin, Jetpack Compose, Native C++, and embedded PHP Runtime.</h3>
 
 <p align="center">
@@ -18,7 +15,6 @@
   <a href="#-overview">Overview</a> •
   <a href="#-key-features">Key Features</a> •
   <a href="#-plugin-system--background-runtime">Plugin System</a> •
-  <a href="#-screenshots">Screenshots</a> •
   <a href="#-architecture">Architecture</a> •
   <a href="#-technology-stack">Tech Stack</a> •
   <a href="#-building--development">Building</a> •
@@ -105,16 +101,6 @@ The Web Server Plugin turns your Android device into a local development server:
 - **Standard Extensions:** Statically linked with **OpenSSL 3.3.2**, **SQLite 3.47.2** (`pdo_sqlite`, `sqlite3`), `zlib`, `mbstring`, `session`, `ctype`, `filter`, `tokenizer`, `fileinfo`, and `posix`.
 - **Zero External Dependencies:** Works out-of-the-box on non-rooted Android 8.0+ devices without requiring Termux, PRoot, or third-party package managers.
 - **Background Persistence:** Backed by `NexoRuntimeManager` and Android Foreground Services so your web application continues serving requests even when switching apps or locking the screen.
-
----
-
-## 📸 Screenshots
-
-<p align="center">
-  <img src="docs/screenshots/home.png" width="260" alt="Home Screen"/>
-  <img src="docs/screenshots/detail.png" width="260" alt="Browse Screen"/>
-  <img src="docs/screenshots/settings.png" width="260" alt="Settings Screen"/>
-</p>
 
 ---
 

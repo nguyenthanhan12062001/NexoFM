@@ -30,9 +30,28 @@ void computeRecursiveStats(
 int32_t getPosixMode(const char* filePath);
 
 // Implemented in hasher.cpp
-uint64_t computeFastFnv64(const char* filePath, int64_t maxBytes);
+uint64_t computeFastXxh64(const char* filePath, int64_t maxBytes);
 uint64_t computeHeadTailHash64(const char* filePath, int64_t sampleBytes);
+void computeHashBatch(
+    const std::vector<std::string>& paths,
+    int32_t mode,
+    int64_t param,
+    int32_t workerThreads,
+    std::vector<uint64_t>* outHashes
+);
 bool isLikelyBinaryFile(const char* filePath, int32_t probeBytes);
+
+// Implemented in fuzzy_scorer.cpp
+void decodeUtf16ToCodePoints(const uint16_t* data, size_t len, std::vector<char32_t>& out);
+int32_t fuzzyScoreBatch(
+    const uint8_t* namesBuffer,
+    size_t bufferCapacity,
+    const int32_t* offsets,
+    const int32_t* lengths,
+    int32_t count,
+    const std::vector<std::vector<char32_t>>& lowerTerms,
+    int32_t* outScores
+);
 
 } // namespace nexo
 
@@ -194,7 +213,7 @@ Java_com_nexo_filemanager_nativecore_NativeCore_nativeFastHash64(
     if (!jPath) return 0L;
     const char* cPath = env->GetStringUTFChars(jPath, nullptr);
     if (!cPath) return 0L;
-    uint64_t hash = nexo::computeFastFnv64(cPath, static_cast<int64_t>(jMaxBytes));
+    uint64_t hash = nexo::computeFastXxh64(cPath, static_cast<int64_t>(jMaxBytes));
     env->ReleaseStringUTFChars(jPath, cPath);
     return static_cast<jlong>(hash);
 }
@@ -212,6 +231,134 @@ Java_com_nexo_filemanager_nativecore_NativeCore_nativeHeadTailHash64(
     uint64_t hash = nexo::computeHeadTailHash64(cPath, static_cast<int64_t>(jSampleBytes));
     env->ReleaseStringUTFChars(jPath, cPath);
     return static_cast<jlong>(hash);
+}
+
+JNIEXPORT jlongArray JNICALL
+Java_com_nexo_filemanager_nativecore_NativeCore_nativeHashBatch(
+    JNIEnv* env,
+    jobject /* thiz */,
+    jobjectArray jPaths,
+    jint jMode,
+    jlong jParam,
+    jint jThreads
+) {
+    if (!jPaths) return env->NewLongArray(0);
+    const jsize count = env->GetArrayLength(jPaths);
+    if (count <= 0) return env->NewLongArray(0);
+
+    std::vector<std::string> paths;
+    paths.reserve(static_cast<size_t>(count));
+    for (jsize i = 0; i < count; ++i) {
+        auto jItem = static_cast<jstring>(env->GetObjectArrayElement(jPaths, i));
+        if (jItem) {
+            const char* cItem = env->GetStringUTFChars(jItem, nullptr);
+            if (cItem) {
+                paths.emplace_back(cItem);
+                env->ReleaseStringUTFChars(jItem, cItem);
+            } else {
+                paths.emplace_back();
+            }
+            env->DeleteLocalRef(jItem);
+        } else {
+            paths.emplace_back();
+        }
+    }
+
+    std::vector<uint64_t> hashes;
+    nexo::computeHashBatch(
+        paths,
+        static_cast<int32_t>(jMode),
+        static_cast<int64_t>(jParam),
+        static_cast<int32_t>(jThreads),
+        &hashes
+    );
+
+    jlongArray out = env->NewLongArray(count);
+    if (out) {
+        std::vector<jlong> jHashes(static_cast<size_t>(count), 0L);
+        for (jsize i = 0; i < count; ++i) {
+            jHashes[static_cast<size_t>(i)] = static_cast<jlong>(hashes[static_cast<size_t>(i)]);
+        }
+        env->SetLongArrayRegion(out, 0, count, jHashes.data());
+    }
+    return out;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_nexo_filemanager_nativecore_NativeCore_nativeFuzzyScoreBatch(
+    JNIEnv* env,
+    jobject /* thiz */,
+    jobject jNamesBuffer,
+    jintArray jOffsets,
+    jintArray jLengths,
+    jobjectArray jLowerTerms,
+    jintArray jOutScores
+) {
+    if (!jNamesBuffer || !jOffsets || !jLengths || !jLowerTerms || !jOutScores) {
+        return -1;
+    }
+    auto* bufPtr = static_cast<const uint8_t*>(env->GetDirectBufferAddress(jNamesBuffer));
+    const jlong bufCap = env->GetDirectBufferCapacity(jNamesBuffer);
+    if (!bufPtr || bufCap < 0) return -2;
+
+    const jsize count = env->GetArrayLength(jOutScores);
+    if (count <= 0) return 0;
+    if (env->GetArrayLength(jOffsets) < count || env->GetArrayLength(jLengths) < count) {
+        return -3;
+    }
+
+    const jsize termCount = env->GetArrayLength(jLowerTerms);
+    std::vector<std::vector<char32_t>> lowerTerms;
+    if (termCount > 0) {
+        lowerTerms.reserve(static_cast<size_t>(termCount));
+        for (jsize t = 0; t < termCount; ++t) {
+            auto jTerm = static_cast<jstring>(env->GetObjectArrayElement(jLowerTerms, t));
+            if (jTerm) {
+                const jsize u16Len = env->GetStringLength(jTerm);
+                if (u16Len > 0) {
+                    const jchar* u16Chars = env->GetStringChars(jTerm, nullptr);
+                    if (u16Chars) {
+                        std::vector<char32_t> termCp;
+                        nexo::decodeUtf16ToCodePoints(
+                            reinterpret_cast<const uint16_t*>(u16Chars),
+                            static_cast<size_t>(u16Len),
+                            termCp
+                        );
+                        env->ReleaseStringChars(jTerm, u16Chars);
+                        if (!termCp.empty()) {
+                            lowerTerms.push_back(std::move(termCp));
+                        }
+                    }
+                }
+                env->DeleteLocalRef(jTerm);
+            }
+        }
+    }
+
+    jint* offsets = env->GetIntArrayElements(jOffsets, nullptr);
+    jint* lengths = env->GetIntArrayElements(jLengths, nullptr);
+    jint* outScores = env->GetIntArrayElements(jOutScores, nullptr);
+    if (!offsets || !lengths || !outScores) {
+        if (offsets) env->ReleaseIntArrayElements(jOffsets, offsets, JNI_ABORT);
+        if (lengths) env->ReleaseIntArrayElements(jLengths, lengths, JNI_ABORT);
+        if (outScores) env->ReleaseIntArrayElements(jOutScores, outScores, JNI_ABORT);
+        return -4;
+    }
+
+    const int32_t rc = nexo::fuzzyScoreBatch(
+        bufPtr,
+        static_cast<size_t>(bufCap),
+        reinterpret_cast<const int32_t*>(offsets),
+        reinterpret_cast<const int32_t*>(lengths),
+        static_cast<int32_t>(count),
+        lowerTerms,
+        reinterpret_cast<int32_t*>(outScores)
+    );
+
+    env->ReleaseIntArrayElements(jOffsets, offsets, JNI_ABORT);
+    env->ReleaseIntArrayElements(jLengths, lengths, JNI_ABORT);
+    env->ReleaseIntArrayElements(jOutScores, outScores, rc >= 0 ? 0 : JNI_ABORT);
+    return static_cast<jint>(rc);
 }
 
 JNIEXPORT jboolean JNICALL

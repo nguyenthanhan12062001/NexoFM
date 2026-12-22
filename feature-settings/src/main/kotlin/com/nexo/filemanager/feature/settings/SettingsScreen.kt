@@ -82,6 +82,8 @@ import com.nexo.filemanager.designsystem.theme.LocalNexoSpacing
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.NexoTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nexo.filemanager.designsystem.theme.CustomFontConfig
+import com.nexo.filemanager.designsystem.theme.CustomFontSlot
 import com.nexo.filemanager.designsystem.theme.ThemeMode
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -159,6 +161,7 @@ data class SettingsUiState(
     val transparentAddButtons: Boolean = false,
     val listItemSize: String = "Medium",
     val fontSize: String = "Normal",
+    val customFontConfig: CustomFontConfig = CustomFontConfig(),
     val backgroundStyle: String = "Default",
     val customBackgroundPath: String = "",
     val enableAnimations: Boolean = true,
@@ -271,6 +274,9 @@ fun SettingsScreen(
         onSetTransparentAddButtons = { onAction(SettingsUiAction.SetBoolean(SettingsBooleanKey.TRANSPARENT_ADD_BUTTONS, it)) },
         onSetListItemSize = { onAction(SettingsUiAction.SetString(SettingsStringKey.LIST_ITEM_SIZE, it)) },
         onSetFontSize = { onAction(SettingsUiAction.SetString(SettingsStringKey.FONT_SIZE, it)) },
+        onImportCustomFont = { slot, uri -> onAction(SettingsUiAction.ImportCustomFont(slot, uri)) },
+        onClearCustomFontSlot = { slot -> onAction(SettingsUiAction.ClearCustomFontSlot(slot)) },
+        onResetCustomFont = { onAction(SettingsUiAction.ResetCustomFont) },
         onSetBackgroundStyle = { onAction(SettingsUiAction.SetString(SettingsStringKey.BACKGROUND_STYLE, it)) },
         onSetEnableAnimations = { onAction(SettingsUiAction.SetBoolean(SettingsBooleanKey.ENABLE_ANIMATIONS, it)) },
         onSetEnableFastScroll = { onAction(SettingsUiAction.SetBoolean(SettingsBooleanKey.ENABLE_FAST_SCROLL, it)) },
@@ -373,6 +379,9 @@ fun SettingsScreen(
     onSetTransparentAddButtons: (Boolean) -> Unit = {},
     onSetListItemSize: (String) -> Unit = {},
     onSetFontSize: (String) -> Unit = {},
+    onImportCustomFont: (CustomFontSlot, String) -> Unit = { _, _ -> },
+    onClearCustomFontSlot: (CustomFontSlot) -> Unit = {},
+    onResetCustomFont: () -> Unit = {},
     onSetBackgroundStyle: (String) -> Unit = {},
     onSetEnableAnimations: (Boolean) -> Unit = {},
     onSetEnableFastScroll: (Boolean) -> Unit = {},
@@ -852,6 +861,9 @@ fun SettingsScreen(
                     onSetTransparentAddButtons = onSetTransparentAddButtons,
                     onSetListItemSize = onSetListItemSize,
                     onSetFontSize = onSetFontSize,
+                    onImportCustomFont = onImportCustomFont,
+                    onClearCustomFontSlot = onClearCustomFontSlot,
+                    onResetCustomFont = onResetCustomFont,
                     onSetBackgroundStyle = onSetBackgroundStyle,
                     onSetEnableAnimations = onSetEnableAnimations,
                     onSetEnableFastScroll = onSetEnableFastScroll,

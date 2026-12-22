@@ -12,6 +12,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.nexo.filemanager.core.model.LanConnectionConfig
 import com.nexo.filemanager.core.versioning.UpdateChannel
 import com.nexo.filemanager.core.webserver.WebsiteProfile
+import com.nexo.filemanager.designsystem.theme.CustomFontConfig
+import com.nexo.filemanager.designsystem.theme.CustomFontSlot
 import com.nexo.filemanager.designsystem.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -60,6 +62,12 @@ data class NexoAppPreferences(
     val transparentAddButtons: Boolean = false,
     val listItemSize: String = "Medium",
     val fontSize: String = "Normal",
+    val customFontDisplayName: String = "",
+    val customFontRegularPath: String = "",
+    val customFontMediumPath: String = "",
+    val customFontSemiBoldPath: String = "",
+    val customFontBoldPath: String = "",
+    val customFontIsVariable: Boolean = false,
     val backgroundStyle: String = "Default",
     val customBackgroundPath: String = "",
     val enableAnimations: Boolean = true,
@@ -109,7 +117,16 @@ data class NexoAppPreferences(
     val activeWebsiteProfileId: String = "",
     val webServerWasRunning: Boolean = false,
     val featureFlagOverrides: Map<String, Boolean> = emptyMap(),
-)
+) {
+    fun toCustomFontConfig(): CustomFontConfig = CustomFontConfig(
+        displayName = customFontDisplayName,
+        regularPath = customFontRegularPath,
+        mediumPath = customFontMediumPath,
+        semiBoldPath = customFontSemiBoldPath,
+        boldPath = customFontBoldPath,
+        isVariableWeight = customFontIsVariable,
+    )
+}
 
 class NexoPreferencesRepository(private val context: Context) {
 
@@ -169,6 +186,12 @@ class NexoPreferencesRepository(private val context: Context) {
         val TRANSPARENT_ADD_BUTTONS = booleanPreferencesKey("transparent_add_buttons")
         val LIST_ITEM_SIZE = stringPreferencesKey("list_item_size")
         val FONT_SIZE = stringPreferencesKey("font_size")
+        val CUSTOM_FONT_DISPLAY_NAME = stringPreferencesKey("custom_font_display_name")
+        val CUSTOM_FONT_REGULAR_PATH = stringPreferencesKey("custom_font_regular_path")
+        val CUSTOM_FONT_MEDIUM_PATH = stringPreferencesKey("custom_font_medium_path")
+        val CUSTOM_FONT_SEMIBOLD_PATH = stringPreferencesKey("custom_font_semibold_path")
+        val CUSTOM_FONT_BOLD_PATH = stringPreferencesKey("custom_font_bold_path")
+        val CUSTOM_FONT_IS_VARIABLE = booleanPreferencesKey("custom_font_is_variable")
         val BACKGROUND_STYLE = stringPreferencesKey("background_style")
         val CUSTOM_BACKGROUND_PATH = stringPreferencesKey("custom_background_path")
         val ENABLE_ANIMATIONS = booleanPreferencesKey("enable_animations")
@@ -330,6 +353,12 @@ class NexoPreferencesRepository(private val context: Context) {
             transparentAddButtons = prefs[Keys.TRANSPARENT_ADD_BUTTONS] ?: false,
             listItemSize = prefs[Keys.LIST_ITEM_SIZE] ?: "Medium",
             fontSize = prefs[Keys.FONT_SIZE] ?: "Normal",
+            customFontDisplayName = prefs[Keys.CUSTOM_FONT_DISPLAY_NAME] ?: "",
+            customFontRegularPath = prefs[Keys.CUSTOM_FONT_REGULAR_PATH] ?: "",
+            customFontMediumPath = prefs[Keys.CUSTOM_FONT_MEDIUM_PATH] ?: "",
+            customFontSemiBoldPath = prefs[Keys.CUSTOM_FONT_SEMIBOLD_PATH] ?: "",
+            customFontBoldPath = prefs[Keys.CUSTOM_FONT_BOLD_PATH] ?: "",
+            customFontIsVariable = prefs[Keys.CUSTOM_FONT_IS_VARIABLE] ?: false,
             backgroundStyle = prefs[Keys.BACKGROUND_STYLE] ?: "Default",
             customBackgroundPath = prefs[Keys.CUSTOM_BACKGROUND_PATH] ?: "",
             enableAnimations = prefs[Keys.ENABLE_ANIMATIONS] ?: true,
@@ -470,6 +499,45 @@ class NexoPreferencesRepository(private val context: Context) {
     suspend fun setTransparentAddButtons(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.TRANSPARENT_ADD_BUTTONS] = enabled } }
     suspend fun setListItemSize(size: String) { context.nexoDataStore.edit { it[Keys.LIST_ITEM_SIZE] = size } }
     suspend fun setFontSize(size: String) { context.nexoDataStore.edit { it[Keys.FONT_SIZE] = size } }
+    suspend fun saveCustomFontSlot(
+        slot: CustomFontSlot,
+        filePath: String,
+        displayName: String? = null,
+        isVariableWeight: Boolean? = null,
+    ) {
+        context.nexoDataStore.edit { prefs ->
+            when (slot) {
+                CustomFontSlot.REGULAR -> {
+                    prefs[Keys.CUSTOM_FONT_REGULAR_PATH] = filePath
+                    if (displayName != null) prefs[Keys.CUSTOM_FONT_DISPLAY_NAME] = displayName
+                    if (isVariableWeight != null) prefs[Keys.CUSTOM_FONT_IS_VARIABLE] = isVariableWeight
+                }
+                CustomFontSlot.MEDIUM -> prefs[Keys.CUSTOM_FONT_MEDIUM_PATH] = filePath
+                CustomFontSlot.SEMIBOLD -> prefs[Keys.CUSTOM_FONT_SEMIBOLD_PATH] = filePath
+                CustomFontSlot.BOLD -> prefs[Keys.CUSTOM_FONT_BOLD_PATH] = filePath
+            }
+        }
+    }
+    suspend fun clearCustomFontSlot(slot: CustomFontSlot) {
+        context.nexoDataStore.edit { prefs ->
+            when (slot) {
+                CustomFontSlot.REGULAR -> {
+                    prefs.remove(Keys.CUSTOM_FONT_DISPLAY_NAME)
+                    prefs.remove(Keys.CUSTOM_FONT_REGULAR_PATH)
+                    prefs.remove(Keys.CUSTOM_FONT_MEDIUM_PATH)
+                    prefs.remove(Keys.CUSTOM_FONT_SEMIBOLD_PATH)
+                    prefs.remove(Keys.CUSTOM_FONT_BOLD_PATH)
+                    prefs.remove(Keys.CUSTOM_FONT_IS_VARIABLE)
+                }
+                CustomFontSlot.MEDIUM -> prefs.remove(Keys.CUSTOM_FONT_MEDIUM_PATH)
+                CustomFontSlot.SEMIBOLD -> prefs.remove(Keys.CUSTOM_FONT_SEMIBOLD_PATH)
+                CustomFontSlot.BOLD -> prefs.remove(Keys.CUSTOM_FONT_BOLD_PATH)
+            }
+        }
+    }
+    suspend fun resetCustomFont() {
+        clearCustomFontSlot(CustomFontSlot.REGULAR)
+    }
     suspend fun setBackgroundStyle(style: String) { context.nexoDataStore.edit { it[Keys.BACKGROUND_STYLE] = style } }
     suspend fun setCustomBackgroundPath(path: String) { context.nexoDataStore.edit { it[Keys.CUSTOM_BACKGROUND_PATH] = path } }
     suspend fun setEnableAnimations(enabled: Boolean) { context.nexoDataStore.edit { it[Keys.ENABLE_ANIMATIONS] = enabled } }

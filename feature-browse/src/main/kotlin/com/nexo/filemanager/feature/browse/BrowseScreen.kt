@@ -1,7 +1,13 @@
 package com.nexo.filemanager.feature.browse
 
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -60,13 +66,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -77,8 +86,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +98,7 @@ import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.imageLoader
 import coil.request.ImageRequest
+import com.nexo.filemanager.core.format.ByteSizeFormatter
 import com.nexo.filemanager.core.model.ArchiveEntry
 import com.nexo.filemanager.core.model.BatchRenamePreviewItem
 import com.nexo.filemanager.core.model.FileCategory
@@ -110,11 +120,17 @@ import com.nexo.filemanager.designsystem.theme.NexoTheme
 import com.nexo.filemanager.designsystem.theme.ThemeMode
 import com.nexo.filemanager.orchestrator.FileErrorResolution
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun BrowseScreen(
@@ -497,30 +513,112 @@ fun BrowseScreen(
         if (listState.entries.size <= renderedLimit) listState.entries else listState.entries.take(renderedLimit)
     }
 
-    // Off-main-thread metadata formatting so NexoFileRow / NexoGridTile just render precomputed strings
-    val precomputedMetaByPath by produceState(
-        initialValue = emptyMap<String, String>(),
-        displayedEntries,
+    // Incremental off-main-thread metadata formatting so expanding renderedLimit only formats new tail items
+    val metaFormatKey = remember(
+        listState.currentPath,
         displayPrefs.showFileSize,
         displayPrefs.showFileDate,
         displayPrefs.showFileTime,
     ) {
-        value = withContext(Dispatchers.Default) {
+        "${listState.currentPath}|${displayPrefs.showFileSize}|${displayPrefs.showFileDate}|${displayPrefs.showFileTime}"
+    }
+    var metaCacheState by remember(metaFormatKey) {
+        mutableStateOf(Pair(emptyList<FileEntry>(), emptyMap<String, String>()))
+    }
+    LaunchedEffect(displayedEntries, metaFormatKey) {
+        val (prevEntries, prevMap) = metaCacheState
+        val isPureAppend = prevEntries.isNotEmpty() &&
+            displayedEntries.size > prevEntries.size &&
+            prevEntries.indices.all { i ->
+                val a = prevEntries[i]
+                val b = displayedEntries[i]
+                a.path == b.path && a.sizeBytes == b.sizeBytes && a.modifiedAtMillis == b.modifiedAtMillis && a.childCount == b.childCount
+            }
+        val toFormat = if (isPureAppend) {
+            displayedEntries.subList(prevEntries.size, displayedEntries.size)
+        } else if (prevEntries.size == displayedEntries.size && prevEntries.indices.all { i ->
+                val a = prevEntries[i]
+                val b = displayedEntries[i]
+                a.path == b.path && a.sizeBytes == b.sizeBytes && a.modifiedAtMillis == b.modifiedAtMillis && a.childCount == b.childCount
+            }
+        ) {
+            emptyList()
+        } else {
+            displayedEntries
+        }
+        if (toFormat.isEmpty()) return@LaunchedEffect
+        val formattedDelta = withContext(Dispatchers.Default) {
             NexoFileMetadataFormatter.formatBatch(
                 context = context,
-                entries = displayedEntries,
+                entries = toFormat,
                 showParentPath = false,
                 showFileSize = displayPrefs.showFileSize,
                 showFileDate = displayPrefs.showFileDate,
                 showFileTime = displayPrefs.showFileTime,
             )
         }
+        val merged = if (isPureAppend) {
+            LinkedHashMap<String, String>(prevMap.size + formattedDelta.size).apply {
+                putAll(prevMap)
+                putAll(formattedDelta)
+            }
+        } else {
+            formattedDelta
+        }
+        metaCacheState = Pair(displayedEntries, merged)
     }
+    val precomputedMetaByPath = metaCacheState.second
 
     val lazyListState = rememberLazyListState()
     val lazyGridState = rememberLazyGridState()
-    val toolbarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val scrollScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val toolbarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(snapAnimationSpec = null)
     var toolbarFullHeightPx by remember { mutableIntStateOf(0) }
+    val toolbarFullHeightDp = remember(toolbarFullHeightPx, density) {
+        with(density) { toolbarFullHeightPx.toDp() }
+    }
+    val pullToRefreshState = rememberPullToRefreshState()
+
+    val showScrollToTop by remember(displayPrefs.viewMode) {
+        derivedStateOf {
+            val firstIdx = if (displayPrefs.viewMode == ViewMode.DETAILS) {
+                lazyListState.firstVisibleItemIndex
+            } else {
+                lazyGridState.firstVisibleItemIndex
+            }
+            firstIdx > 10
+        }
+    }
+
+    val monthYearFmt = remember { SimpleDateFormat("MM/yyyy", Locale.getDefault()) }
+    val sectionLabelProvider: (Int) -> String = remember(displayedEntries, displayPrefs.sortSpec.primary) {
+        { idx ->
+            val entry = displayedEntries.getOrNull(idx)
+            if (entry == null) {
+                ""
+            } else {
+                when (displayPrefs.sortSpec.primary) {
+                    SortField.NAME -> {
+                        val first = entry.name.firstOrNull()?.uppercaseChar()
+                        if (first != null && first.isLetter()) first.toString() else "#"
+                    }
+                    SortField.MODIFIED -> {
+                        if (entry.modifiedAtMillis > 0L) {
+                            monthYearFmt.format(Date(entry.modifiedAtMillis))
+                        } else ""
+                    }
+                    SortField.SIZE -> {
+                        if (entry.isDirectory) "DIR" else ByteSizeFormatter.format(entry.sizeBytes)
+                    }
+                    SortField.TYPE -> {
+                        if (entry.isDirectory) "DIR" else entry.extension.uppercase(Locale.ROOT).take(4).ifBlank { "FILE" }
+                    }
+                    SortField.FREQUENCY -> "#${idx + 1}"
+                }
+            }
+        }
+    }
 
     LaunchedEffect(listState.currentPath) {
         toolbarScrollBehavior.state.heightOffset = 0f
@@ -541,7 +639,7 @@ fun BrowseScreen(
         }
     }
 
-    // Prefetch next 20 thumbnails ahead of scroll position into shared Coil cache
+    // Fling-aware prefetch: wait briefly while scrolling fast so Coil never floods decode queues
     LaunchedEffect(
         displayedEntries,
         listState.currentPath,
@@ -554,16 +652,26 @@ fun BrowseScreen(
     ) {
         if (!displayPrefs.showThumbnails || displayedEntries.isEmpty()) return@LaunchedEffect
         snapshotFlow {
-            if (displayPrefs.viewMode == ViewMode.DETAILS) {
+            val isList = displayPrefs.viewMode == ViewMode.DETAILS
+            val lastVisible = if (isList) {
                 lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             } else {
                 lazyGridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             }
-        }.distinctUntilChanged().collect { lastVisible ->
-            if (displayedEntries.isEmpty()) return@collect
+            val isScrolling = if (isList) {
+                lazyListState.isScrollInProgress
+            } else {
+                lazyGridState.isScrollInProgress
+            }
+            lastVisible to isScrolling
+        }.distinctUntilChanged().collectLatest { (lastVisible, isScrolling) ->
+            if (displayedEntries.isEmpty()) return@collectLatest
+            if (isScrolling) {
+                delay(80L)
+            }
             val start = (lastVisible + 1).coerceAtLeast(0)
             val end = (lastVisible + 20).coerceAtMost(displayedEntries.lastIndex)
-            if (start > end) return@collect
+            if (start > end) return@collectLatest
             val requests = withContext(Dispatchers.Default) {
                 val list = ArrayList<ImageRequest>(end - start + 1)
                 for (i in start..end) {
@@ -834,362 +942,452 @@ fun BrowseScreen(
                         onEditPathClick = { showPathInputDialog = true },
                     )
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clipToBounds()
-                            .onSizeChanged { measured ->
-                                if (measured.height > 0 && toolbarFullHeightPx != measured.height) {
-                                    toolbarFullHeightPx = measured.height
-                                    toolbarScrollBehavior.state.heightOffsetLimit = -measured.height.toFloat()
-                                }
-                            }
-                            .layout { measurable, constraints ->
-                                val placeable = measurable.measure(constraints)
-                                val offset = if (toolbarFullHeightPx > 0) toolbarScrollBehavior.state.heightOffset else 0f
-                                val visibleHeight = (placeable.height + offset).roundToInt().coerceIn(0, placeable.height)
-                                layout(placeable.width, visibleHeight) {
-                                    placeable.placeRelative(0, offset.roundToInt())
-                                }
-                            }
-                            .graphicsLayer {
-                                alpha = (1f - toolbarScrollBehavior.state.collapsedFraction).coerceIn(0f, 1f)
-                            }
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                    Box {
-                        val activeSortLabel = sortFieldLabel(displayPrefs.sortSpec.primary)
-                        ToolbarPill(
-                            icon = Icons.AutoMirrored.Rounded.Sort,
-                            label = "${stringResource(R.string.browse_sort)} · $activeSortLabel",
-                            trailingIcon = if (displayPrefs.sortSpec.direction == SortDirection.ASC) {
-                                Icons.Rounded.ArrowUpward
+                    if (listState.isRestrictedScopedFolder) {
+                        Surface(
+                            color = if (listState.shizukuStatus.isActive) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                             } else {
-                                Icons.Rounded.ArrowDownward
+                                surfaces.panelElevated
                             },
-                            active = false,
-                            onClick = { showSortMenu = true },
-                            modifier = Modifier.testTag("browse_sort_pill"),
-                        )
-                        DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                            SortField.entries.forEach { field ->
-                                val selected = displayPrefs.sortSpec.primary == field
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = sortFieldLabel(field),
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                        )
-                                    },
-                                    trailingIcon = if (selected) {
-                                        {
-                                            Icon(
-                                                imageVector = if (displayPrefs.sortSpec.direction == SortDirection.ASC) {
-                                                    Icons.Rounded.ArrowUpward
-                                                } else {
-                                                    Icons.Rounded.ArrowDownward
-                                                },
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                    } else null,
-                                    onClick = {
-                                        val dir = if (selected && displayPrefs.sortSpec.direction == SortDirection.ASC) {
-                                            SortDirection.DESC
-                                        } else {
-                                            SortDirection.ASC
-                                        }
-                                        onChangeSort(displayPrefs.sortSpec.copy(primary = field, direction = dir))
-                                        showSortMenu = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-
-                    Box {
-                        val viewIcon = when (displayPrefs.viewMode) {
-                            ViewMode.DETAILS -> Icons.AutoMirrored.Rounded.ViewList
-                            ViewMode.GRID -> Icons.Rounded.GridView
-                            ViewMode.COLUMNS -> Icons.Rounded.ViewColumn
-                        }
-                        val viewLabel = when (displayPrefs.viewMode) {
-                            ViewMode.DETAILS -> stringResource(R.string.browse_view_list)
-                            ViewMode.GRID -> stringResource(R.string.browse_view_grid)
-                            ViewMode.COLUMNS -> stringResource(R.string.browse_view_columns)
-                        }
-                        ToolbarPill(
-                            icon = viewIcon,
-                            label = viewLabel,
-                            trailingIcon = Icons.Rounded.KeyboardArrowDown,
-                            active = false,
-                            onClick = { showViewMenu = true },
-                            modifier = Modifier.testTag("toggle_view_mode_button"),
-                        )
-                        DropdownMenu(expanded = showViewMenu, onDismissRequest = { showViewMenu = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.browse_view_list)) },
-                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ViewList, contentDescription = null) },
-                                onClick = {
-                                    showViewMenu = false
-                                    onChangeViewMode(ViewMode.DETAILS)
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.browse_view_grid)) },
-                                leadingIcon = { Icon(Icons.Rounded.GridView, contentDescription = null) },
-                                onClick = {
-                                    showViewMenu = false
-                                    onChangeViewMode(ViewMode.GRID)
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.browse_view_columns)) },
-                                leadingIcon = { Icon(Icons.Rounded.ViewColumn, contentDescription = null) },
-                                onClick = {
-                                    showViewMenu = false
-                                    onChangeViewMode(ViewMode.COLUMNS)
-                                },
-                            )
-                            HorizontalDivider(thickness = 0.5.dp, color = surfaces.subtleBorder)
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.browse_show_folder_sizes)) },
-                                trailingIcon = if (displayPrefs.showFolderSizes) {
-                                    { Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
-                                } else null,
-                                onClick = {
-                                    showViewMenu = false
-                                    onToggleShowFolderSizes()
-                                },
-                            )
-                        }
-                    }
-
-                    ToolbarPill(
-                        icon = if (displayPrefs.showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                        label = stringResource(R.string.browse_hidden),
-                        active = displayPrefs.showHidden,
-                        onClick = onToggleHidden,
-                        modifier = Modifier.testTag("browse_hidden_pill"),
-                    )
-
-                    if (listState.entries.isNotEmpty()) {
-                        Text(
-                            text = stringResource(R.string.browse_items_count, listState.entries.size),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        )
-                    }
-                }
-
-                HorizontalDivider(thickness = 0.5.dp, color = surfaces.subtleBorder.copy(alpha = 0.7f))
-
-                if (listState.isRestrictedScopedFolder) {
-                    Surface(
-                        color = if (listState.shizukuStatus.isActive) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                        } else {
-                            surfaces.panelElevated
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("browse_shizuku_banner"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("browse_shizuku_banner"),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Security,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = if (listState.shizukuStatus.isActive) {
-                                    stringResource(
-                                        R.string.browse_shizuku_banner_active,
-                                        listState.shizukuStatus.privilegeLabel,
-                                    )
-                                } else {
-                                    stringResource(R.string.browse_shizuku_banner_needed)
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (!listState.shizukuStatus.isActive) {
-                                TextButton(
-                                    onClick = onRequestShizuku,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("browse_shizuku_action"),
-                                ) {
-                                    Text(stringResource(R.string.home_shizuku_setup))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (listState.showDiscoveryCoachmark) {
-                    FeatureDiscoveryCoachmark(
-                        visible = true,
-                        title = stringResource(R.string.coach_browse_title),
-                        description = stringResource(R.string.coach_browse_desc),
-                        dismissLabel = stringResource(R.string.action_got_it),
-                        onDismiss = onDismissCoachmark,
-                    )
-                }
-
-                PullToRefreshBox(
-                    isRefreshing = listState.isRefreshing,
-                    onRefresh = onRefresh,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                ) {
-                    when {
-                        listState.isLoading && listState.entries.isEmpty() -> {
-                            NexoSkeletonFileList(rowCount = 10)
-                        }
-                        listState.errorMessage != null && listState.entries.isEmpty() -> {
-                            NexoEmptyOrErrorState(
-                                title = stringResource(R.string.browse_error_title),
-                                subtitle = listState.errorMessage,
-                                actionLabel = stringResource(R.string.action_retry),
-                                onAction = onRefresh,
-                            )
-                        }
-                        listState.entries.isEmpty() -> {
-                            NexoEmptyOrErrorState(
-                                title = stringResource(R.string.browse_empty_title),
-                                subtitle = stringResource(R.string.browse_empty_desc),
-                                actionLabel = stringResource(R.string.action_new_folder),
-                                onAction = { showNewFolderDialog = true },
-                            )
-                        }
-                        displayPrefs.viewMode == ViewMode.GRID || displayPrefs.viewMode == ViewMode.COLUMNS -> {
-                            val minCell = if (displayPrefs.viewMode == ViewMode.COLUMNS) 210.dp else 148.dp
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                LazyVerticalGrid(
-                                    state = lazyGridState,
-                                    columns = GridCells.Adaptive(minCell),
-                                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 84.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.fillMaxSize(),
-                                ) {
-                                    items(
-                                        items = displayedEntries,
-                                        key = { it.path },
-                                        contentType = { if (it.isDirectory) "dir_grid" else "file_grid" },
-                                    ) { entry ->
-                                        val meta = precomputedMetaByPath[entry.path]
-                                        if (displayPrefs.viewMode == ViewMode.COLUMNS) {
-                                            BrowseSelectableRowSlot(
-                                                entry = entry,
-                                                precomputedMeta = meta,
-                                                isColumnCard = true,
-                                                selectionStateFlow = selectionStateFlow,
-                                                displayPrefs = displayPrefs,
-                                                onToggleSelect = onToggleSelect,
-                                                onEntryClick = onEntryClick,
-                                                onMoreClick = { contextMenuTarget = it },
-                                                onThumbnailLongClick = { quickLookTarget = it },
-                                            )
-                                        } else {
-                                            BrowseSelectableGridSlot(
-                                                entry = entry,
-                                                precomputedMeta = meta,
-                                                selectionStateFlow = selectionStateFlow,
-                                                displayPrefs = displayPrefs,
-                                                onToggleSelect = onToggleSelect,
-                                                onEntryClick = onEntryClick,
-                                                onMoreClick = { contextMenuTarget = it },
-                                                onThumbnailLongClick = { quickLookTarget = it },
-                                            )
-                                        }
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Security,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = if (listState.shizukuStatus.isActive) {
+                                        stringResource(
+                                            R.string.browse_shizuku_banner_active,
+                                            listState.shizukuStatus.privilegeLabel,
+                                        )
+                                    } else {
+                                        stringResource(R.string.browse_shizuku_banner_needed)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (!listState.shizukuStatus.isActive) {
+                                    TextButton(
+                                        onClick = onRequestShizuku,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("browse_shizuku_action"),
+                                    ) {
+                                        Text(stringResource(R.string.home_shizuku_setup))
                                     }
                                 }
-                                NexoVerticalScrollbar(
-                                    state = lazyGridState,
-                                    enableFastScroll = displayPrefs.enableFastScroll,
-                                )
                             }
                         }
-                        else -> {
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                LazyColumn(
-                                    state = lazyListState,
-                                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 84.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                    modifier = Modifier.fillMaxSize(),
-                                ) {
-                                    if (displayPrefs.showParentDirectory && canNavigateUp) {
-                                        item(key = "__parent_directory__") {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .clickable(onClick = onNavigateUp)
-                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.ArrowUpward,
-                                                    contentDescription = stringResource(R.string.cd_parent_folder),
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(20.dp),
-                                                )
-                                                Spacer(Modifier.width(12.dp))
-                                                Text(
-                                                    text = "..",
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = MaterialTheme.colorScheme.primary,
+                    }
+
+                    if (listState.showDiscoveryCoachmark) {
+                        FeatureDiscoveryCoachmark(
+                            visible = true,
+                            title = stringResource(R.string.coach_browse_title),
+                            description = stringResource(R.string.coach_browse_desc),
+                            dismissLabel = stringResource(R.string.action_got_it),
+                            onDismiss = onDismissCoachmark,
+                        )
+                    }
+
+                    // Overlay container: list viewport height stays constant so collapsing toolbar never re-measures LazyColumn/Grid
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        PullToRefreshBox(
+                            state = pullToRefreshState,
+                            isRefreshing = listState.isRefreshing,
+                            onRefresh = onRefresh,
+                            indicator = {
+                                PullToRefreshDefaults.Indicator(
+                                    state = pullToRefreshState,
+                                    isRefreshing = listState.isRefreshing,
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .padding(top = toolbarFullHeightDp),
+                                )
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            when {
+                                listState.isLoading && listState.entries.isEmpty() -> {
+                                    NexoSkeletonFileList(
+                                        rowCount = 10,
+                                        modifier = Modifier.padding(top = toolbarFullHeightDp),
+                                    )
+                                }
+                                listState.errorMessage != null && listState.entries.isEmpty() -> {
+                                    NexoEmptyOrErrorState(
+                                        title = stringResource(R.string.browse_error_title),
+                                        subtitle = listState.errorMessage,
+                                        actionLabel = stringResource(R.string.action_retry),
+                                        onAction = onRefresh,
+                                        modifier = Modifier.padding(top = toolbarFullHeightDp),
+                                    )
+                                }
+                                listState.entries.isEmpty() -> {
+                                    NexoEmptyOrErrorState(
+                                        title = stringResource(R.string.browse_empty_title),
+                                        subtitle = stringResource(R.string.browse_empty_desc),
+                                        actionLabel = stringResource(R.string.action_new_folder),
+                                        onAction = { showNewFolderDialog = true },
+                                        modifier = Modifier.padding(top = toolbarFullHeightDp),
+                                    )
+                                }
+                                displayPrefs.viewMode == ViewMode.GRID || displayPrefs.viewMode == ViewMode.COLUMNS -> {
+                                    val minCell = if (displayPrefs.viewMode == ViewMode.COLUMNS) 210.dp else 148.dp
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        LazyVerticalGrid(
+                                            state = lazyGridState,
+                                            columns = GridCells.Adaptive(minCell),
+                                            contentPadding = PaddingValues(
+                                                start = 8.dp,
+                                                end = 8.dp,
+                                                top = toolbarFullHeightDp + 6.dp,
+                                                bottom = 84.dp,
+                                            ),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            modifier = Modifier.fillMaxSize(),
+                                        ) {
+                                            items(
+                                                items = displayedEntries,
+                                                key = { it.path },
+                                                contentType = { if (it.isDirectory) "dir_grid" else "file_grid" },
+                                            ) { entry ->
+                                                val meta = precomputedMetaByPath[entry.path]
+                                                if (displayPrefs.viewMode == ViewMode.COLUMNS) {
+                                                    BrowseSelectableRowSlot(
+                                                        entry = entry,
+                                                        precomputedMeta = meta,
+                                                        isColumnCard = true,
+                                                        selectionStateFlow = selectionStateFlow,
+                                                        displayPrefs = displayPrefs,
+                                                        onToggleSelect = onToggleSelect,
+                                                        onEntryClick = onEntryClick,
+                                                        onMoreClick = { contextMenuTarget = it },
+                                                        onThumbnailLongClick = { quickLookTarget = it },
+                                                    )
+                                                } else {
+                                                    BrowseSelectableGridSlot(
+                                                        entry = entry,
+                                                        precomputedMeta = meta,
+                                                        selectionStateFlow = selectionStateFlow,
+                                                        displayPrefs = displayPrefs,
+                                                        onToggleSelect = onToggleSelect,
+                                                        onEntryClick = onEntryClick,
+                                                        onMoreClick = { contextMenuTarget = it },
+                                                        onThumbnailLongClick = { quickLookTarget = it },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        NexoVerticalScrollbar(
+                                            state = lazyGridState,
+                                            enableFastScroll = displayPrefs.enableFastScroll,
+                                            sectionLabelProvider = sectionLabelProvider,
+                                            modifier = Modifier.padding(top = toolbarFullHeightDp),
+                                        )
+                                    }
+                                }
+                                else -> {
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        LazyColumn(
+                                            state = lazyListState,
+                                            contentPadding = PaddingValues(
+                                                start = 4.dp,
+                                                end = 4.dp,
+                                                top = toolbarFullHeightDp + 2.dp,
+                                                bottom = 84.dp,
+                                            ),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                            modifier = Modifier.fillMaxSize(),
+                                        ) {
+                                            if (displayPrefs.showParentDirectory && canNavigateUp) {
+                                                item(key = "__parent_directory__") {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clip(RoundedCornerShape(12.dp))
+                                                            .clickable(onClick = onNavigateUp)
+                                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.ArrowUpward,
+                                                            contentDescription = stringResource(R.string.cd_parent_folder),
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(20.dp),
+                                                        )
+                                                        Spacer(Modifier.width(12.dp))
+                                                        Text(
+                                                            text = "..",
+                                                            style = MaterialTheme.typography.titleMedium,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = MaterialTheme.colorScheme.primary,
+                                                        )
+                                                    }
+                                                    HorizontalDivider(
+                                                        thickness = 0.5.dp,
+                                                        color = surfaces.subtleBorder.copy(alpha = 0.45f),
+                                                        modifier = Modifier.padding(start = 48.dp, end = 12.dp),
+                                                    )
+                                                }
+                                            }
+                                            items(
+                                                items = displayedEntries,
+                                                key = { it.path },
+                                                contentType = { if (it.isDirectory) "dir_row" else "file_row" },
+                                            ) { entry ->
+                                                BrowseSelectableRowSlot(
+                                                    entry = entry,
+                                                    precomputedMeta = precomputedMetaByPath[entry.path],
+                                                    isColumnCard = false,
+                                                    selectionStateFlow = selectionStateFlow,
+                                                    displayPrefs = displayPrefs,
+                                                    onToggleSelect = onToggleSelect,
+                                                    onEntryClick = onEntryClick,
+                                                    onMoreClick = { contextMenuTarget = it },
+                                                    onThumbnailLongClick = { quickLookTarget = it },
                                                 )
                                             }
-                                            HorizontalDivider(
-                                                thickness = 0.5.dp,
-                                                color = surfaces.subtleBorder.copy(alpha = 0.45f),
-                                                modifier = Modifier.padding(start = 48.dp, end = 12.dp),
-                                            )
                                         }
-                                    }
-                                    items(
-                                        items = displayedEntries,
-                                        key = { it.path },
-                                        contentType = { if (it.isDirectory) "dir_row" else "file_row" },
-                                    ) { entry ->
-                                        BrowseSelectableRowSlot(
-                                            entry = entry,
-                                            precomputedMeta = precomputedMetaByPath[entry.path],
-                                            isColumnCard = false,
-                                            selectionStateFlow = selectionStateFlow,
-                                            displayPrefs = displayPrefs,
-                                            onToggleSelect = onToggleSelect,
-                                            onEntryClick = onEntryClick,
-                                            onMoreClick = { contextMenuTarget = it },
-                                            onThumbnailLongClick = { quickLookTarget = it },
+                                        NexoVerticalScrollbar(
+                                            state = lazyListState,
+                                            enableFastScroll = displayPrefs.enableFastScroll,
+                                            sectionLabelProvider = sectionLabelProvider,
+                                            modifier = Modifier.padding(top = toolbarFullHeightDp),
                                         )
                                     }
                                 }
-                                NexoVerticalScrollbar(
-                                    state = lazyListState,
-                                    enableFastScroll = displayPrefs.enableFastScroll,
+                            }
+                        }
+
+                        // Collapsible toolbar overlay: updates heightOffsetLimit from placeable.height directly (zero feedback loop)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .align(Alignment.TopCenter)
+                                .clipToBounds()
+                                .layout { measurable, constraints ->
+                                    val placeable = measurable.measure(constraints)
+                                    if (placeable.height > 0 && toolbarFullHeightPx != placeable.height) {
+                                        toolbarFullHeightPx = placeable.height
+                                    }
+                                    val targetLimit = -placeable.height.toFloat()
+                                    if (placeable.height > 0 && toolbarScrollBehavior.state.heightOffsetLimit != targetLimit) {
+                                        toolbarScrollBehavior.state.heightOffsetLimit = targetLimit
+                                    }
+                                    val offset = toolbarScrollBehavior.state.heightOffset.coerceIn(targetLimit, 0f)
+                                    val visibleHeight = (placeable.height + offset).roundToInt().coerceIn(0, placeable.height)
+                                    layout(placeable.width, visibleHeight) {
+                                        placeable.placeRelative(0, offset.roundToInt())
+                                    }
+                                }
+                                .graphicsLayer {
+                                    alpha = (1f - toolbarScrollBehavior.state.collapsedFraction).coerceIn(0f, 1f)
+                                }
+                                .background(MaterialTheme.colorScheme.background),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box {
+                                    val activeSortLabel = sortFieldLabel(displayPrefs.sortSpec.primary)
+                                    ToolbarPill(
+                                        icon = Icons.AutoMirrored.Rounded.Sort,
+                                        label = "${stringResource(R.string.browse_sort)} · $activeSortLabel",
+                                        trailingIcon = if (displayPrefs.sortSpec.direction == SortDirection.ASC) {
+                                            Icons.Rounded.ArrowUpward
+                                        } else {
+                                            Icons.Rounded.ArrowDownward
+                                        },
+                                        active = false,
+                                        onClick = { showSortMenu = true },
+                                        modifier = Modifier.testTag("browse_sort_pill"),
+                                    )
+                                    DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                                        SortField.entries.forEach { field ->
+                                            val selected = displayPrefs.sortSpec.primary == field
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = sortFieldLabel(field),
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                    )
+                                                },
+                                                trailingIcon = if (selected) {
+                                                    {
+                                                        Icon(
+                                                            imageVector = if (displayPrefs.sortSpec.direction == SortDirection.ASC) {
+                                                                Icons.Rounded.ArrowUpward
+                                                            } else {
+                                                                Icons.Rounded.ArrowDownward
+                                                            },
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(16.dp),
+                                                        )
+                                                    }
+                                                } else null,
+                                                onClick = {
+                                                    val dir = if (selected && displayPrefs.sortSpec.direction == SortDirection.ASC) {
+                                                        SortDirection.DESC
+                                                    } else {
+                                                        SortDirection.ASC
+                                                    }
+                                                    onChangeSort(displayPrefs.sortSpec.copy(primary = field, direction = dir))
+                                                    showSortMenu = false
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Box {
+                                    val viewIcon = when (displayPrefs.viewMode) {
+                                        ViewMode.DETAILS -> Icons.AutoMirrored.Rounded.ViewList
+                                        ViewMode.GRID -> Icons.Rounded.GridView
+                                        ViewMode.COLUMNS -> Icons.Rounded.ViewColumn
+                                    }
+                                    val viewLabel = when (displayPrefs.viewMode) {
+                                        ViewMode.DETAILS -> stringResource(R.string.browse_view_list)
+                                        ViewMode.GRID -> stringResource(R.string.browse_view_grid)
+                                        ViewMode.COLUMNS -> stringResource(R.string.browse_view_columns)
+                                    }
+                                    ToolbarPill(
+                                        icon = viewIcon,
+                                        label = viewLabel,
+                                        trailingIcon = Icons.Rounded.KeyboardArrowDown,
+                                        active = false,
+                                        onClick = { showViewMenu = true },
+                                        modifier = Modifier.testTag("toggle_view_mode_button"),
+                                    )
+                                    DropdownMenu(expanded = showViewMenu, onDismissRequest = { showViewMenu = false }) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.browse_view_list)) },
+                                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ViewList, contentDescription = null) },
+                                            onClick = {
+                                                showViewMenu = false
+                                                onChangeViewMode(ViewMode.DETAILS)
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.browse_view_grid)) },
+                                            leadingIcon = { Icon(Icons.Rounded.GridView, contentDescription = null) },
+                                            onClick = {
+                                                showViewMenu = false
+                                                onChangeViewMode(ViewMode.GRID)
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.browse_view_columns)) },
+                                            leadingIcon = { Icon(Icons.Rounded.ViewColumn, contentDescription = null) },
+                                            onClick = {
+                                                showViewMenu = false
+                                                onChangeViewMode(ViewMode.COLUMNS)
+                                            },
+                                        )
+                                        HorizontalDivider(thickness = 0.5.dp, color = surfaces.subtleBorder)
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.browse_show_folder_sizes)) },
+                                            trailingIcon = if (displayPrefs.showFolderSizes) {
+                                                { Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                                            } else null,
+                                            onClick = {
+                                                showViewMenu = false
+                                                onToggleShowFolderSizes()
+                                            },
+                                        )
+                                    }
+                                }
+
+                                ToolbarPill(
+                                    icon = if (displayPrefs.showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                                    label = stringResource(R.string.browse_hidden),
+                                    active = displayPrefs.showHidden,
+                                    onClick = onToggleHidden,
+                                    modifier = Modifier.testTag("browse_hidden_pill"),
                                 )
+
+                                if (listState.entries.isNotEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.browse_items_count, listState.entries.size),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 4.dp),
+                                    )
+                                }
+                            }
+                            HorizontalDivider(thickness = 0.5.dp, color = surfaces.subtleBorder.copy(alpha = 0.7f))
+                        }
+
+                        // Scroll-to-top floating mini pill when scrolled deep into folder
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = showScrollToTop,
+                            enter = fadeIn() + scaleIn(initialScale = 0.85f),
+                            exit = fadeOut() + scaleOut(targetScale = 0.85f),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 20.dp),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = surfaces.panelElevated,
+                                shadowElevation = 4.dp,
+                                border = BorderStroke(1.dp, surfaces.subtleBorder),
+                                onClick = {
+                                    scrollScope.launch {
+                                        toolbarScrollBehavior.state.heightOffset = 0f
+                                        if (displayPrefs.viewMode == ViewMode.DETAILS) {
+                                            lazyListState.animateScrollToItem(0)
+                                        } else {
+                                            lazyGridState.animateScrollToItem(0)
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("browse_scroll_to_top"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ArrowUpward,
+                                        contentDescription = stringResource(R.string.browse_scroll_to_top),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.browse_scroll_to_top),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
                             }
                         }
                     }
-                }
 
                 if (listState.dualPaneEnabled) {
                     HorizontalDivider(thickness = 1.dp, color = surfaces.subtleBorder)

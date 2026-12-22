@@ -1,6 +1,7 @@
 package com.nexo.filemanager.nativecore
 
 import com.nexo.filemanager.core.search.SearchQueryParser
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -42,9 +43,11 @@ data class RecursiveStats(
 )
 
 /**
- * JNI bridge to C++ native core with automatic JVM/Kotlin fallback
- * when running on Robolectric JVM or containers without compiled .so binaries
- * or when specific native symbols are missing.
+ * JNI bridge to the C++ native core (`libnexo_native.so`).
+ *
+ * Release builds (`BuildConfig.DEBUG == false`) strictly require the native library
+ * and fail fast with [UnsatisfiedLinkError] instead of falling back to Kotlin/JVM.
+ * Fallback to Kotlin/JVM is allowed only in debug/unit-test builds.
  */
 object NativeCore {
     private const val DEFAULT_BUFFER_BYTES = 512 * 1024
@@ -58,6 +61,32 @@ object NativeCore {
     var isNativeLoaded: Boolean = false
         private set
 
+    @Volatile
+    private var nativeLoadError: Throwable? = null
+
+    /**
+     * Test-only hook to exercise release fail-fast behavior from debug unit tests.
+     * Ignored unconditionally when [BuildConfig.DEBUG] is false.
+     */
+    @Volatile
+    internal var allowFallbackInDebugOverride: Boolean? = null
+
+    internal fun isFallbackAllowed(): Boolean =
+        BuildConfig.DEBUG && (allowFallbackInDebugOverride ?: true)
+
+    private fun throwNativeUnavailable(
+        operation: String,
+        cause: Throwable? = nativeLoadError,
+    ): Nothing {
+        val error = UnsatisfiedLinkError(
+            "Native library libnexo_native.so is required in release builds for $operation"
+        )
+        if (cause != null) {
+            error.initCause(cause)
+        }
+        throw error
+    }
+
     private val threadLocalBuffer: ThreadLocal<ByteBuffer> = ThreadLocal.withInitial {
         ByteBuffer.allocateDirect(DEFAULT_BUFFER_BYTES).order(ByteOrder.LITTLE_ENDIAN)
     }
@@ -65,8 +94,10 @@ object NativeCore {
     init {
         isNativeLoaded = try {
             System.loadLibrary("nexo_native")
+            nativeLoadError = null
             true
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            nativeLoadError = t
             false
         }
     }
@@ -129,28 +160,35 @@ object NativeCore {
         eagerStat: Boolean = true,
         bufferCapacityBytes: Int = DEFAULT_BUFFER_BYTES,
     ): List<ScannedNativeEntry> {
-        if (isNativeLoaded) {
-            val res = try {
-                var buffer = if (bufferCapacityBytes == DEFAULT_BUFFER_BYTES) {
-                    threadLocalBuffer.get()!!
-                } else {
-                    ByteBuffer.allocateDirect(bufferCapacityBytes).order(ByteOrder.LITTLE_ENDIAN)
-                }
-                var count = nativeScanDirectoryToBuffer(dirPath, includeHidden, eagerStat, buffer)
-                while (count == -100 && buffer.capacity() < MAX_SINGLE_DIR_BUFFER_BYTES) {
-                    val nextCap = (buffer.capacity() * 2).coerceAtMost(MAX_SINGLE_DIR_BUFFER_BYTES)
-                    buffer = ByteBuffer.allocateDirect(nextCap).order(ByteOrder.LITTLE_ENDIAN)
-                    count = nativeScanDirectoryToBuffer(dirPath, includeHidden, eagerStat, buffer)
-                }
-                if (count >= 0) decodeBuffer(buffer, count) else null
-            } catch (_: UnsatisfiedLinkError) {
-                null
-            } catch (_: Throwable) {
-                null
-            }
-            if (res != null) return res
+        if (!isNativeLoaded) {
+            if (!isFallbackAllowed()) throwNativeUnavailable("scanDirectory")
+            return fallbackScanDirectory(dirPath, includeHidden)
         }
-        return fallbackScanDirectory(dirPath, includeHidden)
+        val res = try {
+            var buffer = if (bufferCapacityBytes == DEFAULT_BUFFER_BYTES) {
+                threadLocalBuffer.get()!!
+            } else {
+                ByteBuffer.allocateDirect(bufferCapacityBytes).order(ByteOrder.LITTLE_ENDIAN)
+            }
+            var count = nativeScanDirectoryToBuffer(dirPath, includeHidden, eagerStat, buffer)
+            while (count == -100 && buffer.capacity() < MAX_SINGLE_DIR_BUFFER_BYTES) {
+                val nextCap = (buffer.capacity() * 2).coerceAtMost(MAX_SINGLE_DIR_BUFFER_BYTES)
+                buffer = ByteBuffer.allocateDirect(nextCap).order(ByteOrder.LITTLE_ENDIAN)
+                count = nativeScanDirectoryToBuffer(dirPath, includeHidden, eagerStat, buffer)
+            }
+            when {
+                count >= 0 -> decodeBuffer(buffer, count)
+                count == -4 && !isFallbackAllowed() -> emptyList() // opendir failed (missing/unreadable dir)
+                !isFallbackAllowed() -> throw IllegalStateException(
+                    "nativeScanDirectoryToBuffer failed with code $count for $dirPath"
+                )
+                else -> null
+            }
+        } catch (t: Throwable) {
+            if (!isFallbackAllowed()) throw t
+            null
+        }
+        return res ?: fallbackScanDirectory(dirPath, includeHidden)
     }
 
     suspend fun scanTreeToChannel(
@@ -163,52 +201,72 @@ object NativeCore {
         onPauseCheck: suspend () -> Unit = {},
         workerThreads: Int = 0,
     ) {
-        if (isNativeLoaded) {
-            val success = try {
-                val knownPaths = knownDirMtimes.keys.toTypedArray()
-                val knownTimes = LongArray(knownPaths.size) { idx -> knownDirMtimes[knownPaths[idx]] ?: 0L }
-                val handle = nativeStartTreeScan(
-                    rootPath = rootPath,
-                    includeHidden = includeHidden,
-                    skipAndroidDir = skipAndroidDir,
-                    excludedPrefixes = excludedPrefixes.toTypedArray(),
-                    knownDirPaths = knownPaths,
-                    knownDirMtimes = knownTimes,
-                    threadCount = workerThreads,
-                )
-                if (handle != 0L) {
-                    val buffer = ByteBuffer.allocateDirect(DEFAULT_BUFFER_BYTES).order(ByteOrder.LITTLE_ENDIAN)
-                    try {
-                        while (true) {
-                            onPauseCheck()
-                            val res = nativePollTreeChunk(handle, buffer, 50)
-                            when {
-                                res > 0 -> {
-                                    val blocks = decodeTreeChunk(buffer)
-                                    if (blocks.isNotEmpty()) {
-                                        outChannel.send(blocks)
-                                    }
+        if (!isNativeLoaded) {
+            if (!isFallbackAllowed()) throwNativeUnavailable("scanTreeToChannel")
+            fallbackScanTreeToChannel(
+                rootPath = rootPath,
+                includeHidden = includeHidden,
+                skipAndroidDir = skipAndroidDir,
+                excludedPrefixes = excludedPrefixes,
+                knownDirMtimes = knownDirMtimes,
+                outChannel = outChannel,
+                onPauseCheck = onPauseCheck,
+                workerCount = if (workerThreads > 0) workerThreads else 4,
+            )
+            return
+        }
+
+        val success = try {
+            val knownPaths = knownDirMtimes.keys.toTypedArray()
+            val knownTimes = LongArray(knownPaths.size) { idx -> knownDirMtimes[knownPaths[idx]] ?: 0L }
+            val handle = nativeStartTreeScan(
+                rootPath = rootPath,
+                includeHidden = includeHidden,
+                skipAndroidDir = skipAndroidDir,
+                excludedPrefixes = excludedPrefixes.toTypedArray(),
+                knownDirPaths = knownPaths,
+                knownDirMtimes = knownTimes,
+                threadCount = workerThreads,
+            )
+            if (handle != 0L) {
+                val buffer = ByteBuffer.allocateDirect(DEFAULT_BUFFER_BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                try {
+                    while (true) {
+                        onPauseCheck()
+                        val res = nativePollTreeChunk(handle, buffer, 50)
+                        when {
+                            res > 0 -> {
+                                val blocks = decodeTreeChunk(buffer)
+                                if (blocks.isNotEmpty()) {
+                                    outChannel.send(blocks)
                                 }
-                                res == -1 -> continue
-                                res <= 0 -> break
                             }
-                        }
-                    } finally {
-                        try {
-                            nativeCancelTreeScan(handle)
-                            nativeCloseTreeScan(handle)
-                        } catch (_: UnsatisfiedLinkError) {
+                            res == -1 -> continue
+                            res <= 0 -> break
                         }
                     }
-                    true
-                } else false
-            } catch (_: UnsatisfiedLinkError) {
-                false
-            } catch (_: Throwable) {
+                } finally {
+                    try {
+                        nativeCancelTreeScan(handle)
+                        nativeCloseTreeScan(handle)
+                    } catch (t: UnsatisfiedLinkError) {
+                        if (!isFallbackAllowed()) throw t
+                    }
+                }
+                true
+            } else {
+                if (!isFallbackAllowed()) {
+                    throw IllegalStateException("nativeStartTreeScan returned null handle for $rootPath")
+                }
                 false
             }
-            if (success) return
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            if (!isFallbackAllowed()) throw t
+            false
         }
+        if (success) return
 
         fallbackScanTreeToChannel(
             rootPath = rootPath,
@@ -223,31 +281,29 @@ object NativeCore {
     }
 
     fun fastHash64(filePath: String, maxBytes: Long = 256 * 1024L): Long {
-        if (isNativeLoaded) {
-            val res = try {
-                nativeFastHash64(filePath, maxBytes)
-            } catch (_: UnsatisfiedLinkError) {
-                null
-            } catch (_: Throwable) {
-                null
-            }
-            if (res != null) return res
+        if (!isNativeLoaded) {
+            if (!isFallbackAllowed()) throwNativeUnavailable("fastHash64")
+            return fallbackXxh64(filePath, maxBytes)
         }
-        return fallbackXxh64(filePath, maxBytes)
+        return try {
+            nativeFastHash64(filePath, maxBytes)
+        } catch (t: Throwable) {
+            if (!isFallbackAllowed()) throw t
+            fallbackXxh64(filePath, maxBytes)
+        }
     }
 
     fun headTailHash64(filePath: String, sampleBytes: Long = 16 * 1024L): Long {
-        if (isNativeLoaded) {
-            val res = try {
-                nativeHeadTailHash64(filePath, sampleBytes)
-            } catch (_: UnsatisfiedLinkError) {
-                null
-            } catch (_: Throwable) {
-                null
-            }
-            if (res != null) return res
+        if (!isNativeLoaded) {
+            if (!isFallbackAllowed()) throwNativeUnavailable("headTailHash64")
+            return fallbackHeadTailXxh64(filePath, sampleBytes)
         }
-        return fallbackHeadTailXxh64(filePath, sampleBytes)
+        return try {
+            nativeHeadTailHash64(filePath, sampleBytes)
+        } catch (t: Throwable) {
+            if (!isFallbackAllowed()) throw t
+            fallbackHeadTailXxh64(filePath, sampleBytes)
+        }
     }
 
     suspend fun hashBatch(
@@ -257,17 +313,28 @@ object NativeCore {
         workerThreads: Int = 0,
     ): LongArray {
         if (paths.isEmpty()) return LongArray(0)
-        if (isNativeLoaded) {
-            val res = try {
-                nativeHashBatch(paths.toTypedArray(), mode, param, workerThreads)
-            } catch (_: UnsatisfiedLinkError) {
-                null
-            } catch (_: Throwable) {
+        if (!isNativeLoaded) {
+            if (!isFallbackAllowed()) throwNativeUnavailable("hashBatch")
+            return fallbackHashBatch(paths, mode, param, workerThreads)
+        }
+        val res = try {
+            val nativeRes = nativeHashBatch(paths.toTypedArray(), mode, param, workerThreads)
+            if (nativeRes.size == paths.size) {
+                nativeRes
+            } else if (!isFallbackAllowed()) {
+                throw IllegalStateException(
+                    "nativeHashBatch returned ${nativeRes.size} results for ${paths.size} paths"
+                )
+            } else {
                 null
             }
-            if (res != null && res.size == paths.size) return res
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            if (!isFallbackAllowed()) throw t
+            null
         }
-        return fallbackHashBatch(paths, mode, param, workerThreads)
+        return res ?: fallbackHashBatch(paths, mode, param, workerThreads)
     }
 
     fun fuzzyScoreBatch(
@@ -279,95 +346,112 @@ object NativeCore {
         if (count == 0) return IntArray(0)
         if (lowerTerms.isEmpty()) return IntArray(count) { Int.MIN_VALUE }
 
-        if (isNativeLoaded) {
-            val nativeScores = try {
-                var totalBytes = 0
-                val utf8Names = ArrayList<ByteArray>(count)
-                for (i in 0 until count) {
-                    val bytes = names[i].toByteArray(Charsets.UTF_8)
-                    utf8Names.add(bytes)
-                    totalBytes += bytes.size
-                }
-                if (totalBytes > 0) {
-                    val buf = ByteBuffer.allocateDirect(totalBytes).order(ByteOrder.LITTLE_ENDIAN)
-                    val offsets = IntArray(count)
-                    val lengths = IntArray(count)
-                    var cursor = 0
-                    for (i in 0 until count) {
-                        val b = utf8Names[i]
-                        offsets[i] = cursor
-                        lengths[i] = b.size
-                        buf.put(b)
-                        cursor += b.size
-                    }
-                    buf.rewind()
-                    val out = IntArray(count) { Int.MIN_VALUE }
-                    val rc = nativeFuzzyScoreBatch(buf, offsets, lengths, lowerTerms.toTypedArray(), out)
-                    if (rc >= 0) out else null
-                } else {
-                    null
-                }
-            } catch (_: UnsatisfiedLinkError) {
-                null
-            } catch (_: Throwable) {
-                null
-            }
-            if (nativeScores != null) return nativeScores
+        if (!isNativeLoaded) {
+            if (!isFallbackAllowed()) throwNativeUnavailable("fuzzyScoreBatch")
+            return fallbackFuzzyScoreBatch(names, lowerTerms, namesLowerHint)
         }
 
-        return IntArray(count) { idx ->
-            val name = names[idx]
-            val lower = if (namesLowerHint != null && idx < namesLowerHint.size) {
-                namesLowerHint[idx]
-            } else {
-                name.lowercase(Locale.ROOT)
+        val nativeScores = try {
+            var totalBytes = 0
+            val utf8Names = ArrayList<ByteArray>(count)
+            for (i in 0 until count) {
+                val bytes = names[i].toByteArray(Charsets.UTF_8)
+                utf8Names.add(bytes)
+                totalBytes += bytes.size
             }
-            SearchQueryParser.fuzzySubsequenceScoreLowered(name, lower, lowerTerms) ?: Int.MIN_VALUE
+            if (totalBytes == 0) {
+                IntArray(count) { Int.MIN_VALUE }
+            } else {
+                val buf = ByteBuffer.allocateDirect(totalBytes).order(ByteOrder.LITTLE_ENDIAN)
+                val offsets = IntArray(count)
+                val lengths = IntArray(count)
+                var cursor = 0
+                for (i in 0 until count) {
+                    val b = utf8Names[i]
+                    offsets[i] = cursor
+                    lengths[i] = b.size
+                    buf.put(b)
+                    cursor += b.size
+                }
+                buf.rewind()
+                val out = IntArray(count) { Int.MIN_VALUE }
+                val rc = nativeFuzzyScoreBatch(buf, offsets, lengths, lowerTerms.toTypedArray(), out)
+                when {
+                    rc >= 0 -> out
+                    !isFallbackAllowed() -> throw IllegalStateException(
+                        "nativeFuzzyScoreBatch failed with code $rc"
+                    )
+                    else -> null
+                }
+            }
+        } catch (t: Throwable) {
+            if (!isFallbackAllowed()) throw t
+            null
         }
+        return nativeScores ?: fallbackFuzzyScoreBatch(names, lowerTerms, namesLowerHint)
+    }
+
+    private fun fallbackFuzzyScoreBatch(
+        names: List<String>,
+        lowerTerms: List<String>,
+        namesLowerHint: List<String>?,
+    ): IntArray = IntArray(names.size) { idx ->
+        val name = names[idx]
+        val lower = if (namesLowerHint != null && idx < namesLowerHint.size) {
+            namesLowerHint[idx]
+        } else {
+            name.lowercase(Locale.ROOT)
+        }
+        SearchQueryParser.fuzzySubsequenceScoreLowered(name, lower, lowerTerms) ?: Int.MIN_VALUE
     }
 
     fun isLikelyBinary(filePath: String, probeBytes: Int = 8192): Boolean {
-        if (isNativeLoaded) {
-            val res = try {
-                nativeIsLikelyBinary(filePath, probeBytes)
-            } catch (_: UnsatisfiedLinkError) {
-                null
-            } catch (_: Throwable) {
-                null
-            }
-            if (res != null) return res
+        if (!isNativeLoaded) {
+            if (!isFallbackAllowed()) throwNativeUnavailable("isLikelyBinary")
+            return fallbackIsLikelyBinary(filePath, probeBytes)
         }
-        return fallbackIsLikelyBinary(filePath, probeBytes)
+        return try {
+            nativeIsLikelyBinary(filePath, probeBytes)
+        } catch (t: Throwable) {
+            if (!isFallbackAllowed()) throw t
+            fallbackIsLikelyBinary(filePath, probeBytes)
+        }
     }
 
     fun computeRecursiveStats(rootPath: String, includeHidden: Boolean = true): RecursiveStats {
-        if (isNativeLoaded) {
-            val arr = try {
-                nativeComputeRecursiveStats(rootPath, includeHidden)
-            } catch (_: UnsatisfiedLinkError) {
-                null
-            } catch (_: Throwable) {
-                null
-            }
-            if (arr != null && arr.size >= 3) {
-                return RecursiveStats(arr[0], arr[1], arr[2])
-            }
+        if (!isNativeLoaded) {
+            if (!isFallbackAllowed()) throwNativeUnavailable("computeRecursiveStats")
+            return fallbackComputeRecursiveStats(rootPath, includeHidden)
         }
-        return fallbackComputeRecursiveStats(rootPath, includeHidden)
+        val stats = try {
+            val arr = nativeComputeRecursiveStats(rootPath, includeHidden)
+            if (arr.size >= 3) {
+                RecursiveStats(arr[0], arr[1], arr[2])
+            } else if (!isFallbackAllowed()) {
+                throw IllegalStateException(
+                    "nativeComputeRecursiveStats returned ${arr.size} elements"
+                )
+            } else {
+                null
+            }
+        } catch (t: Throwable) {
+            if (!isFallbackAllowed()) throw t
+            null
+        }
+        return stats ?: fallbackComputeRecursiveStats(rootPath, includeHidden)
     }
 
     fun getPosixMode(filePath: String): Int {
-        if (isNativeLoaded) {
-            val res = try {
-                nativeGetPosixMode(filePath)
-            } catch (_: UnsatisfiedLinkError) {
-                null
-            } catch (_: Throwable) {
-                null
-            }
-            if (res != null) return res
+        if (!isNativeLoaded) {
+            if (!isFallbackAllowed()) throwNativeUnavailable("getPosixMode")
+            return fallbackPosixMode(filePath)
         }
-        return fallbackPosixMode(filePath)
+        return try {
+            nativeGetPosixMode(filePath)
+        } catch (t: Throwable) {
+            if (!isFallbackAllowed()) throw t
+            fallbackPosixMode(filePath)
+        }
     }
 
     internal fun decodeBuffer(buffer: ByteBuffer, expectedCount: Int): List<ScannedNativeEntry> {

@@ -3,34 +3,50 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "3.1.1",
-    "versionCode": 31100,
+    "versionName": "3.1.2",
+    "versionCode": 31200,
     "minimumSupportedVersionCode": 10000,
-    "releaseDate": "2026-12-15",
-    "tag": "v3.1.1",
+    "releaseDate": "2026-12-22",
+    "tag": "v3.1.2",
     "status": "released",
-    "apkName": "nexo-file-stable-3.1.1.apk",
+    "apkName": "nexo-file-stable-3.1.2.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 3.1.1: Nâng cấp phiên bản hệ thống, tối ưu hóa toàn diện UI Modularization và độ ổn định release build.",
-      "en": "Release 3.1.1: System version bump, optimized UI Modularization and release build stability."
+      "vi": "Phiên bản 3.1.2: Bổ sung đầy đủ font tiếng Việt đa độ đậm (Plus Jakarta Sans 400–700, JetBrains Mono 400–500), đại tu độ tương phản và icon thư mục two-tone (Modern/Classic/Minimal), tối ưu mượt cuộn 120Hz (overlay toolbar, zero-recomposition scrollbar & thumbnail, prefetch theo fling, metadata tăng dần), thêm nút cuộn về đầu trang & smart section bubble, đồng thời hoàn thiện đồng bộ JNI XXH64/fuzzy & fail-fast release ở :native.",
+      "en": "Release 3.1.2: Full multi-weight Vietnamese fonts (Plus Jakarta Sans 400–700, JetBrains Mono 400–500), sharper contrast and two-tone smart folder icons (Modern/Classic/Minimal), 120Hz scroll optimizations (overlay toolbar, zero-recomposition scrollbar & thumbnails, fling-aware prefetch, incremental metadata), scroll-to-top pill & smart section bubble, plus :native XXH64/fuzzy JNI parity and release fail-fast."
     }
   },
   "beta": {
-    "versionName": "3.2.1-beta.1",
-    "versionCode": 32101,
+    "versionName": "3.2.2-beta.1",
+    "versionCode": 32201,
     "minimumSupportedVersionCode": 10000,
-    "releaseDate": "2026-12-15",
-    "tag": "v3.2.1-beta.1",
+    "releaseDate": "2026-12-22",
+    "tag": "v3.2.2-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-3.2.1-beta.1.apk",
+    "apkName": "nexo-file-beta-3.2.2-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 3.2.1-beta.1: Đồng bộ kênh beta với 3.1.1, nâng cao hiệu năng SQLite v3 và Native C++ batching.",
-      "en": "Beta 3.2.1-beta.1: Syncing beta channel with 3.1.1, enhancing SQLite v3 and Native C++ batching performance."
+      "vi": "Bản thử nghiệm 3.2.2-beta.1: Đồng bộ kênh beta với 3.1.2 — nâng cấp font tiếng Việt đa độ đậm, icon two-tone & tuỳ chọn Icon Style, tối ưu cuộn mượt 120Hz, Baseline Profile multi-fling và chuẩn hoá JNI :native.",
+      "en": "Beta 3.2.2-beta.1: Syncing beta channel with 3.1.2 — full multi-weight Vietnamese fonts, two-tone smart icons & Icon Style selector, 120Hz scroll optimizations, multi-fling Baseline Profile, and :native JNI parity."
     }
   },
   "history": [
+    {
+      "channel": "stable",
+      "versionName": "3.1.2",
+      "versionCode": 31200,
+      "releaseDate": "2026-12-22",
+      "tag": "v3.1.2",
+      "notes": "Full multi-weight Vietnamese fonts (Plus Jakarta Sans 400–700, JetBrains Mono 400–500), sharper contrast, two-tone smart folder icons (Modern/Classic/Minimal), 120Hz scroll optimizations (overlay toolbar, zero-recomposition scrollbar & thumbnails, fling-aware prefetch, incremental metadata), scroll-to-top pill & section bubble, and :native XXH64/fuzzy JNI parity with release fail-fast."
+    },
+    {
+      "channel": "beta",
+      "versionName": "3.2.2-beta.1",
+      "versionCode": 32201,
+      "releaseDate": "2026-12-22",
+      "tag": "v3.2.2-beta.1",
+      "notes": "Beta 3.2.2-beta.1 syncing beta channel with 3.1.2: multi-weight Vietnamese fonts, two-tone smart icons & Icon Style selector, 120Hz scroll optimizations, multi-fling Baseline Profile, and :native JNI parity."
+    },
     {
       "channel": "stable",
       "versionName": "3.1.1",

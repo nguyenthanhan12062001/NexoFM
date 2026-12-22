@@ -238,8 +238,8 @@ fun NexoFileRow(
     }
     val metaStyle = when (model.fontSize) {
         "Small" -> MaterialTheme.typography.labelSmall
-        "Large" -> MaterialTheme.typography.bodySmall
-        else -> MaterialTheme.typography.labelSmall
+        "Large" -> MaterialTheme.typography.bodyMedium
+        else -> MaterialTheme.typography.bodySmall
     }
 
     val metadataText = model.precomputedMeta ?: run {
@@ -547,7 +547,7 @@ fun NexoGridTile(
                 } else {
                     ByteSizeFormatter.format(entry.sizeBytes)
                 },
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )

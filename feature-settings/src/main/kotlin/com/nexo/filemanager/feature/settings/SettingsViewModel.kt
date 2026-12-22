@@ -83,6 +83,19 @@ class SettingsViewModel(
             is SettingsUiAction.RunDiagnosticsBenchmark -> launchIo { repository.runDiagnosticsBenchmark(action.preset) }
             is SettingsUiAction.ShareDiagnosticsReport -> repository.shareDiagnosticsReport(action.report)
             SettingsUiAction.LoadLicenses -> launchIo { repository.loadOpenSourceLicenses() }
+            is SettingsUiAction.ImportCustomFont -> {
+                viewModelScope.launch(dispatchers.io) {
+                    val feedback = repository.importCustomFont(action.slot, action.uriString)
+                    if (feedback != null) _events.emit(SettingsUiEvent.Feedback(feedback))
+                }
+            }
+            is SettingsUiAction.ClearCustomFontSlot -> launchIo { repository.clearCustomFontSlot(action.slot) }
+            SettingsUiAction.ResetCustomFont -> {
+                viewModelScope.launch(dispatchers.io) {
+                    val feedback = repository.resetCustomFont()
+                    if (feedback != null) _events.emit(SettingsUiEvent.Feedback(feedback))
+                }
+            }
         }
     }
 

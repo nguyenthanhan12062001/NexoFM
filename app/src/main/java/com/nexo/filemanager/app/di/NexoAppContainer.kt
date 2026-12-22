@@ -484,6 +484,14 @@ class NexoAppContainer(private val application: Application) {
                 mainViewModel.runDiagnosticsBenchmark(preset)
             override fun shareDiagnosticsReport(report: String) = mainViewModel.shareFile(report)
             override suspend fun loadOpenSourceLicenses() = mainViewModel.loadOpenSourceLicenses()
+            override suspend fun importCustomFont(
+                slot: com.nexo.filemanager.designsystem.theme.CustomFontSlot,
+                uriString: String,
+            ) = mainViewModel.importCustomFont(slot, uriString)
+            override suspend fun clearCustomFontSlot(
+                slot: com.nexo.filemanager.designsystem.theme.CustomFontSlot,
+            ) = mainViewModel.clearCustomFontSlot(slot)
+            override suspend fun resetCustomFont() = mainViewModel.resetCustomFont()
         }
 
     private fun createBrowseRepository(mainViewModel: NexoMainViewModel): BrowseRepository =

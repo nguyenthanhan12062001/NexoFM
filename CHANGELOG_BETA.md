@@ -10,3 +10,7 @@ _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `beta`
 - **Kênh:** `beta` · **Tag:** `v3.2.1-beta.1`
 - Beta 3.2.1-beta.1 syncing beta channel with 3.1.1, enhancing SQLite v3 and Native C++ batching performance.
 
+## 3.2.2-beta.1 (Code: 32201) — 2026-12-22
+- **Kênh:** `beta` · **Tag:** `v3.2.2-beta.1`
+- Beta 3.2.2-beta.1 syncing beta channel with 3.1.2: multi-weight Vietnamese fonts, two-tone smart icons & Icon Style selector, 120Hz scroll optimizations, multi-fling Baseline Profile, and :native JNI parity.
+

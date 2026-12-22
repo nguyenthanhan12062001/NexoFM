@@ -58,10 +58,18 @@ class BaselineProfileGenerator {
             device.wait(Until.hasObject(By.scrollable(true)), 3_000)
             device.findObject(By.scrollable(true))?.let { browseList ->
                 browseList.setGestureMargin(device.displayWidth / 5)
-                browseList.fling(Direction.DOWN)
-                device.waitForIdle()
-                browseList.fling(Direction.UP)
-                device.waitForIdle()
+                repeat(3) {
+                    browseList.fling(Direction.DOWN)
+                    device.waitForIdle()
+                }
+                repeat(2) {
+                    browseList.fling(Direction.UP)
+                    device.waitForIdle()
+                }
+                device.findObject(By.res("browse_scroll_to_top"))?.let { topBtn ->
+                    topBtn.click()
+                    device.waitForIdle()
+                }
             }
 
             // 3. Exercise ZIP / Archive browsing or view-mode dialogs if present on device.

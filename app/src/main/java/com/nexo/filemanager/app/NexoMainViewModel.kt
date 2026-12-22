@@ -639,6 +639,7 @@ class NexoMainViewModel(
             transparentAddButtons = prefs.transparentAddButtons,
             listItemSize = prefs.listItemSize,
             fontSize = prefs.fontSize,
+            customFontConfig = prefs.toCustomFontConfig(),
             backgroundStyle = prefs.backgroundStyle,
             customBackgroundPath = prefs.customBackgroundPath,
             enableAnimations = prefs.enableAnimations,
@@ -2450,6 +2451,7 @@ class NexoMainViewModel(
             }
             fileOps.trashRootDir.deleteRecursively()
             fileOps.externalTrashRootDir?.deleteRecursively()
+            runCatching { com.nexo.filemanager.app.prefs.CustomFontStorage.clearAllFonts(context) }
             prefsRepo.clearAll(preserveVaultAndLock = !includeSafeVault)
             if (includeSafeVault) {
                 _isAppLocked.value = false
@@ -2544,6 +2546,60 @@ class NexoMainViewModel(
     fun setTransparentAddButtons(v: Boolean) { viewModelScope.launch { prefsRepo.setTransparentAddButtons(v) } }
     fun setListItemSize(v: String) { viewModelScope.launch { prefsRepo.setListItemSize(v) } }
     fun setFontSize(v: String) { viewModelScope.launch { prefsRepo.setFontSize(v) } }
+    suspend fun importCustomFont(
+        slot: com.nexo.filemanager.designsystem.theme.CustomFontSlot,
+        uriString: String,
+    ): com.nexo.filemanager.designsystem.text.UiText = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val uri = runCatching { Uri.parse(uriString) }.getOrNull()
+            ?: return@withContext com.nexo.filemanager.designsystem.text.UiText.StringResource(
+                DesignR.string.settings_font_error_invalid,
+            )
+        val currentConfig = appPrefs.value.toCustomFontConfig()
+        val oldSlotPath = currentConfig.pathFor(slot)
+        when (
+            val result = com.nexo.filemanager.app.prefs.CustomFontStorage.importFromUri(
+                context = context,
+                uri = uri,
+                slot = slot,
+                oldSlotPath = oldSlotPath,
+            )
+        ) {
+            is com.nexo.filemanager.app.prefs.CustomFontImportResult.Success -> {
+                prefsRepo.saveCustomFontSlot(
+                    slot = slot,
+                    filePath = result.filePath,
+                    displayName = if (slot == com.nexo.filemanager.designsystem.theme.CustomFontSlot.REGULAR) result.displayName else null,
+                    isVariableWeight = if (slot == com.nexo.filemanager.designsystem.theme.CustomFontSlot.REGULAR) result.isVariableWeight else null,
+                )
+                com.nexo.filemanager.designsystem.text.UiText.StringResource(
+                    DesignR.string.settings_font_import_success,
+                    result.displayName,
+                )
+            }
+            com.nexo.filemanager.app.prefs.CustomFontImportResult.TooLarge ->
+                com.nexo.filemanager.designsystem.text.UiText.StringResource(DesignR.string.settings_font_error_too_large)
+            com.nexo.filemanager.app.prefs.CustomFontImportResult.InvalidFormat ->
+                com.nexo.filemanager.designsystem.text.UiText.StringResource(DesignR.string.settings_font_error_invalid)
+            com.nexo.filemanager.app.prefs.CustomFontImportResult.IoError ->
+                com.nexo.filemanager.designsystem.text.UiText.StringResource(DesignR.string.settings_font_error_io)
+        }
+    }
+    suspend fun clearCustomFontSlot(slot: com.nexo.filemanager.designsystem.theme.CustomFontSlot) {
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val currentPath = appPrefs.value.toCustomFontConfig().pathFor(slot)
+            if (slot == com.nexo.filemanager.designsystem.theme.CustomFontSlot.REGULAR) {
+                com.nexo.filemanager.app.prefs.CustomFontStorage.clearAllFonts(context)
+            } else {
+                com.nexo.filemanager.app.prefs.CustomFontStorage.deleteOwnedFile(context, currentPath)
+            }
+            prefsRepo.clearCustomFontSlot(slot)
+        }
+    }
+    suspend fun resetCustomFont(): com.nexo.filemanager.designsystem.text.UiText = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        com.nexo.filemanager.app.prefs.CustomFontStorage.clearAllFonts(context)
+        prefsRepo.resetCustomFont()
+        com.nexo.filemanager.designsystem.text.UiText.StringResource(DesignR.string.settings_font_reset_success)
+    }
     fun setBackgroundStyle(v: String) { viewModelScope.launch { prefsRepo.setBackgroundStyle(v) } }
     fun setEnableAnimations(v: Boolean) { viewModelScope.launch { prefsRepo.setEnableAnimations(v) } }
     fun setEnableFastScroll(v: Boolean) { viewModelScope.launch { prefsRepo.setEnableFastScroll(v) } }

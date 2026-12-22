@@ -917,4 +917,38 @@
     <string name="diag_preset_stress">Stress (100k)</string>
     <string name="diag_ops_metrics">Batch, Fuzzy, Hash &amp; Quick Look</string>
     <string name="diag_preset_hint">Quick runs 10k entries (~1s). Stress benchmarks a full 100k multi-folder tree, p50/p95, deep pagination, batch trash, fuzzy 20k, and XXH64 MB/s.</string>
+    <string name="browse_scroll_to_top">Top</string>
+    <string name="settings_icon_style">Icon Style</string>
+    <string name="settings_icon_style_modern">Modern Solid</string>
+    <string name="settings_icon_style_classic">Classic Z</string>
+    <string name="settings_icon_style_minimal">Minimal Tinted</string>
+
+    <!-- Custom Typography -->
+    <string name="settings_sec_typography">Typography</string>
+    <string name="settings_app_font">App font</string>
+    <string name="settings_app_font_default">Plus Jakarta Sans (Default)</string>
+    <string name="settings_font_import">Import font (.ttf/.otf)</string>
+    <string name="settings_font_change">Change font</string>
+    <string name="settings_font_reset">Reset</string>
+    <string name="settings_font_type_variable">Variable font · all weights supported</string>
+    <string name="settings_font_type_static">Static font · optional weight files below</string>
+    <string name="settings_font_weights_title">Font weights (Optional)</string>
+    <string name="settings_font_weights_sub">Assign static files if your font lacks variable weights</string>
+    <string name="settings_font_slot_medium">Medium (500)</string>
+    <string name="settings_font_slot_semibold">SemiBold (600)</string>
+    <string name="settings_font_slot_bold">Bold (700)</string>
+    <string name="settings_font_slot_unset">Using primary font file</string>
+    <string name="settings_font_slot_pick">Choose</string>
+    <string name="settings_font_slot_clear">Clear</string>
+    <string name="settings_font_preview_label">Live preview</string>
+    <string name="settings_font_preview_title">My Documents</string>
+    <string name="settings_font_preview_folder">Photos &amp; Videos</string>
+    <string name="settings_font_preview_file">Quarterly_Report_Q4.pdf</string>
+    <string name="settings_font_preview_meta">12.4 MB · 22/12/2026 — Crisp readable text</string>
+    <string name="settings_font_mono_note">Paths, code viewers, and tabular numbers remain JetBrains Mono for clarity.</string>
+    <string name="settings_font_import_success">Applied font: %1$s</string>
+    <string name="settings_font_reset_success">Restored default Plus Jakarta Sans font</string>
+    <string name="settings_font_error_invalid">Invalid or corrupted font file (.ttf/.otf required)</string>
+    <string name="settings_font_error_too_large">Font file exceeds 15 MB limit</string>
+    <string name="settings_font_error_io">Could not import font file</string>
 </resources>

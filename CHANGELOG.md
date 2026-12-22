@@ -10,3 +10,7 @@ _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `stabl
 - **Kênh:** `stable` · **Tag:** `v3.1.1`
 - System version bump, optimized UI Modularization and release build stability.
 
+## 3.1.2 (Code: 31200) — 2026-12-22
+- **Kênh:** `stable` · **Tag:** `v3.1.2`
+- Full multi-weight Vietnamese fonts (Plus Jakarta Sans 400–700, JetBrains Mono 400–500), sharper contrast, two-tone smart folder icons (Modern/Classic/Minimal), 120Hz scroll optimizations (overlay toolbar, zero-recomposition scrollbar & thumbnails, fling-aware prefetch, incremental metadata), scroll-to-top pill & section bubble, and :native XXH64/fuzzy JNI parity with release fail-fast.
+

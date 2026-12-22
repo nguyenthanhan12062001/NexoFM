@@ -744,4 +744,38 @@
     <string name="diag_preset_stress">Stress (100k)</string>
     <string name="diag_ops_metrics">Xóa lô, Fuzzy, Hash &amp; Xem nhanh</string>
     <string name="diag_preset_hint">Nhanh kiểm thử 10k mục (~1 giây). Stress đo toàn bộ cây 100k mục, p50/p95, phân trang sâu, xóa lô, fuzzy 20k và tốc độ XXH64 MB/s.</string>
+    <string name="browse_scroll_to_top">Lên đầu</string>
+    <string name="settings_icon_style">Kiểu biểu tượng</string>
+    <string name="settings_icon_style_modern">Hiện đại (Khối đặc)</string>
+    <string name="settings_icon_style_classic">Cổ điển (ZArchiver)</string>
+    <string name="settings_icon_style_minimal">Tối giản (Nhạt)</string>
+
+    <!-- Font chữ tùy chỉnh -->
+    <string name="settings_sec_typography">Font chữ</string>
+    <string name="settings_app_font">Font chữ ứng dụng</string>
+    <string name="settings_app_font_default">Plus Jakarta Sans (Mặc định)</string>
+    <string name="settings_font_import">Nhập file font (.ttf/.otf)</string>
+    <string name="settings_font_change">Đổi font</string>
+    <string name="settings_font_reset">Mặc định</string>
+    <string name="settings_font_type_variable">Variable font · tự đủ mọi độ đậm</string>
+    <string name="settings_font_type_static">Font tĩnh · có thể thêm độ đậm bên dưới</string>
+    <string name="settings_font_weights_title">Độ đậm nâng cao (Tùy chọn)</string>
+    <string name="settings_font_weights_sub">Gắn thêm file tĩnh nếu font chỉ có nét Regular</string>
+    <string name="settings_font_slot_medium">Medium (500)</string>
+    <string name="settings_font_slot_semibold">SemiBold (600)</string>
+    <string name="settings_font_slot_bold">Bold (700)</string>
+    <string name="settings_font_slot_unset">Đang dùng file font chính</string>
+    <string name="settings_font_slot_pick">Chọn file</string>
+    <string name="settings_font_slot_clear">Xóa</string>
+    <string name="settings_font_preview_label">Xem trước trực tiếp</string>
+    <string name="settings_font_preview_title">Tài liệu của tôi</string>
+    <string name="settings_font_preview_folder">Hình ảnh &amp; Video</string>
+    <string name="settings_font_preview_file">Báo_cáo_quý_4.pdf</string>
+    <string name="settings_font_preview_meta">12.4 MB · 22/12/2026 — Tiếng Việt đầy đủ dấu</string>
+    <string name="settings_font_mono_note">Đường dẫn, trình xem code và số liệu vẫn giữ JetBrains Mono để dễ đọc.</string>
+    <string name="settings_font_import_success">Đã áp dụng font: %1$s</string>
+    <string name="settings_font_reset_success">Đã khôi phục font mặc định Plus Jakarta Sans</string>
+    <string name="settings_font_error_invalid">File font không hợp lệ hoặc bị hỏng (cần .ttf/.otf)</string>
+    <string name="settings_font_error_too_large">File font vượt quá giới hạn 15 MB</string>
+    <string name="settings_font_error_io">Không thể nhập file font</string>
 </resources>

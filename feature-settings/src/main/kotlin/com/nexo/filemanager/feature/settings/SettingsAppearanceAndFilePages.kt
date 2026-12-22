@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nexo.filemanager.designsystem.R
+import com.nexo.filemanager.designsystem.theme.CustomFontSlot
 import com.nexo.filemanager.designsystem.theme.LocalNexoSpacing
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.ThemeMode
@@ -40,6 +41,9 @@ internal fun InterfaceDetailPage(
     onSetTransparentAddButtons: (Boolean) -> Unit,
     onSetListItemSize: (String) -> Unit,
     onSetFontSize: (String) -> Unit,
+    onImportCustomFont: (CustomFontSlot, String) -> Unit = { _, _ -> },
+    onClearCustomFontSlot: (CustomFontSlot) -> Unit = {},
+    onResetCustomFont: () -> Unit = {},
     onSetBackgroundStyle: (String) -> Unit,
     onSetEnableAnimations: (Boolean) -> Unit,
     onSetEnableFastScroll: (Boolean) -> Unit,
@@ -134,6 +138,26 @@ internal fun InterfaceDetailPage(
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_icon_style)) },
+                    supportingContent = {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                "Modern" to R.string.settings_icon_style_modern,
+                                "Classic" to R.string.settings_icon_style_classic,
+                                "Minimal" to R.string.settings_icon_style_minimal,
+                            ).forEach { (key, labelRes) ->
+                                FilterChip(
+                                    selected = state.fileIconTheme.equals(key, ignoreCase = true),
+                                    onClick = { onSetFileIconTheme(key) },
+                                    label = { Text(stringResource(labelRes)) },
+                                    modifier = Modifier.testTag("icon_style_$key"),
+                                )
+                            }
+                        }
+                    },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_language)) },
                     supportingContent = {
                         Text(languageDisplayName(state.selectedLanguageTag))
@@ -143,6 +167,16 @@ internal fun InterfaceDetailPage(
                         .testTag("settings_language_item"),
                 )
             }
+        }
+        item {
+            TypographySettingsCard(
+                fontSize = state.fontSize,
+                customFontConfig = state.customFontConfig,
+                onSetFontSize = onSetFontSize,
+                onImportCustomFont = onImportCustomFont,
+                onClearCustomFontSlot = onClearCustomFontSlot,
+                onResetCustomFont = onResetCustomFont,
+            )
         }
         item {
             SettingsGroupCard(title = stringResource(R.string.settings_sec_appearance)) {
@@ -155,21 +189,6 @@ internal fun InterfaceDetailPage(
                                     selected = state.listItemSize == size,
                                     onClick = { onSetListItemSize(size) },
                                     label = { Text(listItemSizeLabel(size)) },
-                                )
-                            }
-                        }
-                    },
-                )
-                HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_font_size)) },
-                    supportingContent = {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("Small", "Normal", "Large").forEach { font ->
-                                FilterChip(
-                                    selected = state.fontSize == font,
-                                    onClick = { onSetFontSize(font) },
-                                    label = { Text(fontSizeLabel(font)) },
                                 )
                             }
                         }

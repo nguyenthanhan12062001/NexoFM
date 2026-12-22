@@ -7,6 +7,8 @@ import com.nexo.filemanager.core.model.NexoStorageCategory
 import com.nexo.filemanager.core.model.TrashEntry
 import com.nexo.filemanager.core.versioning.UpdateChannel
 import com.nexo.filemanager.core.versioning.UpdateStatus
+import com.nexo.filemanager.designsystem.text.UiText
+import com.nexo.filemanager.designsystem.theme.CustomFontSlot
 import com.nexo.filemanager.designsystem.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -110,6 +112,9 @@ interface SettingsRepository {
     suspend fun runDiagnosticsBenchmark(preset: BenchmarkPreset)
     fun shareDiagnosticsReport(report: String)
     suspend fun loadOpenSourceLicenses()
+    suspend fun importCustomFont(slot: CustomFontSlot, uriString: String): UiText? = null
+    suspend fun clearCustomFontSlot(slot: CustomFontSlot) {}
+    suspend fun resetCustomFont(): UiText? = null
 }
 
 sealed interface SettingsUiAction {
@@ -154,6 +159,9 @@ sealed interface SettingsUiAction {
     data class RunDiagnosticsBenchmark(val preset: BenchmarkPreset) : SettingsUiAction
     data class ShareDiagnosticsReport(val report: String) : SettingsUiAction
     data object LoadLicenses : SettingsUiAction
+    data class ImportCustomFont(val slot: CustomFontSlot, val uriString: String) : SettingsUiAction
+    data class ClearCustomFontSlot(val slot: CustomFontSlot) : SettingsUiAction
+    data object ResetCustomFont : SettingsUiAction
 }
 
 sealed interface SettingsUiEvent {
@@ -164,4 +172,5 @@ sealed interface SettingsUiEvent {
     data object OpenSetupPinWizardRequested : SettingsUiEvent
     data object OpenSafeVaultRequested : SettingsUiEvent
     data object OpenPluginCenterRequested : SettingsUiEvent
+    data class Feedback(val text: UiText) : SettingsUiEvent
 }

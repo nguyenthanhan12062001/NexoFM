@@ -14,6 +14,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -111,16 +112,18 @@ val LocalNexoCategories = staticCompositionLocalOf {
     )
 }
 
+val LocalNexoIconStyle = staticCompositionLocalOf { "Modern" }
+
 val PlusJakartaSans = FontFamily(
     Font(R.font.plus_jakarta_sans, FontWeight.Normal),
-    Font(R.font.plus_jakarta_sans, FontWeight.Medium),
-    Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
-    Font(R.font.plus_jakarta_sans, FontWeight.Bold),
+    Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
+    Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold),
 )
 
 val JetBrainsMono = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Normal),
-    Font(R.font.jetbrains_mono, FontWeight.Medium),
+    Font(R.font.jetbrains_mono_medium, FontWeight.Medium),
 )
 
 private val NexoLightColors = lightColorScheme(
@@ -136,19 +139,19 @@ private val NexoLightColors = lightColorScheme(
     onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = Color(0xFFCEEBFD),
     onTertiaryContainer = Color(0xFF002136),
-    background = Color(0xFFF3F8FA),
-    onBackground = Color(0xFF0F1A20),
-    surface = Color(0xFFF7FBFC),
-    onSurface = Color(0xFF0F1A20),
-    surfaceVariant = Color(0xFFE1ECEF),
-    onSurfaceVariant = Color(0xFF44555E),
+    background = Color(0xFFEEF4F7),
+    onBackground = Color(0xFF0B1419),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF0B1419),
+    surfaceVariant = Color(0xFFDFEAF0),
+    onSurfaceVariant = Color(0xFF3A4C55),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFEDF4F7),
-    surfaceContainer = Color(0xFFE5EFF3),
-    surfaceContainerHigh = Color(0xFFDCE8ED),
-    surfaceContainerHighest = Color(0xFFD3E1E7),
-    outline = Color(0xFF6B7F89),
-    outlineVariant = Color(0xFFC5D5DC),
+    surfaceContainerLow = Color(0xFFF3F8FA),
+    surfaceContainer = Color(0xFFE6EFF3),
+    surfaceContainerHigh = Color(0xFFDCE7EC),
+    surfaceContainerHighest = Color(0xFFD1DFE6),
+    outline = Color(0xFF5F747F),
+    outlineVariant = Color(0xFFBCCDD5),
     error = Color(0xFFDC2626),
     onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFFEE2E2),
@@ -169,11 +172,11 @@ private val NexoDarkColors = darkColorScheme(
     tertiaryContainer = Color(0xFF0B364D),
     onTertiaryContainer = Color(0xFFC7ECFF),
     background = Color(0xFF070E12),
-    onBackground = Color(0xFFE6F0F4),
-    surface = Color(0xFF0A1318),
-    onSurface = Color(0xFFE6F0F4),
-    surfaceVariant = Color(0xFF18272F),
-    onSurfaceVariant = Color(0xFF91A7B3),
+    onBackground = Color(0xFFF3F7F9),
+    surface = Color(0xFF0B141A),
+    onSurface = Color(0xFFF3F7F9),
+    surfaceVariant = Color(0xFF182831),
+    onSurfaceVariant = Color(0xFFADC0CA),
     surfaceContainerLowest = Color(0xFF050A0D),
     surfaceContainerLow = Color(0xFF0E1920),
     surfaceContainer = Color(0xFF122028),
@@ -199,59 +202,59 @@ private val NexoAmoledColors = NexoDarkColors.copy(
     outlineVariant = Color(0xFF182A33),
 )
 
-val NexoTypography = Typography(
+fun buildNexoTypography(uiFontFamily: FontFamily = PlusJakartaSans): Typography = Typography(
     headlineLarge = TextStyle(
-        fontFamily = PlusJakartaSans,
+        fontFamily = uiFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 28.sp,
         lineHeight = 34.sp,
         letterSpacing = (-0.4).sp,
     ),
     headlineMedium = TextStyle(
-        fontFamily = PlusJakartaSans,
+        fontFamily = uiFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
         letterSpacing = (-0.2).sp,
     ),
     titleLarge = TextStyle(
-        fontFamily = PlusJakartaSans,
+        fontFamily = uiFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 18.sp,
         lineHeight = 24.sp,
     ),
     titleMedium = TextStyle(
-        fontFamily = PlusJakartaSans,
+        fontFamily = uiFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
         lineHeight = 21.sp,
     ),
     titleSmall = TextStyle(
-        fontFamily = PlusJakartaSans,
+        fontFamily = uiFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 13.sp,
         lineHeight = 18.sp,
     ),
     bodyLarge = TextStyle(
-        fontFamily = PlusJakartaSans,
+        fontFamily = uiFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
         lineHeight = 21.sp,
     ),
     bodyMedium = TextStyle(
-        fontFamily = PlusJakartaSans,
+        fontFamily = uiFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
         lineHeight = 18.sp,
     ),
     bodySmall = TextStyle(
-        fontFamily = PlusJakartaSans,
+        fontFamily = uiFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.sp,
     ),
     labelLarge = TextStyle(
-        fontFamily = PlusJakartaSans,
+        fontFamily = uiFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
         lineHeight = 18.sp,
@@ -271,6 +274,8 @@ val NexoTypography = Typography(
         fontFeatureSettings = "tnum",
     ),
 )
+
+val NexoTypography = buildNexoTypography(PlusJakartaSans)
 
 val NexoShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
@@ -331,6 +336,8 @@ fun NexoTheme(
     dynamicColor: Boolean = true,
     toolbarColor: String = "Default",
     folderColor: String = "Default",
+    iconStyle: String = "Modern",
+    customFontConfig: CustomFontConfig = CustomFontConfig(),
     content: @Composable () -> Unit,
 ) {
     NexoTheme(
@@ -338,6 +345,8 @@ fun NexoTheme(
         dynamicColor = dynamicColor,
         toolbarAccent = AccentChoice.fromToken(toolbarColor),
         folderAccent = AccentChoice.fromToken(folderColor),
+        iconStyle = iconStyle,
+        customFontConfig = customFontConfig,
         content = content,
     )
 }
@@ -348,6 +357,8 @@ fun NexoTheme(
     dynamicColor: Boolean,
     toolbarAccent: AccentChoice,
     folderAccent: AccentChoice,
+    iconStyle: String = "Modern",
+    customFontConfig: CustomFontConfig = CustomFontConfig(),
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -434,15 +445,27 @@ fun NexoTheme(
         highlightMatchText = baseScheme.primary,
     )
 
+    val resolvedTypography = remember(
+        customFontConfig.regularPath,
+        customFontConfig.mediumPath,
+        customFontConfig.semiBoldPath,
+        customFontConfig.boldPath,
+        customFontConfig.isVariableWeight,
+    ) {
+        val customFamily = buildCustomFontFamily(customFontConfig)
+        if (customFamily != null) buildNexoTypography(customFamily) else NexoTypography
+    }
+
     CompositionLocalProvider(
         LocalNexoSpacing provides NexoSpacingTokens(),
         LocalReducedMotion provides reducedMotion,
         LocalNexoSurfaces provides surfaces,
         LocalNexoCategories provides categories,
+        LocalNexoIconStyle provides iconStyle,
     ) {
         MaterialTheme(
             colorScheme = baseScheme,
-            typography = NexoTypography,
+            typography = resolvedTypography,
             shapes = NexoShapes,
             content = content,
         )

@@ -8,6 +8,8 @@ import com.nexo.filemanager.core.model.NexoStorageCategory
 import com.nexo.filemanager.core.model.TrashEntry
 import com.nexo.filemanager.core.versioning.UpdateChannel
 import com.nexo.filemanager.core.versioning.UpdateStatus
+import com.nexo.filemanager.designsystem.text.UiText
+import com.nexo.filemanager.designsystem.theme.CustomFontSlot
 import com.nexo.filemanager.designsystem.theme.ThemeMode
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
@@ -104,10 +106,25 @@ class SettingsViewModelTest {
             lastFlagChanged = flagId to enabled
         }
 
+        var lastFontImport: Pair<CustomFontSlot, String>? = null
+        var lastClearedFontSlot: CustomFontSlot? = null
+        var fontResetCalled = false
+
         override fun selectDiagnosticsPreset(preset: BenchmarkPreset) {}
         override suspend fun runDiagnosticsBenchmark(preset: BenchmarkPreset) {}
         override fun shareDiagnosticsReport(report: String) {}
         override suspend fun loadOpenSourceLicenses() {}
+        override suspend fun importCustomFont(slot: CustomFontSlot, uriString: String): UiText {
+            lastFontImport = slot to uriString
+            return UiText.DynamicString("Imported")
+        }
+        override suspend fun clearCustomFontSlot(slot: CustomFontSlot) {
+            lastClearedFontSlot = slot
+        }
+        override suspend fun resetCustomFont(): UiText {
+            fontResetCalled = true
+            return UiText.DynamicString("Reset")
+        }
     }
 
     @Test
@@ -131,6 +148,20 @@ class SettingsViewModelTest {
         val langEvent = backgroundScope.async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
         vm.onAction(SettingsUiAction.ChangeLanguage("vi"))
         assertEquals(SettingsUiEvent.LanguageChanged("vi"), langEvent.await())
+
+        val importEvent = backgroundScope.async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
+        vm.onAction(SettingsUiAction.ImportCustomFont(CustomFontSlot.REGULAR, "content://fonts/inter.ttf"))
+        assertEquals(SettingsUiEvent.Feedback(UiText.DynamicString("Imported")), importEvent.await())
+        assertEquals(CustomFontSlot.REGULAR to "content://fonts/inter.ttf", repo.lastFontImport)
+
+        vm.onAction(SettingsUiAction.ClearCustomFontSlot(CustomFontSlot.BOLD))
+        advanceUntilIdle()
+        assertEquals(CustomFontSlot.BOLD, repo.lastClearedFontSlot)
+
+        val resetEvent = backgroundScope.async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
+        vm.onAction(SettingsUiAction.ResetCustomFont)
+        assertEquals(SettingsUiEvent.Feedback(UiText.DynamicString("Reset")), resetEvent.await())
+        assertTrue(repo.fontResetCalled)
         job.cancel()
     }
 }

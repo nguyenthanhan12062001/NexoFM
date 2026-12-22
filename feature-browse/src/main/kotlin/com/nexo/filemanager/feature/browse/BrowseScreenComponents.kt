@@ -546,35 +546,60 @@ internal fun BrowseSelectableRowSlot(
     val isSelectionMode by remember {
         derivedStateOf { selectionState.value.selectedPaths.isNotEmpty() }
     }
-    val rowModel = FileRowUiModel(
-        entry = entry,
-        isSelected = isSelected,
-        isSelectionMode = isSelectionMode,
-        listItemSize = displayPrefs.listItemSize,
-        fontSize = displayPrefs.fontSize,
-        showFileSize = displayPrefs.showFileSize,
-        showFileDate = displayPrefs.showFileDate,
-        showFileTime = displayPrefs.showFileTime,
-        showThumbnails = displayPrefs.showThumbnails,
-        pdfThumbnails = displayPrefs.pdfThumbnails,
-        videoThumbnails = displayPrefs.videoThumbnails,
-        musicArtwork = displayPrefs.musicArtwork,
-        apkIcons = displayPrefs.apkIcons,
-        precomputedMeta = precomputedMeta,
-    )
-    NexoFileRow(
-        model = rowModel,
-        onClick = {
+    val rowModel = remember(
+        entry,
+        isSelected,
+        isSelectionMode,
+        displayPrefs.listItemSize,
+        displayPrefs.fontSize,
+        displayPrefs.showFileSize,
+        displayPrefs.showFileDate,
+        displayPrefs.showFileTime,
+        displayPrefs.showThumbnails,
+        displayPrefs.pdfThumbnails,
+        displayPrefs.videoThumbnails,
+        displayPrefs.musicArtwork,
+        displayPrefs.apkIcons,
+        precomputedMeta,
+    ) {
+        FileRowUiModel(
+            entry = entry,
+            isSelected = isSelected,
+            isSelectionMode = isSelectionMode,
+            listItemSize = displayPrefs.listItemSize,
+            fontSize = displayPrefs.fontSize,
+            showFileSize = displayPrefs.showFileSize,
+            showFileDate = displayPrefs.showFileDate,
+            showFileTime = displayPrefs.showFileTime,
+            showThumbnails = displayPrefs.showThumbnails,
+            pdfThumbnails = displayPrefs.pdfThumbnails,
+            videoThumbnails = displayPrefs.videoThumbnails,
+            musicArtwork = displayPrefs.musicArtwork,
+            apkIcons = displayPrefs.apkIcons,
+            precomputedMeta = precomputedMeta,
+        )
+    }
+    val onClick = remember(entry, isSelectionMode, onToggleSelect, onEntryClick) {
+        {
             if (isSelectionMode) {
                 onToggleSelect(entry.path)
             } else {
                 onEntryClick(entry)
             }
-        },
-        onLongClick = { onToggleSelect(entry.path) },
-        onMoreClick = { onMoreClick(entry) },
+        }
+    }
+    val onLongClick = remember(entry.path, onToggleSelect) { { onToggleSelect(entry.path) } }
+    val onMore = remember(entry, onMoreClick) { { onMoreClick(entry) } }
+    val onThumbLong = remember(entry, onThumbnailLongClick) {
+        onThumbnailLongClick?.let { cb -> { cb(entry) } }
+    }
+    NexoFileRow(
+        model = rowModel,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        onMoreClick = onMore,
         showDivider = !isColumnCard,
-        onThumbnailLongClick = onThumbnailLongClick?.let { cb -> { cb(entry) } },
+        onThumbnailLongClick = onThumbLong,
     )
 }
 
@@ -596,34 +621,59 @@ internal fun BrowseSelectableGridSlot(
     val isSelectionMode by remember {
         derivedStateOf { selectionState.value.selectedPaths.isNotEmpty() }
     }
-    val rowModel = FileRowUiModel(
-        entry = entry,
-        isSelected = isSelected,
-        isSelectionMode = isSelectionMode,
-        listItemSize = displayPrefs.listItemSize,
-        fontSize = displayPrefs.fontSize,
-        showFileSize = displayPrefs.showFileSize,
-        showFileDate = displayPrefs.showFileDate,
-        showFileTime = displayPrefs.showFileTime,
-        showThumbnails = displayPrefs.showThumbnails,
-        pdfThumbnails = displayPrefs.pdfThumbnails,
-        videoThumbnails = displayPrefs.videoThumbnails,
-        musicArtwork = displayPrefs.musicArtwork,
-        apkIcons = displayPrefs.apkIcons,
-        precomputedMeta = precomputedMeta,
-    )
-    NexoGridTile(
-        model = rowModel,
-        onClick = {
+    val rowModel = remember(
+        entry,
+        isSelected,
+        isSelectionMode,
+        displayPrefs.listItemSize,
+        displayPrefs.fontSize,
+        displayPrefs.showFileSize,
+        displayPrefs.showFileDate,
+        displayPrefs.showFileTime,
+        displayPrefs.showThumbnails,
+        displayPrefs.pdfThumbnails,
+        displayPrefs.videoThumbnails,
+        displayPrefs.musicArtwork,
+        displayPrefs.apkIcons,
+        precomputedMeta,
+    ) {
+        FileRowUiModel(
+            entry = entry,
+            isSelected = isSelected,
+            isSelectionMode = isSelectionMode,
+            listItemSize = displayPrefs.listItemSize,
+            fontSize = displayPrefs.fontSize,
+            showFileSize = displayPrefs.showFileSize,
+            showFileDate = displayPrefs.showFileDate,
+            showFileTime = displayPrefs.showFileTime,
+            showThumbnails = displayPrefs.showThumbnails,
+            pdfThumbnails = displayPrefs.pdfThumbnails,
+            videoThumbnails = displayPrefs.videoThumbnails,
+            musicArtwork = displayPrefs.musicArtwork,
+            apkIcons = displayPrefs.apkIcons,
+            precomputedMeta = precomputedMeta,
+        )
+    }
+    val onClick = remember(entry, isSelectionMode, onToggleSelect, onEntryClick) {
+        {
             if (isSelectionMode) {
                 onToggleSelect(entry.path)
             } else {
                 onEntryClick(entry)
             }
-        },
-        onLongClick = { onToggleSelect(entry.path) },
-        onMoreClick = { onMoreClick(entry) },
-        onThumbnailLongClick = onThumbnailLongClick?.let { cb -> { cb(entry) } },
+        }
+    }
+    val onLongClick = remember(entry.path, onToggleSelect) { { onToggleSelect(entry.path) } }
+    val onMore = remember(entry, onMoreClick) { { onMoreClick(entry) } }
+    val onThumbLong = remember(entry, onThumbnailLongClick) {
+        onThumbnailLongClick?.let { cb -> { cb(entry) } }
+    }
+    NexoGridTile(
+        model = rowModel,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        onMoreClick = onMore,
+        onThumbnailLongClick = onThumbLong,
     )
 }
 

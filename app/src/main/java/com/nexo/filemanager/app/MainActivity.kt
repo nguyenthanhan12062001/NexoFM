@@ -312,11 +312,24 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
+            val customFontConfig = remember(
+                prefs.customFontDisplayName,
+                prefs.customFontRegularPath,
+                prefs.customFontMediumPath,
+                prefs.customFontSemiBoldPath,
+                prefs.customFontBoldPath,
+                prefs.customFontIsVariable,
+            ) {
+                prefs.toCustomFontConfig()
+            }
+
             NexoTheme(
                 themeMode = prefs.themeMode,
                 dynamicColor = prefs.dynamicColor,
                 toolbarColor = prefs.toolbarColor,
                 folderColor = prefs.folderColor,
+                iconStyle = prefs.fileIconTheme,
+                customFontConfig = customFontConfig,
             ) {
                 Box(
                     modifier = Modifier
@@ -743,6 +756,11 @@ private fun MainAppShell(
                 SettingsUiEvent.OpenSetupPinWizardRequested -> onOpenSetupPinWizard()
                 SettingsUiEvent.OpenSafeVaultRequested -> onOpenVault()
                 SettingsUiEvent.OpenPluginCenterRequested -> onOpenPluginCenter()
+                is SettingsUiEvent.Feedback -> {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(event.text.asString(context))
+                    }
+                }
             }
         }
     }

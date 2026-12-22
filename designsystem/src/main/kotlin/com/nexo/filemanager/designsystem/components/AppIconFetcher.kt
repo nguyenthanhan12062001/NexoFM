@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
@@ -188,7 +189,7 @@ fun NexoFolderThumbnailOrBadge(
     }
 
     val corner = (boxSize.value * 0.28f).dp
-    var hasLoadedIcon by remember(request.memoryCacheKey) { mutableStateOf(false) }
+    val painter = coil.compose.rememberAsyncImagePainter(model = request)
 
     Box(
         modifier = modifier
@@ -196,19 +197,18 @@ fun NexoFolderThumbnailOrBadge(
             .clip(RoundedCornerShape(corner)),
         contentAlignment = Alignment.Center,
     ) {
-        if (!hasLoadedIcon) {
-            NexoFileBadgeIcon(
-                entry = entry,
-                contentDescription = entry.category.name,
-                boxSize = boxSize,
-            )
-        }
-        AsyncImage(
-            model = request,
+        NexoFileBadgeIcon(
+            entry = entry,
+            contentDescription = entry.category.name,
+            boxSize = boxSize,
+            modifier = Modifier.graphicsLayer {
+                alpha = if (painter.state is coil.compose.AsyncImagePainter.State.Success) 0f else 1f
+            },
+        )
+        androidx.compose.foundation.Image(
+            painter = painter,
             contentDescription = entry.name,
             contentScale = ContentScale.Crop,
-            onSuccess = { hasLoadedIcon = true },
-            onError = { hasLoadedIcon = false },
             modifier = Modifier.fillMaxSize(),
         )
     }
