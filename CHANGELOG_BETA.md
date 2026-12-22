@@ -14,3 +14,7 @@ _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `beta`
 - **Kênh:** `beta` · **Tag:** `v3.2.2-beta.1`
 - Beta 3.2.2-beta.1 syncing beta channel with 3.1.2: multi-weight Vietnamese fonts, two-tone smart icons & Icon Style selector, 120Hz scroll optimizations, multi-fling Baseline Profile, and :native JNI parity.
 
+## 3.2.3-beta.1 (Code: 32301) — 2026-12-22
+- **Kênh:** `beta` · **Tag:** `v3.2.3-beta.1`
+- Beta 3.2.3-beta.1 syncing beta channel with 3.1.3: custom font import, Quick Filter & Quick Look, virtual archive:// tabs, Dual-Pane drag & drop, Audio Mini Player, Native C++ upgrades, and hardened R8 keep rules.
+

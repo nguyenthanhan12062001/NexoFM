@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Folder
@@ -43,6 +44,8 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -74,6 +77,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -104,6 +108,7 @@ import com.nexo.filemanager.core.model.FileEntry
 import com.nexo.filemanager.core.plugin.BuiltInPluginIds
 import com.nexo.filemanager.core.search.SearchScope
 import com.nexo.filemanager.designsystem.R as DesignR
+import com.nexo.filemanager.designsystem.components.AudioMiniPlayerBar
 import com.nexo.filemanager.designsystem.components.NexoBrandMark
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.NexoTheme
@@ -255,13 +260,18 @@ class MainActivity : FragmentActivity() {
                 viewModel.events.collect { event ->
                     when (event) {
                         is MainUiEvent.Snackbar -> {
+                            val hasUndo = event.withUndoTrash || event.undoJournalRecordId != null
                             val res = snackbarHostState.showSnackbar(
                                 message = event.message,
-                                actionLabel = if (event.withUndoTrash) undoLabel else null,
+                                actionLabel = if (hasUndo) undoLabel else null,
                                 duration = SnackbarDuration.Short,
                             )
-                            if (res == SnackbarResult.ActionPerformed && event.withUndoTrash) {
-                                viewModel.undoLastTrash()
+                            if (res == SnackbarResult.ActionPerformed) {
+                                if (event.withUndoTrash) {
+                                    viewModel.undoLastTrash()
+                                } else {
+                                    event.undoJournalRecordId?.let { viewModel.undoJournalRecordById(it) }
+                                }
                             }
                         }
                         is MainUiEvent.NavigateToBrowse -> {
@@ -621,6 +631,8 @@ private fun MainAppShell(
     val exitPromptMessage = stringResource(DesignR.string.back_press_again_to_exit)
     var lastHomeBackMillis by remember { mutableLongStateOf(0L) }
     var searchContextEntry by remember { mutableStateOf<FileEntry?>(null) }
+    val activeRunningTaskCount by viewModel.activeRunningTaskCount.collectAsStateWithLifecycle()
+    val audioMiniState by viewModel.audioMiniState.collectAsStateWithLifecycle()
 
     val navigateTab: (NexoRoute) -> Unit = { route ->
         val alreadyOnRoute = when (route) {
@@ -682,6 +694,27 @@ private fun MainAppShell(
                 HomeUiEvent.OpenPluginCenterRequested -> onOpenPluginCenter()
                 is HomeUiEvent.OpenPluginRequested -> onOpenPlugin(event.pluginId)
                 HomeUiEvent.OpenCleanupRequested -> viewModel.openCleanupModal()
+                HomeUiEvent.OpenSearchRequested -> {
+                    searchViewModel.configureContext(
+                        currentFolderPath = viewModel.currentBrowsePath(),
+                        scope = SearchScope.ALL_DEVICE,
+                        initialQuery = "",
+                        autoFocus = true,
+                    )
+                    navigateTab(NexoRoute.Search)
+                }
+                HomeUiEvent.OpenTaggedSearchRequested -> {
+                    searchViewModel.configureContext(
+                        currentFolderPath = viewModel.currentBrowsePath(),
+                        scope = SearchScope.ALL_DEVICE,
+                        initialQuery = "tag:any",
+                        autoFocus = false,
+                    )
+                    navigateTab(NexoRoute.Search)
+                }
+                is HomeUiEvent.MoreActionRequested -> {
+                    searchContextEntry = event.file
+                }
             }
         }
     }
@@ -823,6 +856,42 @@ private fun MainAppShell(
                             viewModel.deleteSelectedToTrash()
                             true
                         }
+                        event.key == Key.Escape && isBrowseActive && viewModel.hasActiveBrowseSelection() -> {
+                            viewModel.clearSelection()
+                            true
+                        }
+                        event.isCtrlPressed && event.key == Key.A && isBrowseActive -> {
+                            viewModel.selectAll()
+                            true
+                        }
+                        event.isCtrlPressed && event.key == Key.C && isBrowseActive && viewModel.hasActiveBrowseSelection() -> {
+                            viewModel.stageClipboardFromSelection(move = false)
+                            true
+                        }
+                        event.isCtrlPressed && event.key == Key.X && isBrowseActive && viewModel.hasActiveBrowseSelection() -> {
+                            viewModel.stageClipboardFromSelection(move = true)
+                            true
+                        }
+                        event.isCtrlPressed && event.key == Key.V && isBrowseActive && viewModel.browseOverlayState.value.clipboard != null -> {
+                            viewModel.pasteClipboardHere()
+                            true
+                        }
+                        event.isCtrlPressed && event.key == Key.Z && isBrowseActive -> {
+                            viewModel.undoLatestAction()
+                            true
+                        }
+                        event.isCtrlPressed && event.key == Key.T && isBrowseActive -> {
+                            viewModel.newBrowseTab()
+                            true
+                        }
+                        event.isCtrlPressed && event.key == Key.W && isBrowseActive && viewModel.browseListState.value.tabs.size > 1 -> {
+                            viewModel.closeBrowseTab(viewModel.browseListState.value.activeTabId)
+                            true
+                        }
+                        event.isCtrlPressed && event.key == Key.Tab && isBrowseActive -> {
+                            viewModel.cycleBrowseTab(if (event.isShiftPressed) -1 else 1)
+                            true
+                        }
                         else -> false
                     }
                 } else false
@@ -852,6 +921,15 @@ private fun MainAppShell(
             bottomBar = {
                 if (showBottomOrRail && !isExpanded) {
                     Column {
+                        if (audioMiniState.isActive) {
+                            AudioMiniPlayerBar(
+                                state = audioMiniState,
+                                onTogglePlayPause = viewModel::toggleMiniAudioPlayPause,
+                                onExpand = viewModel::expandMiniAudioPlayer,
+                                onClose = viewModel::closeMiniAudioPlayer,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
                         HorizontalDivider(thickness = 1.dp, color = surfaces.subtleBorder.copy(alpha = 0.7f))
                         NavigationBar(
                             containerColor = surfaces.panelBase,
@@ -902,10 +980,20 @@ private fun MainAppShell(
                                 selected = tasksSelected,
                                 onClick = { navigateTab(NexoRoute.Tasks) },
                                 icon = {
-                                    Icon(
-                                        if (tasksSelected) Icons.Rounded.TaskAlt else Icons.Outlined.TaskAlt,
-                                        contentDescription = stringResource(DesignR.string.nav_tasks),
-                                    )
+                                    BadgedBox(
+                                        badge = {
+                                            if (activeRunningTaskCount > 0) {
+                                                Badge {
+                                                    Text(if (activeRunningTaskCount > 99) "99+" else activeRunningTaskCount.toString())
+                                                }
+                                            }
+                                        },
+                                    ) {
+                                        Icon(
+                                            if (tasksSelected) Icons.Rounded.TaskAlt else Icons.Outlined.TaskAlt,
+                                            contentDescription = stringResource(DesignR.string.nav_tasks),
+                                        )
+                                    }
                                 },
                                 label = { Text(stringResource(DesignR.string.nav_tasks), maxLines = 1) },
                                 colors = navBarColors,
@@ -915,12 +1003,13 @@ private fun MainAppShell(
                 }
             },
         ) { innerPadding ->
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
                     .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
             ) {
+            Row(modifier = Modifier.fillMaxSize()) {
                 if (showBottomOrRail && isExpanded) {
                     NavigationRail(
                         containerColor = surfaces.panelBase,
@@ -960,7 +1049,22 @@ private fun MainAppShell(
                         NavigationRailItem(
                             selected = tasksSelected,
                             onClick = { navigateTab(NexoRoute.Tasks) },
-                            icon = { Icon(if (tasksSelected) Icons.Rounded.TaskAlt else Icons.Outlined.TaskAlt, contentDescription = stringResource(DesignR.string.nav_tasks)) },
+                            icon = {
+                                BadgedBox(
+                                    badge = {
+                                        if (activeRunningTaskCount > 0) {
+                                            Badge {
+                                                Text(if (activeRunningTaskCount > 99) "99+" else activeRunningTaskCount.toString())
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Icon(
+                                        if (tasksSelected) Icons.Rounded.TaskAlt else Icons.Outlined.TaskAlt,
+                                        contentDescription = stringResource(DesignR.string.nav_tasks),
+                                    )
+                                }
+                            },
                             label = { Text(stringResource(DesignR.string.nav_tasks)) },
                             colors = railColors,
                         )
@@ -1013,6 +1117,7 @@ private fun MainAppShell(
                             canNavigateUp = browseViewModel.canNavigateUp(),
                             getScrollPosition = browseViewModel::getScrollPosition,
                             shelfStateFlow = browseViewModel.shelfState,
+                            listSubfolders = browseViewModel::listSubfolders,
                             onAction = browseViewModel::onAction,
                         )
                     }
@@ -1049,6 +1154,19 @@ private fun MainAppShell(
                         )
                     }
                 }
+            }
+            if ((isExpanded || !showBottomOrRail) && audioMiniState.isActive) {
+                AudioMiniPlayerBar(
+                    state = audioMiniState,
+                    onTogglePlayPause = viewModel::toggleMiniAudioPlayPause,
+                    onExpand = viewModel::expandMiniAudioPlayer,
+                    onClose = viewModel::closeMiniAudioPlayer,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .widthIn(max = 520.dp)
+                        .padding(12.dp),
+                )
+            }
             }
 
             GlobalBrowseAndSearchOverlaysHost(

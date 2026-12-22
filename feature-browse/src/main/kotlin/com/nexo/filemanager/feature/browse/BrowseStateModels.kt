@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.nexo.filemanager.core.archive.ArchiveListing
 import com.nexo.filemanager.core.model.BrowseTabUi
 import com.nexo.filemanager.core.model.DeepFileProperties
+import com.nexo.filemanager.core.model.FileCategory
 import com.nexo.filemanager.core.model.FileEntry
 import com.nexo.filemanager.core.model.FolderDiffSnapshot
 import com.nexo.filemanager.core.model.KeyStoreInspectResult
@@ -62,11 +63,19 @@ data class BrowseListState(
     val activePane: Int = 0,
     val secondaryPath: String = "/storage/emulated/0/Download",
     val secondaryEntries: List<FileEntry> = emptyList(),
+    val secondarySelectedPaths: Set<String> = emptySet(),
+    val quickFilterQuery: String = "",
+    val quickFilterCategory: FileCategory? = null,
+    val quickFilteredEntries: List<FileEntry>? = null,
+    val hasCustomFolderPref: Boolean = false,
+    val isMediaGrid: Boolean = false,
 )
 
 @Immutable
 data class BrowseSelectionState(
     val selectedPaths: Set<String> = emptySet(),
+    val selectedTotalBytes: Long = 0L,
+    val isComputingSelectedSize: Boolean = false,
 )
 
 @Immutable
@@ -187,6 +196,14 @@ data class BrowseUiState(
     val showFolderSizes: Boolean = false,
     val folderDiffSnapshot: FolderDiffSnapshot? = null,
     val isNxVaultEnabled: Boolean = true,
+    val selectedTotalBytes: Long = 0L,
+    val isComputingSelectedSize: Boolean = false,
+    val quickFilterQuery: String = "",
+    val quickFilterCategory: FileCategory? = null,
+    val quickFilteredEntries: List<FileEntry>? = null,
+    val hasCustomFolderPref: Boolean = false,
+    val isMediaGrid: Boolean = false,
+    val secondarySelectedPaths: Set<String> = emptySet(),
 ) {
     fun toListState(): BrowseListState = BrowseListState(
         currentPath = currentPath,
@@ -206,9 +223,19 @@ data class BrowseUiState(
         activePane = activePane,
         secondaryPath = secondaryPath,
         secondaryEntries = secondaryEntries,
+        secondarySelectedPaths = secondarySelectedPaths,
+        quickFilterQuery = quickFilterQuery,
+        quickFilterCategory = quickFilterCategory,
+        quickFilteredEntries = quickFilteredEntries,
+        hasCustomFolderPref = hasCustomFolderPref,
+        isMediaGrid = isMediaGrid,
     )
 
-    fun toSelectionState(): BrowseSelectionState = BrowseSelectionState(selectedPaths = selectedPaths)
+    fun toSelectionState(): BrowseSelectionState = BrowseSelectionState(
+        selectedPaths = selectedPaths,
+        selectedTotalBytes = selectedTotalBytes,
+        isComputingSelectedSize = isComputingSelectedSize,
+    )
 
     fun toDisplayPrefs(): BrowseDisplayPrefs = BrowseDisplayPrefs(
         viewMode = viewMode,

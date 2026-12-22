@@ -64,6 +64,8 @@ class BrowseViewModel(
 
     fun getScrollPosition(path: String): Pair<Int, Int> = repository.getScrollPosition(path)
 
+    fun listSubfolders(parentPath: String): List<Pair<String, String>> = repository.listSubfolders(parentPath)
+
     fun onAction(action: BrowseUiAction) {
         when (action) {
             is BrowseUiAction.NavigateTo -> {
@@ -175,6 +177,26 @@ class BrowseViewModel(
             BrowseUiAction.MoveShelfHere -> repository.transferShelfToCurrentFolder(move = true)
             BrowseUiAction.ShareShelf -> repository.shareShelf()
             is BrowseUiAction.CompressShelf -> repository.compressShelf(action.name, action.format, action.destDir, action.password)
+            is BrowseUiAction.SetSelectedPaths -> repository.setSelectedPaths(action.paths)
+            is BrowseUiAction.SetQuickFilter -> repository.setQuickFilter(action.query, action.category)
+            BrowseUiAction.ToggleMediaGrid -> repository.toggleMediaGrid()
+            BrowseUiAction.ToggleFolderSpecificPref -> repository.toggleFolderSpecificPref()
+            is BrowseUiAction.OpenArchiveAsTab -> repository.openArchiveAsTab(action.entry)
+            is BrowseUiAction.CycleBrowseTab -> repository.cycleBrowseTab(action.delta)
+            is BrowseUiAction.DropEntriesIntoFolder -> repository.dropEntriesIntoFolder(
+                action.sourcePaths,
+                action.targetFolderPath,
+                action.isMove,
+            )
+            is BrowseUiAction.ToggleSecondarySelect -> repository.toggleSecondarySelect(action.path)
+            BrowseUiAction.ClearSecondarySelection -> repository.clearSecondarySelection()
+            is BrowseUiAction.CopyOrMoveSecondaryToPrimary -> repository.copyOrMoveSecondaryToPrimary(action.move)
+            is BrowseUiAction.MinimizeAudioPlayer -> repository.minimizeAudioPlayer(
+                entry = action.entry,
+                positionMs = action.positionMs,
+                durationMs = action.durationMs,
+                isPlaying = action.isPlaying,
+            )
         }
     }
 }

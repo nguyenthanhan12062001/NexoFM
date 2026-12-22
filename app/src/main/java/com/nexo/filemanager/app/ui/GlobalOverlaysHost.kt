@@ -134,6 +134,9 @@ fun GlobalBrowseAndSearchOverlaysHost(
             onOpenWithSystem = { viewModel.openWithSystem(it) },
             onShare = { viewModel.shareEntry(it) },
             onClose = { viewModel.dismissPreview() },
+            onMinimizeToMiniPlayer = { target, posMs, durMs, isPlaying ->
+                viewModel.minimizeAudioPlayer(target, posMs, durMs, isPlaying)
+            },
         )
     }
 
@@ -217,6 +220,30 @@ fun GlobalBrowseAndSearchOverlaysHost(
         val onPasteClipboardIntoZip = remember(viewModel, archivePath) {
             { targetFolderInZip: String -> viewModel.pasteClipboardIntoZip(archivePath, targetFolderInZip) }
         }
+        val onOpenAsTab = remember(viewModel, archivePath) {
+            {
+                val f = java.io.File(archivePath)
+                val ext = com.nexo.filemanager.core.format.FileClassifier.extractExtension(f.name, false)
+                val (cat, mime) = com.nexo.filemanager.core.format.FileClassifier.classifyAndMimeNormalized(ext, false)
+                viewModel.openArchiveAsTab(
+                    FileEntry(
+                        volumeId = "internal",
+                        parentPath = f.parent ?: "/",
+                        name = f.name,
+                        path = archivePath,
+                        extension = ext,
+                        sizeBytes = f.length(),
+                        modifiedAtMillis = f.lastModified(),
+                        isDirectory = false,
+                        isHidden = f.name.startsWith("."),
+                        category = cat,
+                        mimeType = mime,
+                    )
+                )
+                viewModel.dismissArchiveViewer()
+                onNavigateToBrowse()
+            }
+        }
         ArchiveBrowserSheet(
             state = archState,
             archiveName = archiveName,
@@ -230,6 +257,7 @@ fun GlobalBrowseAndSearchOverlaysHost(
             onDeleteZipEntries = onDeleteZipEntries,
             onCopyOrMoveInsideZip = onCopyOrMoveInsideZip,
             onPasteClipboardIntoZip = onPasteClipboardIntoZip,
+            onOpenAsTab = onOpenAsTab,
         )
     }
 
@@ -296,6 +324,13 @@ fun GlobalBrowseAndSearchOverlaysHost(
                     viewModel.browseArchiveContents(target)
                 }
             } else null,
+            onOpenArchiveAsTab = if (isArch) {
+                {
+                    onClearSearchContextEntry()
+                    viewModel.openArchiveAsTab(target)
+                    onNavigateToBrowse()
+                }
+            } else null,
             onEncryptToNxVault = if (displayPrefs.isNxVaultEnabled && !target.isSafUri && !isNxVault) {
                 { viewModel.promptEncryptToNxVault(target) }
             } else null,
@@ -310,6 +345,7 @@ fun GlobalBrowseAndSearchOverlaysHost(
             showVaultAction = displayPrefs.isSafeVaultEnabled,
             onPinHomeShortcut = { viewModel.pinFolderShortcut(target) },
             onToggleVault = { viewModel.toggleVaultEntry(target) },
+            onAddToShelf = { viewModel.addEntryToShelf(target) },
             onProperties = { viewModel.loadDeepProperties(target) },
             onDelete = { viewModel.deleteEntryToTrash(target) },
         )

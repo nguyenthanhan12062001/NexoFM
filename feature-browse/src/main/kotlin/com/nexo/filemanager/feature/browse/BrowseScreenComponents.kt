@@ -1,8 +1,20 @@
 package com.nexo.filemanager.feature.browse
 
+import android.content.ClipData
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.draganddrop.dragAndDropSource
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,9 +22,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -24,11 +39,13 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LinearScale
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.PushPin
@@ -37,6 +54,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Splitscreen
+import androidx.compose.material.icons.rounded.SwipeVertical
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -47,6 +65,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,7 +80,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragAndDropTransferData
+import androidx.compose.ui.draganddrop.mimeTypes
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -70,6 +94,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nexo.filemanager.core.format.ByteSizeFormatter
 import com.nexo.filemanager.core.model.BatchRenamePreviewItem
 import com.nexo.filemanager.core.model.FileCategory
 import com.nexo.filemanager.core.model.FileEntry
@@ -147,6 +172,11 @@ internal fun BrowseTopBarHost(
     onRefresh: () -> Unit,
     shelfCount: Int = 0,
     onOpenShelf: () -> Unit = {},
+    isDragSelectActive: Boolean = false,
+    onToggleDragSelect: () -> Unit = {},
+    showQuickFilter: Boolean = false,
+    onToggleQuickFilter: () -> Unit = {},
+    onOpenDrawer: (() -> Unit)? = null,
 ) {
     val surfaces = LocalNexoSurfaces.current
     val spacing = LocalNexoSpacing.current
@@ -155,14 +185,25 @@ internal fun BrowseTopBarHost(
     var showOverflowMenu by remember { mutableStateOf(false) }
 
     if (selectedCount > 0) {
+        val selectedLabel = if (selectionState.isComputingSelectedSize && selectionState.selectedTotalBytes == 0L) {
+            "${stringResource(R.string.browse_selected_count, selectedCount)} · ${stringResource(R.string.browse_computing_size)}"
+        } else {
+            stringResource(
+                R.string.browse_selected_count_with_size,
+                selectedCount,
+                ByteSizeFormatter.format(selectionState.selectedTotalBytes),
+            )
+        }
         TopAppBar(
             expandedHeight = spacing.compactBarHeight,
             colors = TopAppBarDefaults.topAppBarColors(containerColor = surfaces.panelElevated),
             title = {
                 Text(
-                    text = stringResource(R.string.browse_selected_count, selectedCount),
+                    text = selectedLabel,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             },
             navigationIcon = {
@@ -174,6 +215,18 @@ internal fun BrowseTopBarHost(
                 }
             },
             actions = {
+                IconButton(
+                    onClick = onToggleDragSelect,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("drag_to_select_toggle"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SwipeVertical,
+                        contentDescription = stringResource(R.string.browse_drag_to_select),
+                        tint = if (isDragSelectActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (selectedCount >= 2) {
                     IconButton(
                         onClick = onRangeSelect,
@@ -205,28 +258,60 @@ internal fun BrowseTopBarHost(
             },
         )
     } else {
+        val isVirtualArchive = listState.currentPath.startsWith("archive://")
         TopAppBar(
             expandedHeight = spacing.compactBarHeight,
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             navigationIcon = {
-                IconButton(
-                    onClick = {
-                        if (canNavigateUp) onNavigateUp() else onNavigateBackDestination()
-                    },
-                    modifier = Modifier.minimumInteractiveComponentSize(),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = stringResource(R.string.cd_back),
-                    )
+                if (canNavigateUp) {
+                    IconButton(
+                        onClick = onNavigateUp,
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.cd_back),
+                        )
+                    }
+                } else if (onOpenDrawer != null) {
+                    IconButton(
+                        onClick = onOpenDrawer,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("browse_open_drawer_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Menu,
+                            contentDescription = stringResource(R.string.browse_drawer_open),
+                        )
+                    }
+                } else {
+                    IconButton(
+                        onClick = onNavigateBackDestination,
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.cd_back),
+                        )
+                    }
                 }
             },
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isVirtualArchive) {
+                        Icon(
+                            imageVector = Icons.Rounded.FolderZip,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
                     val titleText = listState.volumes
                         .firstOrNull { it.rootPath.trimEnd('/') == listState.currentPath.trimEnd('/') }
                         ?.label
-                        ?: listState.currentPath.trimEnd('/').substringAfterLast('/').ifBlank { "/" }
+                        ?: listState.currentPath.removePrefix("archive://").trimEnd('/').substringAfterLast('/').ifBlank { "/" }
                     Text(
                         text = titleText,
                         style = MaterialTheme.typography.titleMedium,
@@ -292,20 +377,28 @@ internal fun BrowseTopBarHost(
                     )
                 }
                 IconButton(
+                    onClick = onToggleQuickFilter,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("browse_quick_filter_toggle"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FilterList,
+                        contentDescription = stringResource(R.string.browse_quick_filter_hint),
+                        tint = if (showQuickFilter || listState.quickFilterQuery.isNotEmpty() || listState.quickFilterCategory != null) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                IconButton(
                     onClick = onOpenSearchInFolder,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("browse_search_button"),
                 ) {
                     Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.nav_search))
-                }
-                IconButton(
-                    onClick = onOpenNewFolder,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("new_folder_button"),
-                ) {
-                    Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.action_new_folder))
                 }
                 Box {
                     IconButton(
@@ -427,6 +520,9 @@ internal fun BrowseBottomBarHost(
     onPasteClipboardHere: () -> Unit,
     onCancelClipboard: () -> Unit,
     onAddSelectedToShelf: () -> Unit = {},
+    shelfCount: Int = 0,
+    onOpenShelf: () -> Unit = {},
+    onDropToShelf: (List<String>) -> Unit = {},
 ) {
     val surfaces = LocalNexoSurfaces.current
     val selectionState by selectionStateFlow.collectAsStateWithLifecycle()
@@ -435,7 +531,7 @@ internal fun BrowseBottomBarHost(
 
     when {
         selectedPaths.isNotEmpty() -> {
-            Column {
+            Column(modifier = Modifier.navigationBarsPadding()) {
                 if (listState.dualPaneEnabled) {
                     Surface(
                         color = surfaces.panelBase,
@@ -498,6 +594,84 @@ internal fun BrowseBottomBarHost(
                 onCancel = onCancelClipboard,
             )
         }
+        shelfCount > 0 -> {
+            FloatingShelfPillBar(
+                shelfCount = shelfCount,
+                onOpenShelf = onOpenShelf,
+                onDropToShelf = onDropToShelf,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FloatingShelfPillBar(
+    shelfCount: Int,
+    onOpenShelf: () -> Unit,
+    onDropToShelf: (List<String>) -> Unit,
+) {
+    val surfaces = LocalNexoSurfaces.current
+    var isHovered by remember { mutableStateOf(false) }
+    val dropTarget = remember(onDropToShelf) {
+        object : DragAndDropTarget {
+            override fun onEntered(event: DragAndDropEvent) { isHovered = true }
+            override fun onExited(event: DragAndDropEvent) { isHovered = false }
+            override fun onEnded(event: DragAndDropEvent) { isHovered = false }
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                isHovered = false
+                val paths = extractDraggedPaths(event)
+                if (paths.isEmpty()) return false
+                onDropToShelf(paths)
+                return true
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            onClick = onOpenShelf,
+            shape = RoundedCornerShape(24.dp),
+            color = if (isHovered) MaterialTheme.colorScheme.primaryContainer else surfaces.panelElevated,
+            shadowElevation = 6.dp,
+            border = BorderStroke(
+                width = if (isHovered) 2.dp else 1.dp,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+            ),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .dragAndDropTarget(
+                    shouldStartDragAndDrop = { start ->
+                        start.mimeTypes().any { it.startsWith("text/") || it == NEXO_DND_MIME_PATHS }
+                    },
+                    target = dropTarget,
+                )
+                .testTag("floating_shelf_pill"),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Inventory2,
+                    contentDescription = stringResource(R.string.shelf_cd_open),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = stringResource(R.string.shelf_title, shelfCount),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
     }
 }
 
@@ -507,26 +681,123 @@ internal fun BrowseFabHost(
     selectionStateFlow: StateFlow<BrowseSelectionState>,
     overlayStateFlow: StateFlow<BrowseOverlayState>,
     onOpenNewFolder: () -> Unit,
+    onOpenNewFile: () -> Unit = {},
+    onPasteClipboard: () -> Unit = {},
 ) {
     if (!displayPrefs.showFab) return
     val selectionState by selectionStateFlow.collectAsStateWithLifecycle()
     val overlayState by overlayStateFlow.collectAsStateWithLifecycle()
-    if (selectionState.selectedPaths.isEmpty() && overlayState.clipboard == null) {
-        FloatingActionButton(
-            onClick = onOpenNewFolder,
-            containerColor = if (displayPrefs.transparentAddButtons) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
-            } else {
-                MaterialTheme.colorScheme.primary
-            },
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            shape = MaterialTheme.shapes.medium,
+    var expanded by remember { mutableStateOf(false) }
+
+    if (selectionState.selectedPaths.isEmpty()) {
+        val rotation by animateFloatAsState(if (expanded) 45f else 0f, label = "fab_rot")
+        val fabAlpha = if (displayPrefs.transparentAddButtons) 0.78f else 1f
+        val containerColor = MaterialTheme.colorScheme.primary.copy(alpha = fabAlpha)
+        val clipboard = overlayState.clipboard
+
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.action_new_folder))
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn() + scaleIn(initialScale = 0.85f),
+                exit = fadeOut() + scaleOut(targetScale = 0.85f),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (clipboard != null) {
+                        SpeedDialItem(
+                            label = stringResource(R.string.browse_fab_paste_items, clipboard.count),
+                            icon = Icons.Rounded.ContentPaste,
+                            onClick = {
+                                expanded = false
+                                onPasteClipboard()
+                            },
+                            testTag = "fab_paste_item",
+                        )
+                    }
+                    SpeedDialItem(
+                        label = stringResource(R.string.browse_fab_new_file),
+                        icon = Icons.Rounded.NoteAdd,
+                        onClick = {
+                            expanded = false
+                            onOpenNewFile()
+                        },
+                        testTag = "fab_new_file",
+                    )
+                    SpeedDialItem(
+                        label = stringResource(R.string.browse_fab_new_folder),
+                        icon = Icons.Rounded.CreateNewFolder,
+                        onClick = {
+                            expanded = false
+                            onOpenNewFolder()
+                        },
+                        testTag = "new_folder_button",
+                    )
+                }
+            }
+
+            FloatingActionButton(
+                onClick = { expanded = !expanded },
+                containerColor = containerColor,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.testTag("browse_speed_dial_fab"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = stringResource(R.string.browse_fab_create_menu),
+                    modifier = Modifier.rotate(rotation),
+                )
+            }
         }
     }
 }
 
+@Composable
+private fun SpeedDialItem(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    val surfaces = LocalNexoSurfaces.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(10.dp),
+            color = surfaces.panelElevated,
+            shadowElevation = 3.dp,
+            border = BorderStroke(1.dp, surfaces.subtleBorder),
+            modifier = Modifier.minimumInteractiveComponentSize(),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
+        SmallFloatingActionButton(
+            onClick = onClick,
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag(testTag),
+        ) {
+            Icon(icon, contentDescription = label, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun BrowseSelectableRowSlot(
     entry: FileEntry,
@@ -538,6 +809,9 @@ internal fun BrowseSelectableRowSlot(
     onEntryClick: (FileEntry) -> Unit,
     onMoreClick: (FileEntry) -> Unit,
     onThumbnailLongClick: ((FileEntry) -> Unit)? = null,
+    enableSwipeActions: Boolean = true,
+    onDeleteSingle: ((FileEntry) -> Unit)? = null,
+    onDropEntriesIntoFolder: ((sourcePaths: List<String>, targetFolderPath: String) -> Unit)? = null,
 ) {
     val selectionState = selectionStateFlow.collectAsStateWithLifecycle()
     val isSelected by remember(entry.path) {
@@ -593,6 +867,49 @@ internal fun BrowseSelectableRowSlot(
     val onThumbLong = remember(entry, onThumbnailLongClick) {
         onThumbnailLongClick?.let { cb -> { cb(entry) } }
     }
+    val onToggleIcon = remember(entry.path, onToggleSelect) { { onToggleSelect(entry.path) } }
+    val onSwipeLeftCb = remember(entry, onDeleteSingle) {
+        onDeleteSingle?.let { del -> { del(entry) } }
+    }
+
+    var folderHovered by remember { mutableStateOf(false) }
+    val dragPaths = remember(entry.path, selectionState.value.selectedPaths) {
+        if (entry.path in selectionState.value.selectedPaths) {
+            selectionState.value.selectedPaths.toList()
+        } else {
+            listOf(entry.path)
+        }
+    }
+    val dndSourceMod = Modifier.dragAndDropSource { _ ->
+        DragAndDropTransferData(
+            clipData = buildNexoDragClipData(dragPaths),
+        )
+    }
+    val dndTargetMod = if (entry.isDirectory && onDropEntriesIntoFolder != null) {
+        val target = remember(entry.path, onDropEntriesIntoFolder) {
+            object : DragAndDropTarget {
+                override fun onEntered(event: DragAndDropEvent) { folderHovered = true }
+                override fun onExited(event: DragAndDropEvent) { folderHovered = false }
+                override fun onEnded(event: DragAndDropEvent) { folderHovered = false }
+                override fun onDrop(event: DragAndDropEvent): Boolean {
+                    folderHovered = false
+                    val sources = extractDraggedPaths(event).filter { it != entry.path }
+                    if (sources.isEmpty()) return false
+                    onDropEntriesIntoFolder(sources, entry.path)
+                    return true
+                }
+            }
+        }
+        Modifier.dragAndDropTarget(
+            shouldStartDragAndDrop = { start ->
+                start.mimeTypes().any { it.startsWith("text/") || it == NEXO_DND_MIME_PATHS }
+            },
+            target = target,
+        )
+    } else {
+        Modifier
+    }
+
     NexoFileRow(
         model = rowModel,
         onClick = onClick,
@@ -600,19 +917,36 @@ internal fun BrowseSelectableRowSlot(
         onMoreClick = onMore,
         showDivider = !isColumnCard,
         onThumbnailLongClick = onThumbLong,
+        onToggleSelectIconClick = onToggleIcon,
+        enableSwipeActions = enableSwipeActions,
+        onSwipeRight = onToggleIcon,
+        onSwipeLeft = onSwipeLeftCb,
+        onSecondaryClick = onMore,
+        modifier = dndSourceMod
+            .then(dndTargetMod)
+            .then(
+                if (folderHovered) {
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+                } else {
+                    Modifier
+                }
+            ),
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun BrowseSelectableGridSlot(
     entry: FileEntry,
     precomputedMeta: String?,
+    isMediaGrid: Boolean = false,
     selectionStateFlow: StateFlow<BrowseSelectionState>,
     displayPrefs: BrowseDisplayPrefs,
     onToggleSelect: (String) -> Unit,
     onEntryClick: (FileEntry) -> Unit,
     onMoreClick: (FileEntry) -> Unit,
     onThumbnailLongClick: ((FileEntry) -> Unit)? = null,
+    onDropEntriesIntoFolder: ((sourcePaths: List<String>, targetFolderPath: String) -> Unit)? = null,
 ) {
     val selectionState = selectionStateFlow.collectAsStateWithLifecycle()
     val isSelected by remember(entry.path) {
@@ -625,6 +959,7 @@ internal fun BrowseSelectableGridSlot(
         entry,
         isSelected,
         isSelectionMode,
+        isMediaGrid,
         displayPrefs.listItemSize,
         displayPrefs.fontSize,
         displayPrefs.showFileSize,
@@ -652,6 +987,7 @@ internal fun BrowseSelectableGridSlot(
             musicArtwork = displayPrefs.musicArtwork,
             apkIcons = displayPrefs.apkIcons,
             precomputedMeta = precomputedMeta,
+            isMediaGrid = isMediaGrid,
         )
     }
     val onClick = remember(entry, isSelectionMode, onToggleSelect, onEntryClick) {
@@ -668,12 +1004,63 @@ internal fun BrowseSelectableGridSlot(
     val onThumbLong = remember(entry, onThumbnailLongClick) {
         onThumbnailLongClick?.let { cb -> { cb(entry) } }
     }
+    val onToggleIcon = remember(entry.path, onToggleSelect) { { onToggleSelect(entry.path) } }
+
+    var folderHovered by remember { mutableStateOf(false) }
+    val dragPaths = remember(entry.path, selectionState.value.selectedPaths) {
+        if (entry.path in selectionState.value.selectedPaths) {
+            selectionState.value.selectedPaths.toList()
+        } else {
+            listOf(entry.path)
+        }
+    }
+    val dndSourceMod = Modifier.dragAndDropSource { _ ->
+        DragAndDropTransferData(
+            clipData = buildNexoDragClipData(dragPaths),
+        )
+    }
+    val dndTargetMod = if (entry.isDirectory && onDropEntriesIntoFolder != null) {
+        val target = remember(entry.path, onDropEntriesIntoFolder) {
+            object : DragAndDropTarget {
+                override fun onEntered(event: DragAndDropEvent) { folderHovered = true }
+                override fun onExited(event: DragAndDropEvent) { folderHovered = false }
+                override fun onEnded(event: DragAndDropEvent) { folderHovered = false }
+                override fun onDrop(event: DragAndDropEvent): Boolean {
+                    folderHovered = false
+                    val sources = extractDraggedPaths(event).filter { it != entry.path }
+                    if (sources.isEmpty()) return false
+                    onDropEntriesIntoFolder(sources, entry.path)
+                    return true
+                }
+            }
+        }
+        Modifier.dragAndDropTarget(
+            shouldStartDragAndDrop = { start ->
+                start.mimeTypes().any { it.startsWith("text/") || it == NEXO_DND_MIME_PATHS }
+            },
+            target = target,
+        )
+    } else {
+        Modifier
+    }
+
     NexoGridTile(
         model = rowModel,
         onClick = onClick,
         onLongClick = onLongClick,
         onMoreClick = onMore,
         onThumbnailLongClick = onThumbLong,
+        onToggleSelectClick = onToggleIcon,
+        onSecondaryClick = onMore,
+        modifier = dndSourceMod
+            .then(dndTargetMod)
+            .then(
+                if (folderHovered) {
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium)
+                } else {
+                    Modifier
+                }
+            ),
     )
 }
 
@@ -710,6 +1097,7 @@ internal fun BrowseOverlayDialogsHost(
     onToggleSelect: (String) -> Unit,
     onPromptArchiveOrApk: (FileEntry) -> Unit,
     onBrowseArchiveContents: (FileEntry) -> Unit,
+    onOpenArchiveAsTab: (FileEntry) -> Unit = {},
     onShareSingle: (FileEntry) -> Unit,
     onCopyPathToClipboard: (String) -> Unit,
     onTogglePinPath: (String) -> Unit,
@@ -779,6 +1167,12 @@ internal fun BrowseOverlayDialogsHost(
                 {
                     onDismissContextMenu()
                     onBrowseArchiveContents(target)
+                }
+            } else null,
+            onOpenArchiveAsTab = if (isArch && !target.isSafUri) {
+                {
+                    onDismissContextMenu()
+                    onOpenArchiveAsTab(target)
                 }
             } else null,
             onRename = { onSetRenameTarget(target) },
@@ -1056,75 +1450,84 @@ internal fun ContextualSelectionBar(
     onProperties: (FileEntry) -> Unit,
 ) {
     val surfaces = LocalNexoSurfaces.current
-    Surface(
-        color = surfaces.panelElevated,
-        border = BorderStroke(1.dp, surfaces.subtleBorder),
-        modifier = Modifier.fillMaxWidth(),
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
+        Surface(
+            color = surfaces.panelElevated,
+            shape = RoundedCornerShape(24.dp),
+            shadowElevation = 6.dp,
+            border = BorderStroke(1.dp, surfaces.subtleBorder),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
+                .testTag("browse_floating_selection_pill"),
         ) {
-            ContextualActionButton(
-                icon = Icons.Rounded.Close,
-                label = stringResource(R.string.action_close),
-                onClick = onClearSelection,
-                modifier = Modifier.weight(1f),
-            )
-            ContextualActionButton(
-                icon = Icons.Rounded.Share,
-                label = stringResource(R.string.action_share),
-                onClick = onShare,
-                modifier = Modifier.weight(1f).testTag("action_share"),
-            )
-            ContextualActionButton(
-                icon = Icons.Rounded.ContentCopy,
-                label = stringResource(R.string.action_copy),
-                onClick = onCopy,
-                modifier = Modifier.weight(1f).testTag("action_copy"),
-            )
-            ContextualActionButton(
-                icon = Icons.AutoMirrored.Rounded.DriveFileMove,
-                label = stringResource(R.string.action_move),
-                onClick = onMove,
-                modifier = Modifier.weight(1f).testTag("action_move"),
-            )
-            ContextualActionButton(
-                icon = Icons.Rounded.Inventory2,
-                label = stringResource(R.string.shelf_add_action),
-                onClick = onAddToShelf,
-                modifier = Modifier.weight(1f).testTag("selection_add_to_shelf"),
-            )
-            ContextualActionButton(
-                icon = Icons.Rounded.FolderZip,
-                label = stringResource(R.string.action_compress),
-                onClick = onCompress,
-                modifier = Modifier.weight(1f).testTag("action_compress"),
-            )
-            if (singleEntry != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 ContextualActionButton(
-                    icon = Icons.Rounded.DriveFileRenameOutline,
-                    label = stringResource(R.string.action_rename),
-                    onClick = { onRename(singleEntry) },
-                    modifier = Modifier.weight(1f),
+                    icon = Icons.Rounded.Close,
+                    label = stringResource(R.string.action_close),
+                    onClick = onClearSelection,
                 )
                 ContextualActionButton(
-                    icon = Icons.Rounded.Info,
-                    label = stringResource(R.string.action_properties),
-                    onClick = { onProperties(singleEntry) },
-                    modifier = Modifier.weight(1f),
+                    icon = Icons.Rounded.Share,
+                    label = stringResource(R.string.action_share),
+                    onClick = onShare,
+                    modifier = Modifier.testTag("action_share"),
+                )
+                ContextualActionButton(
+                    icon = Icons.Rounded.ContentCopy,
+                    label = stringResource(R.string.action_copy),
+                    onClick = onCopy,
+                    modifier = Modifier.testTag("action_copy"),
+                )
+                ContextualActionButton(
+                    icon = Icons.AutoMirrored.Rounded.DriveFileMove,
+                    label = stringResource(R.string.action_move),
+                    onClick = onMove,
+                    modifier = Modifier.testTag("action_move"),
+                )
+                ContextualActionButton(
+                    icon = Icons.Rounded.Inventory2,
+                    label = stringResource(R.string.shelf_add_action),
+                    onClick = onAddToShelf,
+                    modifier = Modifier.testTag("selection_add_to_shelf"),
+                )
+                ContextualActionButton(
+                    icon = Icons.Rounded.FolderZip,
+                    label = stringResource(R.string.action_compress),
+                    onClick = onCompress,
+                    modifier = Modifier.testTag("action_compress"),
+                )
+                if (singleEntry != null) {
+                    ContextualActionButton(
+                        icon = Icons.Rounded.DriveFileRenameOutline,
+                        label = stringResource(R.string.action_rename),
+                        onClick = { onRename(singleEntry) },
+                    )
+                    ContextualActionButton(
+                        icon = Icons.Rounded.Info,
+                        label = stringResource(R.string.action_properties),
+                        onClick = { onProperties(singleEntry) },
+                    )
+                }
+                ContextualActionButton(
+                    icon = Icons.Rounded.Delete,
+                    label = stringResource(R.string.action_delete),
+                    tint = MaterialTheme.colorScheme.error,
+                    onClick = onDelete,
+                    modifier = Modifier.testTag("action_delete"),
                 )
             }
-            ContextualActionButton(
-                icon = Icons.Rounded.Delete,
-                label = stringResource(R.string.action_delete),
-                tint = MaterialTheme.colorScheme.error,
-                onClick = onDelete,
-                modifier = Modifier.weight(1f).testTag("action_delete"),
-            )
         }
     }
 }
@@ -1139,9 +1542,11 @@ private fun ContextualActionButton(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .minimumInteractiveComponentSize()
+            .widthIn(min = 58.dp)
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
+            .padding(horizontal = 6.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))

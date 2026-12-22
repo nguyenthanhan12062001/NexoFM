@@ -55,6 +55,9 @@ sealed interface HomeUiAction {
     data class OpenPlugin(val pluginId: String) : HomeUiAction
     data object LoadStorageBreakdown : HomeUiAction
     data object OpenCleanup : HomeUiAction
+    data object OpenSearch : HomeUiAction
+    data object OpenTaggedSearch : HomeUiAction
+    data class OpenEntryContextMenu(val file: FileEntry) : HomeUiAction
 }
 
 sealed interface HomeUiEvent {
@@ -62,6 +65,9 @@ sealed interface HomeUiEvent {
     data class OpenFileRequested(val file: FileEntry) : HomeUiEvent
     data class OpenCategorySearch(val category: FileCategory) : HomeUiEvent
     data object OpenRecentFilesSearch : HomeUiEvent
+    data object OpenSearchRequested : HomeUiEvent
+    data object OpenTaggedSearchRequested : HomeUiEvent
+    data class MoreActionRequested(val file: FileEntry) : HomeUiEvent
     data object GrantStoragePermissionRequested : HomeUiEvent
     data object AddSafFolderRequested : HomeUiEvent
     data object OpenSettingsRequested : HomeUiEvent

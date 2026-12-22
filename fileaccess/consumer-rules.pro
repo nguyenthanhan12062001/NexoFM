@@ -1,2 +1,4 @@
 -keep class com.nexo.filemanager.fileaccess.ShizukuFileService { *; }
 -keep class com.nexo.filemanager.fileaccess.IShizukuFileService** { *; }
+-keep class com.nexo.filemanager.fileaccess.ArchiveIsolationService { *; }
+-keep class com.nexo.filemanager.fileaccess.IArchiveIsolationService** { *; }

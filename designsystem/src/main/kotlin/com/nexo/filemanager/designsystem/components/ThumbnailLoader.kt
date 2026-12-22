@@ -259,6 +259,8 @@ fun NexoFileThumbnailOrBadge(
     apkIcons: Boolean = true,
     boxSize: Dp = 42.dp,
     modifier: Modifier = Modifier,
+    fillContainer: Boolean = false,
+    cornerRadius: Dp? = null,
 ) {
     val context = LocalContext.current
     val request = remember(
@@ -297,13 +299,21 @@ fun NexoFileThumbnailOrBadge(
         return
     }
 
-    val corner = (boxSize.value * 0.28f).dp
+    val corner = cornerRadius ?: (boxSize.value * 0.28f).dp
     val painter = coil.compose.rememberAsyncImagePainter(model = request)
 
-    Box(
-        modifier = modifier
+    val containerModifier = if (fillContainer) {
+        modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(corner))
+    } else {
+        modifier
             .size(boxSize)
-            .clip(RoundedCornerShape(corner)),
+            .clip(RoundedCornerShape(corner))
+    }
+
+    Box(
+        modifier = containerModifier,
         contentAlignment = Alignment.Center,
     ) {
         NexoFileBadgeIcon(

@@ -778,4 +778,62 @@
     <string name="settings_font_error_invalid">File font không hợp lệ hoặc bị hỏng (cần .ttf/.otf)</string>
     <string name="settings_font_error_too_large">File font vượt quá giới hạn 15 MB</string>
     <string name="settings_font_error_io">Không thể nhập file font</string>
+
+    <!-- Nâng cấp UI, Cử chỉ, Lọc nhanh, Media & Power Features -->
+    <string name="browse_selected_count_with_size">%1$d đã chọn · %2$s</string>
+    <string name="browse_computing_size">Đang tính…</string>
+    <string name="browse_quick_filter_hint">Lọc nhanh thư mục này…</string>
+    <string name="browse_quick_filter_search_all">Tìm toàn bộ máy</string>
+    <string name="browse_quick_filter_clear">Xóa bộ lọc</string>
+    <string name="browse_quick_filter_all">Tất cả</string>
+    <string name="browse_fab_create_menu">Tạo mới hoặc Dán</string>
+    <string name="browse_fab_new_folder">Thư mục mới</string>
+    <string name="browse_fab_new_file">Tệp mới</string>
+    <string name="browse_fab_paste_items">Dán %1$d mục</string>
+    <string name="browse_empty_paste_cta">Dán %1$d mục vào đây</string>
+    <string name="browse_empty_paste_shelf_cta">Dán %1$d mục từ Kệ tạm</string>
+    <string name="browse_folder_pref_toggle">Nhớ kiểu xem riêng cho thư mục này</string>
+    <string name="browse_media_grid_toggle">Lưới Ảnh/Video tràn viền (1:1)</string>
+    <string name="browse_pinch_columns_hint">%1$d cột</string>
+    <string name="browse_swipe_select">Chọn</string>
+    <string name="browse_swipe_shelf">Kệ tạm</string>
+    <string name="browse_swipe_trash">Thùng rác</string>
+    <string name="browse_drawer_title">Nguồn lưu trữ &amp; Lối tắt</string>
+    <string name="browse_drawer_volumes">Bộ nhớ thiết bị</string>
+    <string name="browse_drawer_pinned">Thư mục đã ghim</string>
+    <string name="browse_drawer_tools">Mạng &amp; Bảo mật</string>
+    <string name="browse_drawer_open">Mở ngăn điều hướng lưu trữ</string>
+    <string name="browse_breadcrumb_subfolders">Xem thư mục con</string>
+    <string name="browse_breadcrumb_empty_subfolders">Không có thư mục con</string>
+    <string name="browse_drag_to_select">Kéo để chọn</string>
+    <string name="browse_dual_pane_secondary_label">Khung phụ</string>
+    <string name="browse_dual_pane_copy_to_other">Chép sang khung kia</string>
+    <string name="browse_dual_pane_move_to_other">Chuyển sang khung kia</string>
+    <string name="browse_dual_pane_drop_hint">Thả tệp vào đây</string>
+    <string name="browse_archive_virtual_tab">Tệp nén: %1$s</string>
+    <string name="browse_open_archive_as_tab">Mở thành Tab trong Browse</string>
+    <string name="archive_filter_hint">Lọc tệp bên trong file nén…</string>
+    <string name="archive_sort_label">Sắp xếp</string>
+
+    <string name="home_search_pill_hint">Tìm kiếm tệp, thư mục, PDF…</string>
+    <string name="home_quick_categories_title">Danh mục nhanh</string>
+    <string name="home_recent_media_title">Ảnh &amp; Video gần đây</string>
+    <string name="home_cat_tagged">Đã gắn Tag</string>
+    <string name="home_cat_count_zero">0 mục</string>
+
+    <string name="quick_look_share">Chia sẻ</string>
+    <string name="quick_look_shelf">Kệ tạm</string>
+    <string name="quick_look_trash">Xóa</string>
+    <string name="quick_look_page_indicator">%1$d / %2$d</string>
+
+    <string name="video_gesture_brightness">Độ sáng %1$d%%</string>
+    <string name="video_gesture_volume">Âm lượng %1$d%%</string>
+    <string name="video_gesture_seek_forward">+%1$d giây</string>
+    <string name="video_gesture_seek_backward">-%1$d giây</string>
+
+    <string name="audio_minimize_player">Thu nhỏ xuống thanh phát</string>
+    <string name="audio_mini_expand">Mở rộng trình phát</string>
+    <string name="audio_mini_close">Dừng &amp; đóng</string>
+    <string name="audio_mini_play">Phát</string>
+    <string name="audio_mini_pause">Tạm dừng</string>
 </resources>

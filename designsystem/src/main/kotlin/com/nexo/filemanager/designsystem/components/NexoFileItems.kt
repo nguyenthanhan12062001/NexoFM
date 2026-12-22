@@ -2,21 +2,30 @@ package com.nexo.filemanager.designsystem.components
 
 import android.content.Context
 import android.content.res.Configuration
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,9 +35,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -44,14 +56,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -63,8 +80,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.nexo.filemanager.core.format.ByteSizeFormatter
 import com.nexo.filemanager.core.model.FileCategory
 import com.nexo.filemanager.core.model.FileEntry
@@ -75,9 +92,11 @@ import com.nexo.filemanager.designsystem.theme.LocalNexoSpacing
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.NexoTheme
 import com.nexo.filemanager.designsystem.theme.ThemeMode
-import java.io.File
+import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 object NexoFileMetadataFormatter {
     private val shortDateFormat = object : ThreadLocal<DateFormat>() {
@@ -191,6 +210,7 @@ data class FileRowUiModel(
     val musicArtwork: Boolean = true,
     val apkIcons: Boolean = true,
     val precomputedMeta: String? = null,
+    val isMediaGrid: Boolean = false,
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -203,10 +223,17 @@ fun NexoFileRow(
     modifier: Modifier = Modifier,
     showDivider: Boolean = true,
     onThumbnailLongClick: (() -> Unit)? = null,
+    onToggleSelectIconClick: (() -> Unit)? = null,
+    enableSwipeActions: Boolean = false,
+    onSwipeRight: (() -> Unit)? = null,
+    onSwipeLeft: (() -> Unit)? = null,
+    onSecondaryClick: (() -> Unit)? = null,
 ) {
     val spacing = LocalNexoSpacing.current
     val surfaces = LocalNexoSurfaces.current
     val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
 
     val bgColor = if (model.isSelected) {
         MaterialTheme.colorScheme.primary.copy(alpha = if (surfaces.isDark) 0.14f else 0.11f)
@@ -269,130 +296,235 @@ fun NexoFileRow(
         }
     }
 
+    val swipeOffset = remember(entry.path) { Animatable(0f) }
+    val thresholdPx = with(density) { 72.dp.toPx() }
+    val maxSwipePx = with(density) { 108.dp.toPx() }
+    var crossedThreshold by remember(entry.path) { mutableStateOf(false) }
+
+    val canSwipe = enableSwipeActions && !model.isSelectionMode && (onSwipeRight != null || onSwipeLeft != null)
+    val minDrag = if (canSwipe && onSwipeLeft != null) -maxSwipePx else 0f
+    val maxDrag = if (canSwipe && onSwipeRight != null) maxSwipePx else 0f
+
+    val draggableModifier = if (canSwipe) {
+        Modifier.draggable(
+            orientation = Orientation.Horizontal,
+            state = rememberDraggableState { delta ->
+                scope.launch {
+                    val next = (swipeOffset.value + delta).coerceIn(minDrag, maxDrag)
+                    swipeOffset.snapTo(next)
+                    val crossed = abs(next) >= thresholdPx
+                    if (crossed && !crossedThreshold) {
+                        crossedThreshold = true
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    } else if (!crossed && crossedThreshold) {
+                        crossedThreshold = false
+                    }
+                }
+            },
+            onDragStopped = {
+                val finalOffset = swipeOffset.value
+                crossedThreshold = false
+                when {
+                    finalOffset >= thresholdPx && onSwipeRight != null -> onSwipeRight()
+                    finalOffset <= -thresholdPx && onSwipeLeft != null -> onSwipeLeft()
+                }
+                scope.launch {
+                    swipeOffset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
+                }
+            },
+        )
+    } else {
+        Modifier
+    }
+
+    val secondaryClickModifier = if (onSecondaryClick != null) {
+        Modifier.pointerInput(entry.path, onSecondaryClick) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                        onSecondaryClick()
+                    }
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
+
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = minRowHeight)
-                .clip(RoundedCornerShape(12.dp))
-                .background(bgColor)
-                .then(
-                    if (model.isSelected) {
-                        Modifier.border(
-                            1.dp,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
-                            RoundedCornerShape(12.dp),
-                        )
-                    } else {
-                        Modifier
-                    }
-                )
-                .semantics { selected = model.isSelected }
-                .combinedClickable(
-                    onClick = onClick,
-                    onLongClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onLongClick()
-                    },
-                )
-                .padding(start = spacing.xs, end = 4.dp, top = verticalPadding, bottom = verticalPadding)
-                .testTag("file_row_${entry.name}"),
-            verticalAlignment = Alignment.CenterVertically,
+                .then(draggableModifier)
+                .then(secondaryClickModifier),
         ) {
-            Box(
-                modifier = when {
-                    model.isSelectionMode -> Modifier.clickable {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onLongClick()
-                    }
-                    onThumbnailLongClick != null -> Modifier
+            if (canSwipe && abs(swipeOffset.value) > 4f) {
+                val isRight = swipeOffset.value > 0f
+                val fraction = (abs(swipeOffset.value) / thresholdPx).coerceIn(0f, 1f)
+                val pillBg = if (isRight) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f + 0.55f * fraction)
+                } else {
+                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f + 0.55f * fraction)
+                }
+                val iconTint = if (isRight) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onErrorContainer
+                }
+                Row(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(pillBg)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = if (isRight) Arrangement.Start else Arrangement.End,
+                ) {
+                    Icon(
+                        imageVector = if (isRight) Icons.Rounded.CheckCircle else Icons.Rounded.DeleteOutline,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(if (isRight) R.string.browse_swipe_select else R.string.browse_swipe_trash),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = iconTint,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .offset { IntOffset(swipeOffset.value.roundToInt(), 0) }
+                    .fillMaxWidth()
+                    .heightIn(min = minRowHeight)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(bgColor)
+                    .then(
+                        if (model.isSelected) {
+                            Modifier.border(
+                                1.dp,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                                RoundedCornerShape(12.dp),
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .semantics { selected = model.isSelected }
+                    .combinedClickable(
+                        onClick = onClick,
+                        onLongClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongClick()
+                        },
+                    )
+                    .padding(start = spacing.xs, end = 4.dp, top = verticalPadding, bottom = verticalPadding)
+                    .testTag("file_row_${entry.name}"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val iconSelectAction = onToggleSelectIconClick ?: onLongClick
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(8.dp))
                         .combinedClickable(
-                            onClick = onClick,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                iconSelectAction()
+                            },
                             onLongClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onThumbnailLongClick()
+                                if (!model.isSelectionMode && onThumbnailLongClick != null) {
+                                    onThumbnailLongClick()
+                                } else {
+                                    onLongClick()
+                                }
                             },
                         )
-                        .testTag("file_row_thumb_${entry.name}")
-                    else -> Modifier
-                },
-            ) {
-                if (entry.isDirectory) {
-                    NexoFolderThumbnailOrBadge(
-                        entry = entry,
-                        boxSize = iconBoxSize,
-                    )
-                } else {
-                    NexoFileThumbnailOrBadge(
-                        entry = entry,
-                        showThumbnails = model.showThumbnails,
-                        pdfThumbnails = model.pdfThumbnails,
-                        videoThumbnails = model.videoThumbnails,
-                        musicArtwork = model.musicArtwork,
-                        apkIcons = model.apkIcons,
-                        boxSize = iconBoxSize,
-                    )
-                }
-                if (model.isSelected) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = stringResource(R.string.cd_selected),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .align(Alignment.BottomEnd)
-                            .background(MaterialTheme.colorScheme.background, CircleShape),
-                    )
-                }
-            }
-
-            Spacer(Modifier.width(spacing.sm))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (entry.tagColor > 0) {
-                        Box(
-                            modifier = Modifier
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(nexoTagColor(entry.tagColor)),
+                        .testTag("file_row_thumb_${entry.name}"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (entry.isDirectory) {
+                        NexoFolderThumbnailOrBadge(
+                            entry = entry,
+                            boxSize = iconBoxSize,
                         )
-                        Spacer(Modifier.width(6.dp))
+                    } else {
+                        NexoFileThumbnailOrBadge(
+                            entry = entry,
+                            showThumbnails = model.showThumbnails,
+                            pdfThumbnails = model.pdfThumbnails,
+                            videoThumbnails = model.videoThumbnails,
+                            musicArtwork = model.musicArtwork,
+                            apkIcons = model.apkIcons,
+                            boxSize = iconBoxSize,
+                        )
                     }
-                    Text(
-                        text = buildHighlightedName(entry.name, model.matchRanges),
-                        style = titleStyle,
-                        fontWeight = if (entry.isDirectory) FontWeight.SemiBold else FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
+                    if (model.isSelected) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = stringResource(R.string.cd_selected),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .align(Alignment.BottomEnd)
+                                .background(MaterialTheme.colorScheme.background, CircleShape),
+                        )
+                    }
                 }
-                if (metadataText.isNotEmpty()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = metadataText,
-                        style = metaStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
 
-            IconButton(
-                onClick = onMoreClick,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("file_row_more_${entry.name}"),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = "More actions for ${entry.name}",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Spacer(Modifier.width(spacing.sm))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (entry.tagColor > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(nexoTagColor(entry.tagColor)),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(
+                            text = buildHighlightedName(entry.name, model.matchRanges),
+                            style = titleStyle,
+                            fontWeight = if (entry.isDirectory) FontWeight.SemiBold else FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                    if (metadataText.isNotEmpty()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = metadataText,
+                            style = metaStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onMoreClick,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("file_row_more_${entry.name}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "More actions for ${entry.name}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         if (showDivider && !model.isSelected) {
@@ -414,15 +546,35 @@ fun NexoGridTile(
     modifier: Modifier = Modifier,
     onMoreClick: (() -> Unit)? = null,
     onThumbnailLongClick: (() -> Unit)? = null,
+    onToggleSelectClick: (() -> Unit)? = null,
+    onSecondaryClick: (() -> Unit)? = null,
 ) {
     val spacing = LocalNexoSpacing.current
     val surfaces = LocalNexoSurfaces.current
     val haptics = LocalHapticFeedback.current
     val entry = model.entry
 
+    val secondaryClickModifier = if (onSecondaryClick != null) {
+        Modifier.pointerInput(entry.path, onSecondaryClick) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                        onSecondaryClick()
+                    }
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
+
+    val selectAction = onToggleSelectClick ?: onLongClick
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .then(secondaryClickModifier)
             .semantics { selected = model.isSelected }
             .clip(MaterialTheme.shapes.medium)
             .combinedClickable(
@@ -449,13 +601,20 @@ fun NexoGridTile(
         shape = MaterialTheme.shapes.medium,
     ) {
         Column(
-            modifier = Modifier.padding(spacing.sm),
+            modifier = Modifier.padding(if (model.isMediaGrid) 6.dp else spacing.sm),
             horizontalAlignment = Alignment.Start,
         ) {
-            Box(
-                modifier = Modifier
+            val previewContainerModifier = if (model.isMediaGrid) {
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+            } else {
+                Modifier
                     .fillMaxWidth()
                     .height(78.dp)
+            }
+            Box(
+                modifier = previewContainerModifier
                     .clip(RoundedCornerShape(10.dp))
                     .background(surfaces.panelElevated)
                     .then(
@@ -488,26 +647,109 @@ fun NexoGridTile(
                         apkIcons = model.apkIcons,
                         boxSize = 52.dp,
                         modifier = Modifier.align(Alignment.Center),
+                        fillContainer = model.isMediaGrid,
+                        cornerRadius = if (model.isMediaGrid) 10.dp else null,
                     )
                 }
 
-                if (model.isSelected) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = stringResource(R.string.cd_selected),
-                        tint = MaterialTheme.colorScheme.primary,
+                if (model.isMediaGrid && !entry.isDirectory && entry.extension.isNotBlank()) {
+                    Surface(
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp)
-                            .size(20.dp)
-                            .background(MaterialTheme.colorScheme.surface, CircleShape),
+                            .align(Alignment.BottomStart)
+                            .padding(6.dp),
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color.Black.copy(alpha = 0.62f),
+                    ) {
+                        Text(
+                            text = entry.extension.uppercase().take(4),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .minimumInteractiveComponentSize()
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            selectAction()
+                        }
+                        .testTag("file_grid_select_${entry.name}"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (model.isSelected) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = stringResource(R.string.cd_selected),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .background(MaterialTheme.colorScheme.surface, CircleShape),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.RadioButtonUnchecked,
+                            contentDescription = stringResource(R.string.browse_swipe_select),
+                            tint = if (model.isMediaGrid) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier
+                                .size(20.dp)
+                                .background(
+                                    if (model.isMediaGrid) Color.Black.copy(alpha = 0.35f) else Color.Transparent,
+                                    CircleShape,
+                                ),
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(spacing.xs))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (entry.tagColor > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(nexoTagColor(entry.tagColor)),
+                            )
+                            Spacer(Modifier.width(5.dp))
+                        }
+                        Text(
+                            text = entry.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = if (model.isMediaGrid) 1 else 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = if (entry.isDirectory) {
+                            if (entry.sizeBytes > 0L) ByteSizeFormatter.format(entry.sizeBytes)
+                            else entry.childCount?.let { stringResource(R.string.browse_items_count, it) }
+                                ?: stringResource(R.string.folder_label)
+                        } else {
+                            ByteSizeFormatter.format(entry.sizeBytes)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
                     )
-                } else if (onMoreClick != null) {
+                }
+                if (onMoreClick != null && !model.isSelectionMode) {
                     IconButton(
                         onClick = onMoreClick,
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .size(34.dp),
+                            .minimumInteractiveComponentSize()
+                            .testTag("file_grid_more_${entry.name}"),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.MoreVert,
@@ -518,39 +760,6 @@ fun NexoGridTile(
                     }
                 }
             }
-
-            Spacer(Modifier.height(spacing.xs))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (entry.tagColor > 0) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(nexoTagColor(entry.tagColor)),
-                    )
-                    Spacer(Modifier.width(5.dp))
-                }
-                Text(
-                    text = entry.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = if (entry.isDirectory) {
-                    if (entry.sizeBytes > 0L) ByteSizeFormatter.format(entry.sizeBytes)
-                    else entry.childCount?.let { stringResource(R.string.browse_items_count, it) }
-                        ?: stringResource(R.string.folder_label)
-                } else {
-                    ByteSizeFormatter.format(entry.sizeBytes)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
         }
     }
 }
@@ -573,10 +782,13 @@ fun NexoBreadcrumbBar(
     onSegmentLongClick: (String) -> Unit,
     onEditPathClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onListSubfolders: ((String) -> List<Pair<String, String>>)? = null,
 ) {
     val surfaces = LocalNexoSurfaces.current
     val scrollState = rememberScrollState()
     var showVolumeMenu by remember { mutableStateOf(false) }
+    var expandedSepIndex by remember { mutableStateOf<Int?>(null) }
+    var subfolderItems by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
 
     val matchingVolume = remember(currentPath, volumes) {
         volumes
@@ -604,7 +816,7 @@ fun NexoBreadcrumbBar(
                     else onSegmentClick(matchingVolume?.rootPath ?: "/storage/emulated/0")
                 },
                 modifier = Modifier
-                    .size(36.dp)
+                    .minimumInteractiveComponentSize()
                     .testTag("breadcrumb_root_button"),
             ) {
                 Icon(
@@ -675,12 +887,63 @@ fun NexoBreadcrumbBar(
                     }
                 }
                 if (!isLast) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = surfaces.subtleBorder,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    if (onListSubfolders != null) {
+                        Box(contentAlignment = Alignment.Center) {
+                            IconButton(
+                                onClick = {
+                                    subfolderItems = onListSubfolders(path)
+                                    expandedSepIndex = index
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("breadcrumb_sep_$index"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = stringResource(R.string.browse_breadcrumb_subfolders),
+                                    tint = surfaces.subtleBorder,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = expandedSepIndex == index,
+                                onDismissRequest = { expandedSepIndex = null },
+                            ) {
+                                if (subfolderItems.isEmpty()) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.browse_breadcrumb_empty_subfolders)) },
+                                        enabled = false,
+                                        onClick = { expandedSepIndex = null },
+                                    )
+                                } else {
+                                    subfolderItems.take(25).forEach { (subName, subPath) ->
+                                        DropdownMenuItem(
+                                            text = { Text(subName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Folder,
+                                                    contentDescription = null,
+                                                    tint = LocalNexoCategories.current.folderTint,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            },
+                                            onClick = {
+                                                expandedSepIndex = null
+                                                onSegmentClick(subPath)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = surfaces.subtleBorder,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
         }

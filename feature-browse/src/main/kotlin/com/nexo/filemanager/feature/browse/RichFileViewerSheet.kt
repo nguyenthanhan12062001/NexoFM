@@ -80,6 +80,7 @@ fun RichFileViewerDialog(
     onOpenWithSystem: (FileEntry) -> Unit,
     onShare: (FileEntry) -> Unit,
     onClose: () -> Unit,
+    onMinimizeToMiniPlayer: ((entry: FileEntry, positionMs: Int, durationMs: Int, isPlaying: Boolean) -> Unit)? = null,
 ) {
     BackHandler(onBack = onClose)
     val ext = entry.extension.lowercase()
@@ -273,7 +274,15 @@ fun RichFileViewerDialog(
                             PdfDocumentViewerPane(entry = entry)
                         }
                         isAudio -> {
-                            AudioMiniPlayerPane(entry = entry)
+                            AudioMiniPlayerPane(
+                                entry = entry,
+                                onMinimizeToMiniPlayer = onMinimizeToMiniPlayer?.let { cb ->
+                                    { e, pos, dur, playing ->
+                                        cb(e, pos, dur, playing)
+                                        onClose()
+                                    }
+                                },
+                            )
                         }
                         isText -> {
                             if (isMarkdown) {

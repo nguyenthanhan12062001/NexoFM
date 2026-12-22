@@ -42,9 +42,6 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CompareArrows
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.PushPin
@@ -52,6 +49,7 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.ViewColumn
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,6 +57,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -68,6 +67,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -144,6 +144,7 @@ fun BrowseScreen(
     shelfStateFlow: StateFlow<ShelfUiState>,
     onAction: (BrowseUiAction) -> Unit,
     modifier: Modifier = Modifier,
+    listSubfolders: (String) -> List<Pair<String, String>> = { emptyList() },
 ) {
     BrowseScreen(
         listState = listState,
@@ -221,6 +222,21 @@ fun BrowseScreen(
         onMoveShelfHere = { onAction(BrowseUiAction.MoveShelfHere) },
         onShareShelf = { onAction(BrowseUiAction.ShareShelf) },
         onCompressShelf = { n, f, d, pw -> onAction(BrowseUiAction.CompressShelf(n, f, d, pw)) },
+        listSubfolders = listSubfolders,
+        onOpenArchiveAsTab = { onAction(BrowseUiAction.OpenArchiveAsTab(it)) },
+        onCycleBrowseTab = { onAction(BrowseUiAction.CycleBrowseTab(it)) },
+        onSetSelectedPaths = { onAction(BrowseUiAction.SetSelectedPaths(it)) },
+        onSetQuickFilter = { q, cat -> onAction(BrowseUiAction.SetQuickFilter(q, cat)) },
+        onToggleMediaGrid = { onAction(BrowseUiAction.ToggleMediaGrid) },
+        onToggleFolderSpecificPref = { onAction(BrowseUiAction.ToggleFolderSpecificPref) },
+        onDropEntriesIntoFolder = { srcs, dst, mv -> onAction(BrowseUiAction.DropEntriesIntoFolder(srcs, dst, mv)) },
+        onToggleSecondarySelect = { onAction(BrowseUiAction.ToggleSecondarySelect(it)) },
+        onClearSecondarySelection = { onAction(BrowseUiAction.ClearSecondarySelection) },
+        onCopyOrMoveSecondaryToPrimary = { onAction(BrowseUiAction.CopyOrMoveSecondaryToPrimary(it)) },
+        onDropToShelf = { paths ->
+            val byPath = (listState.entries + listState.secondaryEntries).associateBy { it.path }
+            paths.mapNotNull { byPath[it] }.forEach { onAction(BrowseUiAction.AddEntryToShelf(it)) }
+        },
         modifier = modifier,
     )
 }
@@ -317,6 +333,18 @@ fun BrowseScreen(
     onMoveShelfHere: () -> Unit = {},
     onShareShelf: () -> Unit = {},
     onCompressShelf: (name: String, format: String, destDir: String, password: String?) -> Unit = { _, _, _, _ -> },
+    listSubfolders: (String) -> List<Pair<String, String>> = { emptyList() },
+    onOpenArchiveAsTab: (FileEntry) -> Unit = {},
+    onCycleBrowseTab: (Int) -> Unit = {},
+    onSetSelectedPaths: (Set<String>) -> Unit = {},
+    onSetQuickFilter: (String, FileCategory?) -> Unit = { _, _ -> },
+    onToggleMediaGrid: () -> Unit = {},
+    onToggleFolderSpecificPref: () -> Unit = {},
+    onDropEntriesIntoFolder: (List<String>, String, Boolean) -> Unit = { _, _, _ -> },
+    onToggleSecondarySelect: (String) -> Unit = {},
+    onClearSecondarySelection: () -> Unit = {},
+    onCopyOrMoveSecondaryToPrimary: (Boolean) -> Unit = {},
+    onDropToShelf: (List<String>) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val listState = remember(state) { state.toListState() }
@@ -406,6 +434,18 @@ fun BrowseScreen(
         onMoveShelfHere = onMoveShelfHere,
         onShareShelf = onShareShelf,
         onCompressShelf = onCompressShelf,
+        listSubfolders = listSubfolders,
+        onOpenArchiveAsTab = onOpenArchiveAsTab,
+        onCycleBrowseTab = onCycleBrowseTab,
+        onSetSelectedPaths = onSetSelectedPaths,
+        onSetQuickFilter = onSetQuickFilter,
+        onToggleMediaGrid = onToggleMediaGrid,
+        onToggleFolderSpecificPref = onToggleFolderSpecificPref,
+        onDropEntriesIntoFolder = onDropEntriesIntoFolder,
+        onToggleSecondarySelect = onToggleSecondarySelect,
+        onClearSecondarySelection = onClearSecondarySelection,
+        onCopyOrMoveSecondaryToPrimary = onCopyOrMoveSecondaryToPrimary,
+        onDropToShelf = onDropToShelf,
         modifier = modifier,
     )
 }
@@ -488,11 +528,26 @@ fun BrowseScreen(
     onMoveShelfHere: () -> Unit = {},
     onShareShelf: () -> Unit = {},
     onCompressShelf: (name: String, format: String, destDir: String, password: String?) -> Unit = { _, _, _, _ -> },
+    listSubfolders: (String) -> List<Pair<String, String>> = { emptyList() },
+    onOpenArchiveAsTab: (FileEntry) -> Unit = {},
+    onCycleBrowseTab: (Int) -> Unit = {},
+    onSetSelectedPaths: (Set<String>) -> Unit = {},
+    onSetQuickFilter: (String, FileCategory?) -> Unit = { _, _ -> },
+    onToggleMediaGrid: () -> Unit = {},
+    onToggleFolderSpecificPref: () -> Unit = {},
+    onDropEntriesIntoFolder: (List<String>, String, Boolean) -> Unit = { _, _, _ -> },
+    onToggleSecondarySelect: (String) -> Unit = {},
+    onClearSecondarySelection: () -> Unit = {},
+    onCopyOrMoveSecondaryToPrimary: (Boolean) -> Unit = {},
+    onDropToShelf: (List<String>) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val surfaces = LocalNexoSurfaces.current
     val context = LocalContext.current
     val shelfState by shelfStateFlow.collectAsStateWithLifecycle()
+    val selectionStateSnapshot by selectionStateFlow.collectAsStateWithLifecycle()
+    val overlayStateSnapshot by overlayStateFlow.collectAsStateWithLifecycle()
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
     var showSortMenu by remember { mutableStateOf(false) }
     var showViewMenu by remember { mutableStateOf(false) }
@@ -507,11 +562,29 @@ fun BrowseScreen(
     var showBatchRenameDialog by remember { mutableStateOf(false) }
     var showInteractivePasteDialog by remember { mutableStateOf(false) }
     var quickLookTarget by remember { mutableStateOf<FileEntry?>(null) }
+    var showQuickFilter by remember(listState.currentPath) { mutableStateOf(false) }
+    var isDragSelectActive by remember { mutableStateOf(false) }
+    var gridColumns by remember(isExpandedScreen) { mutableIntStateOf(if (isExpandedScreen) 4 else 2) }
+    var showGridColsHint by remember { mutableStateOf(false) }
 
-    var renderedLimit by remember(listState.currentPath) { mutableIntStateOf(500) }
-    val displayedEntries = remember(listState.entries, renderedLimit) {
-        if (listState.entries.size <= renderedLimit) listState.entries else listState.entries.take(renderedLimit)
+    LaunchedEffect(selectionStateSnapshot.selectedPaths.isEmpty()) {
+        if (selectionStateSnapshot.selectedPaths.isEmpty()) {
+            isDragSelectActive = false
+        }
     }
+    LaunchedEffect(showGridColsHint) {
+        if (showGridColsHint) {
+            delay(1100L)
+            showGridColsHint = false
+        }
+    }
+
+    val baseEntries = listState.quickFilteredEntries ?: listState.entries
+    var renderedLimit by remember(listState.currentPath) { mutableIntStateOf(500) }
+    val displayedEntries = remember(baseEntries, renderedLimit) {
+        if (baseEntries.size <= renderedLimit) baseEntries else baseEntries.take(renderedLimit)
+    }
+    val orderedKeys = remember(displayedEntries) { displayedEntries.map { it.path } }
 
     // Incremental off-main-thread metadata formatting so expanding renderedLimit only formats new tail items
     val metaFormatKey = remember(
@@ -625,7 +698,7 @@ fun BrowseScreen(
     }
 
     // Incrementally reveal huge folders in 500-item slices as user scrolls
-    LaunchedEffect(listState.entries.size, displayPrefs.viewMode) {
+    LaunchedEffect(baseEntries.size, displayPrefs.viewMode) {
         snapshotFlow {
             if (displayPrefs.viewMode == ViewMode.DETAILS) {
                 lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -633,8 +706,8 @@ fun BrowseScreen(
                 lazyGridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             }
         }.distinctUntilChanged().collect { lastIdx ->
-            if (renderedLimit < listState.entries.size && lastIdx >= renderedLimit - 60) {
-                renderedLimit = (renderedLimit + 500).coerceAtMost(listState.entries.size)
+            if (renderedLimit < baseEntries.size && lastIdx >= renderedLimit - 60) {
+                renderedLimit = (renderedLimit + 500).coerceAtMost(baseEntries.size)
             }
         }
     }
@@ -738,66 +811,101 @@ fun BrowseScreen(
         onNavigateUp = onNavigateUp,
     )
 
-    Scaffold(
-        modifier = modifier,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            BrowseTopBarHost(
-                listState = listState,
-                selectionStateFlow = selectionStateFlow,
-                canNavigateUp = canNavigateUp,
-                onNavigateUp = onNavigateUp,
-                onNavigateBackDestination = onNavigateBackDestination,
-                onClearSelection = onClearSelection,
-                onRangeSelect = onRangeSelect,
-                onOpenBatchRename = { showBatchRenameDialog = true },
-                onSelectAll = onSelectAll,
-                onInvertSelection = onInvertSelection,
-                onToggleDualPane = onToggleDualPane,
-                onOpenSearchInFolder = onOpenSearchInFolder,
-                onOpenNewFolder = { showNewFolderDialog = true },
-                onOpenNewFile = { showNewFileDialog = true },
-                onNewTab = onNewTab,
-                onTogglePin = onTogglePin,
-                onPinHomeShortcut = onPinHomeShortcut,
-                onOpenPathInput = { showPathInputDialog = true },
-                onRefresh = onRefresh,
-                shelfCount = shelfState.items.size,
-                onOpenShelf = onOpenShelf,
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = !listState.dualPaneEnabled && !isDragSelectActive,
+        drawerContent = {
+            BrowseStorageDrawerContent(
+                currentPath = listState.currentPath,
+                volumes = listState.volumes,
+                pinnedFolders = displayPrefs.pinnedFolders,
+                onSelectPath = onNavigateToPath,
+                onCloseDrawer = { scrollScope.launch { drawerState.close() } },
             )
         },
-        bottomBar = {
-            BrowseBottomBarHost(
-                listState = listState,
-                selectionStateFlow = selectionStateFlow,
-                displayPrefs = displayPrefs,
-                overlayStateFlow = overlayStateFlow,
-                onCopyOrMoveToOtherPane = onCopyOrMoveToOtherPane,
-                onClearSelection = onClearSelection,
-                onShareSelected = onShareSelected,
-                onStartClipboardCopy = onStartClipboardCopy,
-                onStartClipboardMove = onStartClipboardMove,
-                onPendingTransfer = { pendingTransferMode = it },
-                onOpenCompress = { showCompressDialog = true },
-                onDeleteSelected = onDeleteSelected,
-                onRename = { renameTarget = it },
-                onOpenDeepProperties = onOpenDeepProperties,
-                onOpenInteractivePaste = { showInteractivePasteDialog = true },
-                onPasteClipboardHere = onPasteClipboardHere,
-                onCancelClipboard = onCancelClipboard,
-                onAddSelectedToShelf = onAddSelectedToShelf,
-            )
-        },
-        floatingActionButton = {
-            BrowseFabHost(
-                displayPrefs = displayPrefs,
-                selectionStateFlow = selectionStateFlow,
-                overlayStateFlow = overlayStateFlow,
-                onOpenNewFolder = { showNewFolderDialog = true },
-            )
-        },
-    ) { innerPadding ->
+    ) {
+        Scaffold(
+            modifier = modifier,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                BrowseTopBarHost(
+                    listState = listState,
+                    selectionStateFlow = selectionStateFlow,
+                    canNavigateUp = canNavigateUp,
+                    onNavigateUp = onNavigateUp,
+                    onNavigateBackDestination = onNavigateBackDestination,
+                    onClearSelection = onClearSelection,
+                    onRangeSelect = onRangeSelect,
+                    onOpenBatchRename = { showBatchRenameDialog = true },
+                    onSelectAll = onSelectAll,
+                    onInvertSelection = onInvertSelection,
+                    onToggleDualPane = onToggleDualPane,
+                    onOpenSearchInFolder = onOpenSearchInFolder,
+                    onOpenNewFolder = { showNewFolderDialog = true },
+                    onOpenNewFile = { showNewFileDialog = true },
+                    onNewTab = onNewTab,
+                    onTogglePin = onTogglePin,
+                    onPinHomeShortcut = onPinHomeShortcut,
+                    onOpenPathInput = { showPathInputDialog = true },
+                    onRefresh = onRefresh,
+                    shelfCount = shelfState.items.size,
+                    onOpenShelf = onOpenShelf,
+                    isDragSelectActive = isDragSelectActive,
+                    onToggleDragSelect = { isDragSelectActive = !isDragSelectActive },
+                    showQuickFilter = showQuickFilter,
+                    onToggleQuickFilter = {
+                        val next = !showQuickFilter
+                        showQuickFilter = next
+                        if (!next && (listState.quickFilterQuery.isNotEmpty() || listState.quickFilterCategory != null)) {
+                            onSetQuickFilter("", null)
+                        }
+                    },
+                    onOpenDrawer = { scrollScope.launch { drawerState.open() } },
+                )
+            },
+            bottomBar = {
+                BrowseBottomBarHost(
+                    listState = listState,
+                    selectionStateFlow = selectionStateFlow,
+                    displayPrefs = displayPrefs,
+                    overlayStateFlow = overlayStateFlow,
+                    onCopyOrMoveToOtherPane = onCopyOrMoveToOtherPane,
+                    onClearSelection = onClearSelection,
+                    onShareSelected = onShareSelected,
+                    onStartClipboardCopy = onStartClipboardCopy,
+                    onStartClipboardMove = onStartClipboardMove,
+                    onPendingTransfer = { pendingTransferMode = it },
+                    onOpenCompress = { showCompressDialog = true },
+                    onDeleteSelected = onDeleteSelected,
+                    onRename = { renameTarget = it },
+                    onOpenDeepProperties = onOpenDeepProperties,
+                    onOpenInteractivePaste = { showInteractivePasteDialog = true },
+                    onPasteClipboardHere = onPasteClipboardHere,
+                    onCancelClipboard = onCancelClipboard,
+                    onAddSelectedToShelf = onAddSelectedToShelf,
+                    shelfCount = shelfState.items.size,
+                    onOpenShelf = onOpenShelf,
+                    onDropToShelf = onDropToShelf,
+                )
+            },
+            floatingActionButton = {
+                BrowseFabHost(
+                    displayPrefs = displayPrefs,
+                    selectionStateFlow = selectionStateFlow,
+                    overlayStateFlow = overlayStateFlow,
+                    onOpenNewFolder = { showNewFolderDialog = true },
+                    onOpenNewFile = { showNewFileDialog = true },
+                    onPasteClipboard = {
+                        if (displayPrefs.interactivePaste) {
+                            showInteractivePasteDialog = true
+                        } else {
+                            onPasteClipboardHere()
+                        }
+                    },
+                )
+            },
+        ) { innerPadding ->
         Row(
             modifier = Modifier
                 .fillMaxSize()
@@ -853,94 +961,67 @@ fun BrowseScreen(
                     }
                 }
             }
-            Box(
+            BrowseDualPaneLayout(
+                dualPaneEnabled = listState.dualPaneEnabled,
+                isExpandedScreen = isExpandedScreen,
+                listState = listState,
+                displayPrefs = displayPrefs,
+                onSetActivePane = onSetActivePane,
+                onNavigateSecondaryPath = onNavigateSecondaryPath,
+                onCompareDualPanes = onCompareDualPanes,
+                onEntryClick = onEntryClick,
+                onToggleSecondarySelect = onToggleSecondarySelect,
+                onClearSecondarySelection = onClearSecondarySelection,
+                onCopyOrMoveSecondaryToPrimary = onCopyOrMoveSecondaryToPrimary,
+                onCopyPathToClipboard = onCopyPathToClipboard,
+                onListSubfolders = listSubfolders,
+                onDropPathsToPrimary = { srcs ->
+                    onDropEntriesIntoFolder(srcs, listState.currentPath, true)
+                },
+                onDropPathsToSecondary = { srcs ->
+                    onDropEntriesIntoFolder(srcs, listState.secondaryPath, true)
+                },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight(),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 840.dp)
-                        .nestedScroll(toolbarScrollBehavior.nestedScrollConnection),
-                ) {
-                    if (listState.tabs.size > 1) {
-                        Row(
+                primaryContent = {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .fillMaxSize()
+                                .widthIn(max = if (listState.dualPaneEnabled) 1200.dp else 840.dp)
+                                .nestedScroll(toolbarScrollBehavior.nestedScrollConnection),
                         ) {
-                            listState.tabs.forEach { tab ->
-                                val isActive = tab.id == listState.activeTabId
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (isActive) {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                    } else {
-                                        surfaces.panelBase
-                                    },
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else surfaces.subtleBorder,
-                                    ),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable { onSelectTab(tab.id) },
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(start = 10.dp, end = if (listState.tabs.size > 1) 4.dp else 10.dp, top = 5.dp, bottom = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = tab.title.ifBlank { "/" },
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                        )
-                                        if (listState.tabs.size > 1) {
-                                            Spacer(Modifier.width(4.dp))
-                                            IconButton(
-                                                onClick = { onCloseTab(tab.id) },
-                                                modifier = Modifier.size(20.dp),
-                                            ) {
-                                                Icon(
-                                                    Icons.Rounded.Close,
-                                                    contentDescription = stringResource(R.string.browse_close_tab),
-                                                    modifier = Modifier.size(13.dp),
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = surfaces.panelBase,
-                                border = BorderStroke(1.dp, surfaces.subtleBorder),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable(onClick = onNewTab),
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Add,
-                                    contentDescription = stringResource(R.string.browse_new_tab),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp).size(16.dp),
-                                )
-                            }
-                        }
-                    }
+                            BrowseTabStrip(
+                                tabs = listState.tabs,
+                                activeTabId = listState.activeTabId,
+                                onSelectTab = onSelectTab,
+                                onCloseTab = onCloseTab,
+                                onNewTab = onNewTab,
+                                onCycleTab = onCycleBrowseTab,
+                            )
 
-                    NexoBreadcrumbBar(
-                        currentPath = listState.currentPath,
-                        volumes = listState.volumes,
-                        onSegmentClick = onNavigateToPath,
-                        onSegmentLongClick = onCopyPathToClipboard,
-                        onEditPathClick = { showPathInputDialog = true },
-                    )
+                            NexoBreadcrumbBar(
+                                currentPath = listState.currentPath,
+                                volumes = listState.volumes,
+                                onSegmentClick = onNavigateToPath,
+                                onSegmentLongClick = onCopyPathToClipboard,
+                                onEditPathClick = { showPathInputDialog = true },
+                                onListSubfolders = listSubfolders,
+                            )
+
+                            BrowseQuickFilterBar(
+                                visible = showQuickFilter,
+                                query = listState.quickFilterQuery,
+                                selectedCategory = listState.quickFilterCategory,
+                                onQueryChange = { onSetQuickFilter(it, listState.quickFilterCategory) },
+                                onCategorySelect = { onSetQuickFilter(listState.quickFilterQuery, it) },
+                                onClearFilter = { onSetQuickFilter("", null) },
+                                onSearchAllDevice = onOpenSearchInFolder,
+                            )
 
                     if (listState.isRestrictedScopedFolder) {
                         Surface(
@@ -1037,21 +1118,53 @@ fun BrowseScreen(
                                         modifier = Modifier.padding(top = toolbarFullHeightDp),
                                     )
                                 }
-                                listState.entries.isEmpty() -> {
+                                baseEntries.isEmpty() -> {
+                                    val clip = overlayStateSnapshot.clipboard
+                                    val isFiltered = listState.quickFilterQuery.isNotBlank() || listState.quickFilterCategory != null
+                                    val emptyActionLabel: String
+                                    val emptyActionCallback: () -> Unit
+                                    when {
+                                        isFiltered -> {
+                                            emptyActionLabel = stringResource(R.string.browse_quick_filter_clear)
+                                            emptyActionCallback = { onSetQuickFilter("", null) }
+                                        }
+                                        clip != null -> {
+                                            emptyActionLabel = stringResource(R.string.browse_empty_paste_cta, clip.count)
+                                            emptyActionCallback = {
+                                                if (displayPrefs.interactivePaste) showInteractivePasteDialog = true
+                                                else onPasteClipboardHere()
+                                            }
+                                        }
+                                        shelfState.items.isNotEmpty() -> {
+                                            emptyActionLabel = stringResource(R.string.browse_empty_paste_shelf_cta, shelfState.items.size)
+                                            emptyActionCallback = onCopyShelfHere
+                                        }
+                                        else -> {
+                                            emptyActionLabel = stringResource(R.string.action_new_folder)
+                                            emptyActionCallback = { showNewFolderDialog = true }
+                                        }
+                                    }
                                     NexoEmptyOrErrorState(
                                         title = stringResource(R.string.browse_empty_title),
                                         subtitle = stringResource(R.string.browse_empty_desc),
-                                        actionLabel = stringResource(R.string.action_new_folder),
-                                        onAction = { showNewFolderDialog = true },
+                                        actionLabel = emptyActionLabel,
+                                        onAction = emptyActionCallback,
                                         modifier = Modifier.padding(top = toolbarFullHeightDp),
                                     )
                                 }
                                 displayPrefs.viewMode == ViewMode.GRID || displayPrefs.viewMode == ViewMode.COLUMNS -> {
-                                    val minCell = if (displayPrefs.viewMode == ViewMode.COLUMNS) 210.dp else 148.dp
+                                    val dropHandler: ((List<String>, String) -> Unit)? = if (!listState.currentPath.startsWith("archive://")) {
+                                        { srcs, target -> onDropEntriesIntoFolder(srcs, target, true) }
+                                    } else null
+                                    val gridCells = if (displayPrefs.viewMode == ViewMode.COLUMNS) {
+                                        GridCells.Adaptive(210.dp)
+                                    } else {
+                                        GridCells.Fixed(gridColumns)
+                                    }
                                     Box(modifier = Modifier.fillMaxSize()) {
                                         LazyVerticalGrid(
                                             state = lazyGridState,
-                                            columns = GridCells.Adaptive(minCell),
+                                            columns = gridCells,
                                             contentPadding = PaddingValues(
                                                 start = 8.dp,
                                                 end = 8.dp,
@@ -1060,7 +1173,23 @@ fun BrowseScreen(
                                             ),
                                             verticalArrangement = Arrangement.spacedBy(10.dp),
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            modifier = Modifier.fillMaxSize(),
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .pinchGridColumns(
+                                                    enabled = displayPrefs.viewMode == ViewMode.GRID && !isDragSelectActive,
+                                                    currentColumns = gridColumns,
+                                                ) { nextCols ->
+                                                    gridColumns = nextCols
+                                                    showGridColsHint = true
+                                                }
+                                                .dragToSelectGrid(
+                                                    enabled = isDragSelectActive,
+                                                    gridState = lazyGridState,
+                                                    orderedKeys = orderedKeys,
+                                                    selectedKeys = selectionStateSnapshot.selectedPaths,
+                                                    scope = scrollScope,
+                                                    onUpdateSelection = onSetSelectedPaths,
+                                                ),
                                         ) {
                                             items(
                                                 items = displayedEntries,
@@ -1079,17 +1208,22 @@ fun BrowseScreen(
                                                         onEntryClick = onEntryClick,
                                                         onMoreClick = { contextMenuTarget = it },
                                                         onThumbnailLongClick = { quickLookTarget = it },
+                                                        enableSwipeActions = !isDragSelectActive && !listState.currentPath.startsWith("archive://"),
+                                                        onDeleteSingle = onDeleteSingle,
+                                                        onDropEntriesIntoFolder = dropHandler,
                                                     )
                                                 } else {
                                                     BrowseSelectableGridSlot(
                                                         entry = entry,
                                                         precomputedMeta = meta,
+                                                        isMediaGrid = listState.isMediaGrid,
                                                         selectionStateFlow = selectionStateFlow,
                                                         displayPrefs = displayPrefs,
                                                         onToggleSelect = onToggleSelect,
                                                         onEntryClick = onEntryClick,
                                                         onMoreClick = { contextMenuTarget = it },
                                                         onThumbnailLongClick = { quickLookTarget = it },
+                                                        onDropEntriesIntoFolder = dropHandler,
                                                     )
                                                 }
                                             }
@@ -1100,9 +1234,34 @@ fun BrowseScreen(
                                             sectionLabelProvider = sectionLabelProvider,
                                             modifier = Modifier.padding(top = toolbarFullHeightDp),
                                         )
+                                        androidx.compose.animation.AnimatedVisibility(
+                                            visible = showGridColsHint,
+                                            enter = fadeIn() + scaleIn(initialScale = 0.9f),
+                                            exit = fadeOut() + scaleOut(targetScale = 0.9f),
+                                            modifier = Modifier
+                                                .align(Alignment.TopCenter)
+                                                .padding(top = toolbarFullHeightDp + 10.dp),
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(16.dp),
+                                                color = surfaces.panelElevated,
+                                                shadowElevation = 4.dp,
+                                                border = BorderStroke(1.dp, surfaces.subtleBorder),
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.browse_pinch_columns_hint, gridColumns),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                                 else -> {
+                                    val dropHandler: ((List<String>, String) -> Unit)? = if (!listState.currentPath.startsWith("archive://")) {
+                                        { srcs, target -> onDropEntriesIntoFolder(srcs, target, true) }
+                                    } else null
                                     Box(modifier = Modifier.fillMaxSize()) {
                                         LazyColumn(
                                             state = lazyListState,
@@ -1113,7 +1272,16 @@ fun BrowseScreen(
                                                 bottom = 84.dp,
                                             ),
                                             verticalArrangement = Arrangement.spacedBy(2.dp),
-                                            modifier = Modifier.fillMaxSize(),
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .dragToSelectList(
+                                                    enabled = isDragSelectActive,
+                                                    listState = lazyListState,
+                                                    orderedKeys = orderedKeys,
+                                                    selectedKeys = selectionStateSnapshot.selectedPaths,
+                                                    scope = scrollScope,
+                                                    onUpdateSelection = onSetSelectedPaths,
+                                                ),
                                         ) {
                                             if (displayPrefs.showParentDirectory && canNavigateUp) {
                                                 item(key = "__parent_directory__") {
@@ -1161,6 +1329,9 @@ fun BrowseScreen(
                                                     onEntryClick = onEntryClick,
                                                     onMoreClick = { contextMenuTarget = it },
                                                     onThumbnailLongClick = { quickLookTarget = it },
+                                                    enableSwipeActions = !isDragSelectActive && !listState.currentPath.startsWith("archive://"),
+                                                    onDeleteSingle = onDeleteSingle,
+                                                    onDropEntriesIntoFolder = dropHandler,
                                                 )
                                             }
                                         }
@@ -1317,6 +1488,28 @@ fun BrowseScreen(
                                                 onToggleShowFolderSizes()
                                             },
                                         )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.browse_media_grid_toggle)) },
+                                            trailingIcon = if (listState.isMediaGrid) {
+                                                { Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                                            } else null,
+                                            onClick = {
+                                                showViewMenu = false
+                                                onToggleMediaGrid()
+                                            },
+                                            modifier = Modifier.testTag("browse_media_grid_toggle"),
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.browse_folder_pref_toggle)) },
+                                            trailingIcon = if (listState.hasCustomFolderPref) {
+                                                { Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                                            } else null,
+                                            onClick = {
+                                                showViewMenu = false
+                                                onToggleFolderSpecificPref()
+                                            },
+                                            modifier = Modifier.testTag("browse_folder_pref_toggle"),
+                                        )
                                     }
                                 }
 
@@ -1387,100 +1580,13 @@ fun BrowseScreen(
                                 }
                             }
                         }
-                    }
-
-                if (listState.dualPaneEnabled) {
-                    HorizontalDivider(thickness = 1.dp, color = surfaces.subtleBorder)
-                    Surface(
-                        color = if (listState.activePane == 1) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else surfaces.panelBase,
-                        border = BorderStroke(
-                            1.dp,
-                            if (listState.activePane == 1) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else surfaces.subtleBorder,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(210.dp)
-                            .clickable { onSetActivePane(1) },
-                    ) {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.Rounded.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = listState.secondaryPath,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                IconButton(
-                                    onClick = onCompareDualPanes,
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .testTag("dual_pane_compare_button"),
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.CompareArrows,
-                                        contentDescription = stringResource(R.string.diff_action_compare),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                                val parentSec = File(listState.secondaryPath.trimEnd('/')).parent
-                                if (!parentSec.isNullOrBlank() && listState.secondaryPath.trimEnd('/') != "/storage/emulated/0") {
-                                    IconButton(
-                                        onClick = { onNavigateSecondaryPath(parentSec) },
-                                        modifier = Modifier.size(28.dp),
-                                    ) {
-                                        Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.cd_parent_folder), modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                            }
-                            HorizontalDivider(thickness = 0.5.dp, color = surfaces.subtleBorder)
-                            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                                items(listState.secondaryEntries, key = { it.path }) { secEntry ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                onSetActivePane(1)
-                                                if (secEntry.isDirectory) {
-                                                    onNavigateSecondaryPath(secEntry.path)
-                                                } else {
-                                                    onEntryClick(secEntry)
-                                                }
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Icon(
-                                            if (secEntry.isDirectory) Icons.Rounded.Folder else Icons.Rounded.Description,
-                                            contentDescription = null,
-                                            tint = if (secEntry.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            text = secEntry.name,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                }
-                            }
                         }
                     }
                 }
-                }
-            }
+                },
+            )
         }
+    }
     }
 
     BrowseOverlayDialogsHost(
@@ -1515,6 +1621,7 @@ fun BrowseScreen(
         onToggleSelect = onToggleSelect,
         onPromptArchiveOrApk = onPromptArchiveOrApk,
         onBrowseArchiveContents = onBrowseArchiveContents,
+        onOpenArchiveAsTab = onOpenArchiveAsTab,
         onShareSingle = onShareSingle,
         onCopyPathToClipboard = onCopyPathToClipboard,
         onTogglePinPath = onTogglePinPath,
@@ -1553,10 +1660,17 @@ fun BrowseScreen(
     quickLookTarget?.let { target ->
         QuickLookPopupDialog(
             entry = target,
+            siblingEntries = displayedEntries,
             onDismiss = { quickLookTarget = null },
             onOpenFullViewer = { opened ->
                 quickLookTarget = null
                 onEntryClick(opened)
+            },
+            onShare = onShareSingle,
+            onAddToShelf = onAddEntryToShelf,
+            onTrash = { trashed ->
+                quickLookTarget = null
+                onDeleteSingle(trashed)
             },
         )
     }

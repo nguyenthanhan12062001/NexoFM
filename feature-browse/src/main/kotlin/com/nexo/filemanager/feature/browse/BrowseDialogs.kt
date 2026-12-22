@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Tab
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -195,6 +197,7 @@ fun EntryContextMenuSheet(
     onCompress: () -> Unit = {},
     onExtract: (() -> Unit)? = null,
     onBrowseAsZip: (() -> Unit)? = null,
+    onOpenArchiveAsTab: (() -> Unit)? = null,
     onCopyPath: () -> Unit,
     onPinFolder: () -> Unit = {},
     isInVault: Boolean = false,
@@ -247,6 +250,56 @@ fun EntryContextMenuSheet(
                 }
             }
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .testTag("ctx_quick_actions_row"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ContextQuickActionPill(
+                    icon = Icons.Rounded.ContentCopy,
+                    label = stringResource(R.string.action_copy),
+                    onClick = { onDismiss(); onCopy() },
+                    modifier = Modifier.weight(1f).testTag("ctx_quick_copy"),
+                )
+                ContextQuickActionPill(
+                    icon = Icons.AutoMirrored.Rounded.DriveFileMove,
+                    label = stringResource(R.string.action_move),
+                    onClick = { onDismiss(); onMove() },
+                    modifier = Modifier.weight(1f).testTag("ctx_quick_move"),
+                )
+                ContextQuickActionPill(
+                    icon = Icons.Rounded.DriveFileRenameOutline,
+                    label = stringResource(R.string.action_rename),
+                    onClick = { onDismiss(); onRename() },
+                    modifier = Modifier.weight(1f).testTag("ctx_quick_rename"),
+                )
+                if (!entry.isDirectory) {
+                    ContextQuickActionPill(
+                        icon = Icons.Rounded.Share,
+                        label = stringResource(R.string.action_share),
+                        onClick = { onDismiss(); onShare() },
+                        modifier = Modifier.weight(1f).testTag("ctx_quick_share"),
+                    )
+                } else {
+                    ContextQuickActionPill(
+                        icon = Icons.Rounded.PushPin,
+                        label = stringResource(R.string.browse_favorites),
+                        onClick = { onDismiss(); onPinFolder() },
+                        modifier = Modifier.weight(1f).testTag("ctx_quick_pin"),
+                    )
+                }
+                ContextQuickActionPill(
+                    icon = Icons.Rounded.Delete,
+                    label = stringResource(R.string.action_delete),
+                    tint = MaterialTheme.colorScheme.error,
+                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                    onClick = { onDismiss(); onDelete() },
+                    modifier = Modifier.weight(1f).testTag("ctx_quick_delete"),
+                )
+            }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             ListItem(
                 headlineContent = {
                     Text(
@@ -270,6 +323,15 @@ fun EntryContextMenuSheet(
                     headlineContent = { Text(stringResource(R.string.apk_view_as_zip)) },
                     leadingContent = { Icon(Icons.Rounded.FolderZip, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                     modifier = Modifier.clickableRow { onDismiss(); onBrowseAsZip() },
+                )
+            }
+            if (onOpenArchiveAsTab != null && isArch) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.browse_open_archive_as_tab)) },
+                    leadingContent = { Icon(Icons.Rounded.Tab, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier
+                        .clickableRow { onDismiss(); onOpenArchiveAsTab() }
+                        .testTag("ctx_open_archive_tab"),
                 )
             }
             if (onExtract != null || isArch) {
@@ -401,6 +463,43 @@ fun EntryContextMenuSheet(
 
 private fun Modifier.clickableRow(onClick: () -> Unit): Modifier =
     this.clickable(onClick = onClick)
+
+@Composable
+private fun ContextQuickActionPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    containerColor: Color = LocalNexoSurfaces.current.panelElevated,
+) {
+    Surface(
+        onClick = onClick,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        color = containerColor,
+        modifier = modifier.minimumInteractiveComponentSize(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.height(20.dp).width(20.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = tint,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
 
 @Composable
 fun TextPromptDialog(

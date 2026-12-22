@@ -31,6 +31,8 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tab
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -83,6 +85,7 @@ fun ArchiveBrowserSheet(
     onDeleteZipEntries: (selectedPaths: List<String>) -> Unit,
     onCopyOrMoveInsideZip: (selectedPaths: List<String>, sourceSubPath: String, targetFolderInZip: String, isMove: Boolean) -> Unit,
     onPasteClipboardIntoZip: (targetFolderInZip: String) -> Unit,
+    onOpenAsTab: (() -> Unit)? = null,
 ) {
     val archivePath = state.archivePath
     val listing = state.listing
@@ -90,6 +93,8 @@ fun ArchiveBrowserSheet(
     val isZip = remember(archivePath) { archivePath.lowercase(Locale.ROOT).endsWith(".zip") }
     var currentSubPath by remember(archivePath) { mutableStateOf("") }
     var selectedPaths by remember(archivePath) { mutableStateOf<Set<String>>(emptySet()) }
+    var filterQuery by remember(archivePath) { mutableStateOf("") }
+    var sortMode by remember(archivePath) { mutableStateOf(0) } // 0=Name, 1=Size
     var pendingExtractOutMove by remember { mutableStateOf<Boolean?>(null) } // false = copy out, true = move out
     var pendingInsideMove by remember { mutableStateOf<Boolean?>(null) } // false = copy inside, true = move inside
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -102,8 +107,25 @@ fun ArchiveBrowserSheet(
         }
     }
 
-    val visibleNodes = remember(listing, currentSubPath) {
-        listing.childrenOf(currentSubPath)
+    val visibleNodes = remember(listing, currentSubPath, filterQuery, sortMode) {
+        val base = listing.childrenOf(currentSubPath)
+        val filtered = if (filterQuery.isBlank()) {
+            base
+        } else {
+            val q = filterQuery.trim().lowercase(Locale.ROOT)
+            base.filter { it.name.lowercase(Locale.ROOT).contains(q) }
+        }
+        when (sortMode) {
+            1 -> filtered.sortedWith(
+                compareByDescending<ArchiveDisplayNode> { it.isDirectory }
+                    .thenByDescending { it.sourceEntry?.sizeBytes ?: 0L }
+                    .thenBy { it.name.lowercase(Locale.ROOT) }
+            )
+            else -> filtered.sortedWith(
+                compareByDescending<ArchiveDisplayNode> { it.isDirectory }
+                    .thenBy { it.name.lowercase(Locale.ROOT) }
+            )
+        }
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -166,20 +188,67 @@ fun ArchiveBrowserSheet(
                 }
             }
 
-            if (isZip && clipboardCount > 0 && selectedPaths.isEmpty()) {
+            if (onOpenAsTab != null || isZip) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (onOpenAsTab != null) {
+                        AssistChip(
+                            onClick = {
+                                onDismiss()
+                                onOpenAsTab()
+                            },
+                            label = { Text(stringResource(R.string.browse_open_archive_as_tab)) },
+                            leadingIcon = { Icon(Icons.Rounded.Tab, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            modifier = Modifier.testTag("zip_open_as_tab_button"),
+                        )
+                    }
                     AssistChip(
-                        onClick = { onPasteClipboardIntoZip(currentSubPath) },
-                        label = { Text(stringResource(R.string.zip_action_paste_clipboard, clipboardCount)) },
-                        leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        modifier = Modifier.testTag("zip_paste_clipboard_button"),
+                        onClick = { sortMode = if (sortMode == 0) 1 else 0 },
+                        label = {
+                            Text(
+                                "${stringResource(R.string.archive_sort_label)}: " +
+                                    stringResource(if (sortMode == 0) R.string.sort_name else R.string.sort_size)
+                            )
+                        },
                     )
+                    if (isZip && clipboardCount > 0 && selectedPaths.isEmpty()) {
+                        AssistChip(
+                            onClick = { onPasteClipboardIntoZip(currentSubPath) },
+                            label = { Text(stringResource(R.string.zip_action_paste_clipboard, clipboardCount)) },
+                            leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            modifier = Modifier.testTag("zip_paste_clipboard_button"),
+                        )
+                    }
                 }
             }
+
+            OutlinedTextField(
+                value = filterQuery,
+                onValueChange = { filterQuery = it },
+                placeholder = { Text(stringResource(R.string.archive_filter_hint)) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                trailingIcon = {
+                    if (filterQuery.isNotEmpty()) {
+                        androidx.compose.material3.IconButton(
+                            onClick = { filterQuery = "" },
+                            modifier = Modifier.minimumInteractiveComponentSize(),
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.browse_quick_filter_clear), modifier = Modifier.size(16.dp))
+                        }
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("archive_filter_input"),
+            )
 
             HorizontalDivider()
 

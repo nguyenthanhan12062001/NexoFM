@@ -81,6 +81,9 @@ class HomeViewModel(
                 }
             }
             HomeUiAction.OpenCleanup -> _events.tryEmit(HomeUiEvent.OpenCleanupRequested)
+            HomeUiAction.OpenSearch -> _events.tryEmit(HomeUiEvent.OpenSearchRequested)
+            HomeUiAction.OpenTaggedSearch -> _events.tryEmit(HomeUiEvent.OpenTaggedSearchRequested)
+            is HomeUiAction.OpenEntryContextMenu -> _events.tryEmit(HomeUiEvent.MoreActionRequested(action.file))
         }
     }
 }

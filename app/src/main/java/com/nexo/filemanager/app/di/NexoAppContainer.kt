@@ -67,6 +67,7 @@ import com.nexo.filemanager.fileaccess.fs.ShizukuFs
 import com.nexo.filemanager.index.CacheEngine
 import com.nexo.filemanager.index.FileOpJournalStore
 import com.nexo.filemanager.index.NexoIndexDatabase
+import com.nexo.filemanager.nativecore.NativeCore
 import com.nexo.filemanager.orchestrator.CentralTaskOrchestrator
 import com.nexo.filemanager.orchestrator.FileErrorResolution
 import kotlinx.coroutines.CoroutineDispatcher
@@ -292,18 +293,26 @@ class NexoAppContainer(private val application: Application) {
                     )
                     val existingPaths = found.mapTo(HashSet(found.size * 2)) { it.path }
                     val fuzzyMatches = withContext(dispatchers.default) {
-                        val scored = ArrayList<Pair<Int, FileEntry>>()
-                        for (entry in candidates) {
-                            if (entry.path in existingPaths) continue
-                            val score = SearchQueryParser.fuzzySubsequenceScore(entry.name, effectiveParsed.textTerms)
-                            if (score != null) scored.add(score to entry)
+                        val filteredCandidates = candidates.filterNot { it.path in existingPaths }
+                        if (filteredCandidates.isEmpty()) {
+                            emptyList()
+                        } else {
+                            val names = filteredCandidates.map { it.name }
+                            val scores = NativeCore.fuzzyScoreBatch(names, effectiveParsed.textTerms)
+                            val scored = ArrayList<Pair<Int, FileEntry>>()
+                            for (i in filteredCandidates.indices) {
+                                val score = scores[i]
+                                if (score != Int.MIN_VALUE) {
+                                    scored.add(score to filteredCandidates[i])
+                                }
+                            }
+                            scored.sortWith(
+                                compareByDescending<Pair<Int, FileEntry>> { it.first }
+                                    .thenByDescending { if (boostFrequent) it.second.openCount else 0 }
+                                    .thenByDescending { it.second.modifiedAtMillis }
+                            )
+                            scored.take((250 - found.size).coerceAtLeast(0)).map { it.second }
                         }
-                        scored.sortWith(
-                            compareByDescending<Pair<Int, FileEntry>> { it.first }
-                                .thenByDescending { if (boostFrequent) it.second.openCount else 0 }
-                                .thenByDescending { it.second.modifiedAtMillis }
-                        )
-                        scored.take((250 - found.size).coerceAtLeast(0)).map { it.second }
                     }
                     (found + fuzzyMatches).take(250)
                 } else {
@@ -614,5 +623,22 @@ class NexoAppContainer(private val application: Application) {
             override fun shareShelf() = mainViewModel.shareShelf()
             override fun compressShelf(name: String, format: String, destDir: String, password: String?) =
                 mainViewModel.compressShelf(name, format, destDir, password)
+            override fun setSelectedPaths(paths: Set<String>) = mainViewModel.setSelectedPaths(paths)
+            override fun setQuickFilter(query: String, category: com.nexo.filemanager.core.model.FileCategory?) =
+                mainViewModel.setQuickFilter(query, category)
+            override fun toggleMediaGrid() = mainViewModel.toggleMediaGrid()
+            override fun toggleFolderSpecificPref() = mainViewModel.toggleFolderSpecificPref()
+            override fun listSubfolders(parentPath: String): List<Pair<String, String>> =
+                mainViewModel.listSubfolders(parentPath)
+            override fun openArchiveAsTab(entry: FileEntry) = mainViewModel.openArchiveAsTab(entry)
+            override fun cycleBrowseTab(delta: Int) = mainViewModel.cycleBrowseTab(delta)
+            override fun dropEntriesIntoFolder(sourcePaths: List<String>, targetFolderPath: String, isMove: Boolean) =
+                mainViewModel.dropEntriesIntoFolder(sourcePaths, targetFolderPath, isMove)
+            override fun toggleSecondarySelect(path: String) = mainViewModel.toggleSecondarySelect(path)
+            override fun clearSecondarySelection() = mainViewModel.clearSecondarySelection()
+            override fun copyOrMoveSecondaryToPrimary(move: Boolean) =
+                mainViewModel.copyOrMoveSecondaryToPrimary(move)
+            override fun minimizeAudioPlayer(entry: FileEntry, positionMs: Int, durationMs: Int, isPlaying: Boolean) =
+                mainViewModel.minimizeAudioPlayer(entry, positionMs, durationMs, isPlaying)
         }
 }

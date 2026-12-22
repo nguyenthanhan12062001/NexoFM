@@ -8,6 +8,7 @@ add_library(
     dir_scanner.cpp
     hasher.cpp
     fuzzy_scorer.cpp
+    natural_sort.cpp
 )
 
 target_compile_features(nexo_native PRIVATE cxx_std_17)

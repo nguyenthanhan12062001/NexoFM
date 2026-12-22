@@ -250,6 +250,27 @@ internal object NexoIndexQueryDao {
         return result
     }
 
+    fun queryTaggedFiles(conn: SQLiteConnection, limit: Int): List<FileEntry> {
+        val sql = """
+            SELECT e.id, e.volume_id, d.path, e.name,
+                   CASE WHEN d.path = '/' THEN '/' || e.name ELSE d.path || '/' || e.name END,
+                   e.ext, e.size, e.mtime, e.is_dir, e.is_hidden, e.category_id, m.mime,
+                   e.is_saf, e.is_cloud, e.open_count, e.tag_color
+            FROM entries e
+            INNER JOIN dirs d ON d.id = e.dir_id
+            INNER JOIN mime_types m ON m.id = e.mime_id
+            WHERE e.is_trashed = 0 AND e.tag_color > 0
+            ORDER BY e.mtime DESC
+            LIMIT ?;
+        """.trimIndent()
+        val result = mutableListOf<FileEntry>()
+        conn.prepare(sql).use { stmt ->
+            stmt.bindLong(1, limit.toLong())
+            while (stmt.step()) result.add(NexoIndexSchemaManager.readEntryRow(stmt))
+        }
+        return result
+    }
+
     private fun buildSearchFilterConditions(
         parsed: ParsedSearchQuery,
         scope: SearchScope,

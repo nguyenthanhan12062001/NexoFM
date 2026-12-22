@@ -135,7 +135,39 @@ data class BrowseTabUi(
     val id: String,
     val title: String,
     val path: String,
+    val archivePath: String? = null,
 )
+
+data class HomeCategorySummary(
+    val imagesCount: Int = 0,
+    val imagesBytes: Long = 0L,
+    val videosCount: Int = 0,
+    val videosBytes: Long = 0L,
+    val audioCount: Int = 0,
+    val audioBytes: Long = 0L,
+    val documentsCount: Int = 0,
+    val documentsBytes: Long = 0L,
+    val downloadsCount: Int = 0,
+    val downloadsBytes: Long = 0L,
+    val apkCount: Int = 0,
+    val apkBytes: Long = 0L,
+    val archivesCount: Int = 0,
+    val archivesBytes: Long = 0L,
+    val taggedCount: Int = 0,
+    val taggedBytes: Long = 0L,
+)
+
+data class AudioMiniPlayerState(
+    val filePath: String = "",
+    val title: String = "",
+    val artist: String = "",
+    val isPlaying: Boolean = false,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val isMinimized: Boolean = false,
+) {
+    val isActive: Boolean get() = filePath.isNotBlank() && isMinimized
+}
 
 enum class FolderDiffStatus {
     ONLY_LEFT,

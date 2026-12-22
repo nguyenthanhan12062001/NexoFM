@@ -142,10 +142,55 @@ class CleanupAndJournalCoordinator(
         opType: JournalOpType,
         items: List<JournalOpItem>,
         destFolder: String? = null,
-    ) {
-        if (items.isEmpty()) return
-        runCatching { journalStore.recordOperation(opType, items, destFolder) }
+    ): Long {
+        if (items.isEmpty()) return -1L
+        val rowId = runCatching { journalStore.recordOperation(opType, items, destFolder) }.getOrDefault(-1L)
         refreshJournal()
+        return rowId
+    }
+
+    fun undoOperationById(id: Long) {
+        if (id <= 0L) return
+        scope.launch(Dispatchers.IO) {
+            val record = _journalRecords.value.firstOrNull { it.id == id }
+                ?: runCatching { journalStore.getRecentOperations(limit = 30) }
+                    .getOrDefault(emptyList())
+                    .firstOrNull { it.id == id }
+            if (record != null) {
+                undoOperationResult(record).fold(
+                    onSuccess = { count ->
+                        onEmitSnackbar(str(DesignR.string.journal_undo_success, arrayOf(count)))
+                    },
+                    onFailure = { err ->
+                        onEmitSnackbar(
+                            str(DesignR.string.journal_undo_blocked, arrayOf(err.message ?: "Error"))
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    fun undoLatestCommitted() {
+        scope.launch(Dispatchers.IO) {
+            val record = _journalRecords.value.firstOrNull {
+                it.status == com.nexo.filemanager.core.journal.JournalOpStatus.COMMITTED
+            } ?: runCatching { journalStore.getRecentOperations(limit = 30) }
+                .getOrDefault(emptyList())
+                .firstOrNull { it.status == com.nexo.filemanager.core.journal.JournalOpStatus.COMMITTED }
+            if (record != null) {
+                undoOperationResult(record).fold(
+                    onSuccess = { count ->
+                        onEmitSnackbar(str(DesignR.string.journal_undo_success, arrayOf(count)))
+                    },
+                    onFailure = { err ->
+                        onEmitSnackbar(
+                            str(DesignR.string.journal_undo_blocked, arrayOf(err.message ?: "Error"))
+                        )
+                    },
+                )
+            }
+        }
     }
 
     fun undoOperation(record: FileOpJournalRecord) {

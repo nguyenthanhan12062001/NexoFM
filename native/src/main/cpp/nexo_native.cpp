@@ -53,6 +53,29 @@ int32_t fuzzyScoreBatch(
     int32_t* outScores
 );
 
+// Implemented in natural_sort.cpp
+int32_t naturalSortIndices(
+    const uint8_t* namesBuffer,
+    size_t bufferCapacity,
+    const int32_t* offsets,
+    const int32_t* lengths,
+    const uint8_t* isDirs,
+    int32_t count,
+    bool foldersFirst,
+    bool ascending,
+    int32_t* outIndices
+);
+
+// Implemented in dir_scanner.cpp
+class NativeBatchStatsSession {
+public:
+    NativeBatchStatsSession(std::vector<std::string> paths, bool includeHidden);
+    ~NativeBatchStatsSession();
+    void cancel();
+    void join();
+    bool poll(int64_t* outTotalBytes, int64_t* outFileCount, int64_t* outDirCount) const;
+};
+
 } // namespace nexo
 
 extern "C" {
@@ -420,6 +443,140 @@ Java_com_nexo_filemanager_nativecore_NativeCore_nativeGetPosixMode(
     int32_t mode = nexo::getPosixMode(cPath);
     env->ReleaseStringUTFChars(jPath, cPath);
     return static_cast<jint>(mode);
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_nexo_filemanager_nativecore_NativeCore_nativeStartBatchStats(
+    JNIEnv* env,
+    jobject /* thiz */,
+    jobjectArray jPaths,
+    jboolean jIncludeHidden
+) {
+    if (!jPaths) return 0L;
+    const jsize count = env->GetArrayLength(jPaths);
+    if (count <= 0) return 0L;
+
+    std::vector<std::string> paths;
+    paths.reserve(static_cast<size_t>(count));
+    for (jsize i = 0; i < count; ++i) {
+        auto jItem = static_cast<jstring>(env->GetObjectArrayElement(jPaths, i));
+        if (jItem) {
+            const char* cItem = env->GetStringUTFChars(jItem, nullptr);
+            if (cItem) {
+                paths.emplace_back(cItem);
+                env->ReleaseStringUTFChars(jItem, cItem);
+            }
+            env->DeleteLocalRef(jItem);
+        }
+    }
+    if (paths.empty()) return 0L;
+    auto* session = new nexo::NativeBatchStatsSession(
+        std::move(paths),
+        jIncludeHidden == JNI_TRUE
+    );
+    return reinterpret_cast<jlong>(session);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_nexo_filemanager_nativecore_NativeCore_nativePollBatchStats(
+    JNIEnv* env,
+    jobject /* thiz */,
+    jlong jHandle,
+    jlongArray jOutStats
+) {
+    if (jHandle == 0L || !jOutStats || env->GetArrayLength(jOutStats) < 3) return -1;
+    auto* session = reinterpret_cast<nexo::NativeBatchStatsSession*>(jHandle);
+    int64_t totalBytes = 0;
+    int64_t fileCount = 0;
+    int64_t dirCount = 0;
+    const bool done = session->poll(&totalBytes, &fileCount, &dirCount);
+    jlong values[3] = {
+        static_cast<jlong>(totalBytes),
+        static_cast<jlong>(fileCount),
+        static_cast<jlong>(dirCount)
+    };
+    env->SetLongArrayRegion(jOutStats, 0, 3, values);
+    return done ? 1 : 0;
+}
+
+JNIEXPORT void JNICALL
+Java_com_nexo_filemanager_nativecore_NativeCore_nativeCancelBatchStats(
+    JNIEnv* /* env */,
+    jobject /* thiz */,
+    jlong jHandle
+) {
+    if (jHandle == 0L) return;
+    auto* session = reinterpret_cast<nexo::NativeBatchStatsSession*>(jHandle);
+    session->cancel();
+}
+
+JNIEXPORT void JNICALL
+Java_com_nexo_filemanager_nativecore_NativeCore_nativeCloseBatchStats(
+    JNIEnv* /* env */,
+    jobject /* thiz */,
+    jlong jHandle
+) {
+    if (jHandle == 0L) return;
+    auto* session = reinterpret_cast<nexo::NativeBatchStatsSession*>(jHandle);
+    session->cancel();
+    session->join();
+    delete session;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_nexo_filemanager_nativecore_NativeCore_nativeNaturalSortIndices(
+    JNIEnv* env,
+    jobject /* thiz */,
+    jobject jNamesBuffer,
+    jintArray jOffsets,
+    jintArray jLengths,
+    jbooleanArray jIsDirs,
+    jboolean jFoldersFirst,
+    jboolean jAscending,
+    jintArray jOutIndices
+) {
+    if (!jNamesBuffer || !jOffsets || !jLengths || !jIsDirs || !jOutIndices) return -1;
+    auto* bufPtr = static_cast<const uint8_t*>(env->GetDirectBufferAddress(jNamesBuffer));
+    const jlong bufCap = env->GetDirectBufferCapacity(jNamesBuffer);
+    if (!bufPtr || bufCap < 0) return -2;
+
+    const jsize count = env->GetArrayLength(jOutIndices);
+    if (count <= 0) return 0;
+    if (env->GetArrayLength(jOffsets) < count ||
+        env->GetArrayLength(jLengths) < count ||
+        env->GetArrayLength(jIsDirs) < count) {
+        return -3;
+    }
+
+    jint* offsets = env->GetIntArrayElements(jOffsets, nullptr);
+    jint* lengths = env->GetIntArrayElements(jLengths, nullptr);
+    jboolean* isDirs = env->GetBooleanArrayElements(jIsDirs, nullptr);
+    jint* outIndices = env->GetIntArrayElements(jOutIndices, nullptr);
+    if (!offsets || !lengths || !isDirs || !outIndices) {
+        if (offsets) env->ReleaseIntArrayElements(jOffsets, offsets, JNI_ABORT);
+        if (lengths) env->ReleaseIntArrayElements(jLengths, lengths, JNI_ABORT);
+        if (isDirs) env->ReleaseBooleanArrayElements(jIsDirs, isDirs, JNI_ABORT);
+        if (outIndices) env->ReleaseIntArrayElements(jOutIndices, outIndices, JNI_ABORT);
+        return -4;
+    }
+
+    const int32_t rc = nexo::naturalSortIndices(
+        bufPtr,
+        static_cast<size_t>(bufCap),
+        reinterpret_cast<const int32_t*>(offsets),
+        reinterpret_cast<const int32_t*>(lengths),
+        reinterpret_cast<const uint8_t*>(isDirs),
+        static_cast<int32_t>(count),
+        jFoldersFirst == JNI_TRUE,
+        jAscending == JNI_TRUE,
+        reinterpret_cast<int32_t*>(outIndices)
+    );
+
+    env->ReleaseIntArrayElements(jOffsets, offsets, JNI_ABORT);
+    env->ReleaseIntArrayElements(jLengths, lengths, JNI_ABORT);
+    env->ReleaseBooleanArrayElements(jIsDirs, isDirs, JNI_ABORT);
+    env->ReleaseIntArrayElements(jOutIndices, outIndices, rc == 0 ? 0 : JNI_ABORT);
+    return static_cast<jint>(rc);
 }
 
 } // extern "C"

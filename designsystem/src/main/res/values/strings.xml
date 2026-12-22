@@ -951,4 +951,62 @@
     <string name="settings_font_error_invalid">Invalid or corrupted font file (.ttf/.otf required)</string>
     <string name="settings_font_error_too_large">Font file exceeds 15 MB limit</string>
     <string name="settings_font_error_io">Could not import font file</string>
+
+    <!-- Phase 1–3 UI, Gestures, Quick Filter, Media & Power Features -->
+    <string name="browse_selected_count_with_size">%1$d selected · %2$s</string>
+    <string name="browse_computing_size">Calculating…</string>
+    <string name="browse_quick_filter_hint">Quick filter this folder…</string>
+    <string name="browse_quick_filter_search_all">Search all device</string>
+    <string name="browse_quick_filter_clear">Clear filter</string>
+    <string name="browse_quick_filter_all">All</string>
+    <string name="browse_fab_create_menu">Create or Paste</string>
+    <string name="browse_fab_new_folder">New Folder</string>
+    <string name="browse_fab_new_file">New File</string>
+    <string name="browse_fab_paste_items">Paste %1$d item(s)</string>
+    <string name="browse_empty_paste_cta">Paste %1$d item(s) here</string>
+    <string name="browse_empty_paste_shelf_cta">Paste %1$d item(s) from Shelf</string>
+    <string name="browse_folder_pref_toggle">Remember view for this folder</string>
+    <string name="browse_media_grid_toggle">Media-first square grid</string>
+    <string name="browse_pinch_columns_hint">%1$d columns</string>
+    <string name="browse_swipe_select">Select</string>
+    <string name="browse_swipe_shelf">Shelf</string>
+    <string name="browse_swipe_trash">Trash</string>
+    <string name="browse_drawer_title">Storage &amp; Sources</string>
+    <string name="browse_drawer_volumes">Device Storage</string>
+    <string name="browse_drawer_pinned">Pinned Folders</string>
+    <string name="browse_drawer_tools">Network &amp; Security</string>
+    <string name="browse_drawer_open">Open storage drawer</string>
+    <string name="browse_breadcrumb_subfolders">Browse sibling folders</string>
+    <string name="browse_breadcrumb_empty_subfolders">No subfolders</string>
+    <string name="browse_drag_to_select">Drag to select</string>
+    <string name="browse_dual_pane_secondary_label">Secondary Pane</string>
+    <string name="browse_dual_pane_copy_to_other">Copy to other pane</string>
+    <string name="browse_dual_pane_move_to_other">Move to other pane</string>
+    <string name="browse_dual_pane_drop_hint">Drop items here</string>
+    <string name="browse_archive_virtual_tab">Archive: %1$s</string>
+    <string name="browse_open_archive_as_tab">Open as Browse Tab</string>
+    <string name="archive_filter_hint">Filter files inside archive…</string>
+    <string name="archive_sort_label">Sort</string>
+
+    <string name="home_search_pill_hint">Search files, folders, PDFs…</string>
+    <string name="home_quick_categories_title">Quick Categories</string>
+    <string name="home_recent_media_title">Recent Media</string>
+    <string name="home_cat_tagged">Tagged</string>
+    <string name="home_cat_count_zero">0 items</string>
+
+    <string name="quick_look_share">Share</string>
+    <string name="quick_look_shelf">Shelf</string>
+    <string name="quick_look_trash">Trash</string>
+    <string name="quick_look_page_indicator">%1$d / %2$d</string>
+
+    <string name="video_gesture_brightness">Brightness %1$d%%</string>
+    <string name="video_gesture_volume">Volume %1$d%%</string>
+    <string name="video_gesture_seek_forward">+%1$ds</string>
+    <string name="video_gesture_seek_backward">-%1$ds</string>
+
+    <string name="audio_minimize_player">Minimize to mini player</string>
+    <string name="audio_mini_expand">Expand player</string>
+    <string name="audio_mini_close">Stop &amp; close</string>
+    <string name="audio_mini_play">Play</string>
+    <string name="audio_mini_pause">Pause</string>
 </resources>

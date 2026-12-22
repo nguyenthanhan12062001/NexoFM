@@ -1,5 +1,6 @@
 package com.nexo.filemanager.nativecore
 
+import com.nexo.filemanager.core.format.NaturalOrderComparator
 import com.nexo.filemanager.core.search.SearchQueryParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -8,6 +9,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -153,6 +157,24 @@ object NativeCore {
     private external fun nativeComputeRecursiveStats(path: String, includeHidden: Boolean): LongArray
 
     private external fun nativeGetPosixMode(path: String): Int
+
+    private external fun nativeStartBatchStats(paths: Array<String>, includeHidden: Boolean): Long
+
+    private external fun nativePollBatchStats(handle: Long, outStats: LongArray): Int
+
+    private external fun nativeCancelBatchStats(handle: Long)
+
+    private external fun nativeCloseBatchStats(handle: Long)
+
+    private external fun nativeNaturalSortIndices(
+        namesBuffer: ByteBuffer,
+        offsets: IntArray,
+        lengths: IntArray,
+        isDirs: BooleanArray,
+        foldersFirst: Boolean,
+        ascending: Boolean,
+        outIndices: IntArray,
+    ): Int
 
     fun scanDirectory(
         dirPath: String,
@@ -452,6 +474,109 @@ object NativeCore {
             if (!isFallbackAllowed()) throw t
             fallbackPosixMode(filePath)
         }
+    }
+
+    suspend fun computeSelectionStats(
+        paths: List<String>,
+        includeHidden: Boolean = true,
+        onProgress: ((RecursiveStats) -> Unit)? = null,
+    ): RecursiveStats {
+        if (paths.isEmpty()) return RecursiveStats(0L, 0L, 0L)
+        if (!isNativeLoaded) {
+            if (!isFallbackAllowed()) throwNativeUnavailable("computeSelectionStats")
+            return fallbackComputeSelectionStats(paths, includeHidden, onProgress)
+        }
+        val nativeResult = try {
+            val handle = nativeStartBatchStats(paths.toTypedArray(), includeHidden)
+            if (handle == 0L) {
+                if (!isFallbackAllowed()) {
+                    throw IllegalStateException("nativeStartBatchStats returned null handle")
+                }
+                null
+            } else {
+                val outStats = LongArray(3)
+                var polledResult: RecursiveStats? = null
+                try {
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val rc = nativePollBatchStats(handle, outStats)
+                        if (rc < 0) {
+                            if (!isFallbackAllowed()) {
+                                throw IllegalStateException("nativePollBatchStats failed with code $rc")
+                            }
+                            break
+                        }
+                        val snap = RecursiveStats(outStats[0], outStats[1], outStats[2])
+                        onProgress?.invoke(snap)
+                        if (rc == 1) {
+                            polledResult = snap
+                            break
+                        }
+                        delay(40L)
+                    }
+                    polledResult
+                } finally {
+                    try {
+                        nativeCancelBatchStats(handle)
+                        nativeCloseBatchStats(handle)
+                    } catch (t: UnsatisfiedLinkError) {
+                        if (!isFallbackAllowed()) throw t
+                    }
+                }
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            if (!isFallbackAllowed()) throw t
+            null
+        }
+        return nativeResult ?: fallbackComputeSelectionStats(paths, includeHidden, onProgress)
+    }
+
+    fun naturalSortIndices(
+        names: List<String>,
+        isDirs: BooleanArray,
+        foldersFirst: Boolean = true,
+        ascending: Boolean = true,
+    ): IntArray {
+        val count = names.size
+        if (count == 0) return IntArray(0)
+        if (!isNativeLoaded) {
+            if (!isFallbackAllowed()) throwNativeUnavailable("naturalSortIndices")
+            return fallbackNaturalSortIndices(names, isDirs, foldersFirst, ascending)
+        }
+        val nativeIndices = try {
+            var totalBytes = 0
+            val utf8Names = ArrayList<ByteArray>(count)
+            for (i in 0 until count) {
+                val bytes = names[i].toByteArray(Charsets.UTF_8)
+                utf8Names.add(bytes)
+                totalBytes += bytes.size
+            }
+            val buf = ByteBuffer.allocateDirect(totalBytes.coerceAtLeast(1)).order(ByteOrder.LITTLE_ENDIAN)
+            val offsets = IntArray(count)
+            val lengths = IntArray(count)
+            var cursor = 0
+            for (i in 0 until count) {
+                val b = utf8Names[i]
+                offsets[i] = cursor
+                lengths[i] = b.size
+                if (b.isNotEmpty()) buf.put(b)
+                cursor += b.size
+            }
+            buf.rewind()
+            val outIndices = IntArray(count)
+            val rc = nativeNaturalSortIndices(buf, offsets, lengths, isDirs, foldersFirst, ascending, outIndices)
+            when {
+                rc == 0 -> outIndices
+                !isFallbackAllowed() -> throw IllegalStateException("nativeNaturalSortIndices failed with code $rc")
+                else -> null
+            }
+        } catch (t: Throwable) {
+            if (!isFallbackAllowed()) throw t
+            null
+        }
+        return nativeIndices ?: fallbackNaturalSortIndices(names, isDirs, foldersFirst, ascending)
     }
 
     internal fun decodeBuffer(buffer: ByteBuffer, expectedCount: Int): List<ScannedNativeEntry> {
@@ -926,6 +1051,80 @@ object NativeCore {
             }
         }
         return RecursiveStats(bytes, files, dirs)
+    }
+
+    private suspend fun fallbackComputeSelectionStats(
+        paths: List<String>,
+        includeHidden: Boolean,
+        onProgress: ((RecursiveStats) -> Unit)?,
+    ): RecursiveStats {
+        var bytes = 0L
+        var files = 0L
+        var dirs = 0L
+        val visited = HashSet<String>(paths.size * 2)
+        val stack = ArrayDeque<File>()
+        for (raw in paths) {
+            currentCoroutineContext().ensureActive()
+            val f = File(raw)
+            if (!f.exists()) continue
+            val canonical = runCatching { f.canonicalPath }.getOrDefault(f.absolutePath)
+            if (!visited.add(canonical)) continue
+            if (f.isDirectory) {
+                dirs++
+                stack.addLast(f)
+            } else if (f.isFile) {
+                files++
+                bytes += f.length()
+            }
+        }
+        var visitedCount = 0
+        while (stack.isNotEmpty()) {
+            currentCoroutineContext().ensureActive()
+            val cur = stack.removeLast()
+            val children = cur.listFiles() ?: continue
+            for (child in children) {
+                if (!includeHidden && child.name.startsWith(".")) continue
+                if (java.nio.file.Files.isSymbolicLink(child.toPath())) continue
+                if (child.isDirectory) {
+                    val cPath = runCatching { child.canonicalPath }.getOrDefault(child.absolutePath)
+                    if (visited.add(cPath)) {
+                        dirs++
+                        stack.addLast(child)
+                    }
+                } else if (child.isFile) {
+                    files++
+                    bytes += child.length()
+                }
+                if (++visitedCount % 128 == 0) {
+                    currentCoroutineContext().ensureActive()
+                    onProgress?.invoke(RecursiveStats(bytes, files, dirs))
+                }
+            }
+        }
+        val finalStats = RecursiveStats(bytes, files, dirs)
+        onProgress?.invoke(finalStats)
+        return finalStats
+    }
+
+    private fun fallbackNaturalSortIndices(
+        names: List<String>,
+        isDirs: BooleanArray,
+        foldersFirst: Boolean,
+        ascending: Boolean,
+    ): IntArray {
+        val indices = Array(names.size) { it }
+        indices.sortWith { idxA, idxB ->
+            if (foldersFirst) {
+                val dirA = idxA < isDirs.size && isDirs[idxA]
+                val dirB = idxB < isDirs.size && isDirs[idxB]
+                if (dirA != dirB) {
+                    return@sortWith if (dirA) -1 else 1
+                }
+            }
+            val cmp = NaturalOrderComparator.compare(names[idxA], names[idxB])
+            if (cmp == 0) idxA.compareTo(idxB) else if (ascending) cmp else -cmp
+        }
+        return IntArray(indices.size) { indices[it] }
     }
 
     private fun fallbackPosixMode(filePath: String): Int {

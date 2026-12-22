@@ -1,5 +1,6 @@
 package com.nexo.filemanager.nativecore
 
+import com.nexo.filemanager.core.format.NaturalOrderComparator
 import com.nexo.filemanager.core.search.SearchQueryParser
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
@@ -131,7 +132,44 @@ class NativeCoreContractTest {
         assertThrowsLinkError("getPosixMode") {
             NativeCore.getPosixMode(file.absolutePath)
         }
+        assertThrowsLinkError("computeSelectionStats") {
+            runBlocking {
+                NativeCore.computeSelectionStats(listOf(dir.absolutePath, file.absolutePath))
+            }
+        }
+        assertThrowsLinkError("naturalSortIndices") {
+            NativeCore.naturalSortIndices(listOf("a.txt", "b.txt"), booleanArrayOf(false, false))
+        }
         channel.close()
+    }
+
+    @Test
+    fun `naturalSortIndices orders folders first and matches NaturalOrderComparator`() {
+        val names = listOf("img10.png", "img2.png", "Docs", "Báo_01.pdf", "alpha")
+        val isDirs = booleanArrayOf(false, false, true, false, true)
+        val sortedAsc = NativeCore.naturalSortIndices(names, isDirs, foldersFirst = true, ascending = true)
+            .map { names[it] }
+        assertEquals(listOf("alpha", "Docs", "Báo_01.pdf", "img2.png", "img10.png"), sortedAsc)
+
+        val sortedDesc = NativeCore.naturalSortIndices(names, isDirs, foldersFirst = true, ascending = false)
+            .map { names[it] }
+        assertEquals(listOf("Docs", "alpha", "img10.png", "img2.png", "Báo_01.pdf"), sortedDesc)
+    }
+
+    @Test
+    fun `computeSelectionStats aggregates multiple selected roots`() = runBlocking {
+        val folder = tempFolder.newFolder("batch_stats")
+        File(folder, "a.bin").writeBytes(ByteArray(120))
+        File(folder, ".hidden").writeBytes(ByteArray(40))
+        val standalone = tempFolder.newFile("single.bin").apply { writeBytes(ByteArray(80)) }
+
+        val stats = NativeCore.computeSelectionStats(
+            paths = listOf(folder.absolutePath, standalone.absolutePath),
+            includeHidden = false,
+        )
+        assertEquals(200L, stats.totalBytes)
+        assertEquals(2L, stats.fileCount)
+        assertEquals(1L, stats.dirCount)
     }
 
     private fun assertThrowsLinkError(label: String, block: () -> Unit) {

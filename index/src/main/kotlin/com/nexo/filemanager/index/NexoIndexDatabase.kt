@@ -7,6 +7,7 @@ import androidx.sqlite.execSQL
 import com.nexo.filemanager.core.model.FileCategory
 import com.nexo.filemanager.core.model.FileEntry
 import com.nexo.filemanager.core.model.FolderPreference
+import com.nexo.filemanager.core.model.HomeCategorySummary
 import com.nexo.filemanager.core.model.SortSpec
 import com.nexo.filemanager.core.model.StorageAnalysisSnapshot
 import com.nexo.filemanager.core.model.TrashEntry
@@ -802,6 +803,14 @@ class NexoIndexDatabase(
         NexoIndexQueryDao.queryFrequentFiles(conn, limit)
     }
 
+    suspend fun queryTaggedFiles(limit: Int = 200): List<FileEntry> = withReadRecovery { conn ->
+        NexoIndexQueryDao.queryTaggedFiles(conn, limit)
+    }
+
+    suspend fun queryHomeCategorySummary(): HomeCategorySummary = withReadRecovery { conn ->
+        NexoIndexMaintenanceDao.queryHomeCategorySummary(conn)
+    }
+
     suspend fun searchEntries(
         parsed: ParsedSearchQuery,
         scope: SearchScope,
@@ -932,6 +941,10 @@ class NexoIndexDatabase(
 
     suspend fun getFolderPreference(path: String): FolderPreference? = withReadRecovery { conn ->
         NexoIndexMaintenanceDao.getFolderPreference(conn, path)
+    }
+
+    suspend fun deleteFolderPreference(path: String) = withWriteRecovery { conn ->
+        NexoIndexMaintenanceDao.deleteFolderPreference(conn, path)
     }
 
     suspend fun countTotalIndexedEntries(): Long = withReadRecovery { conn ->

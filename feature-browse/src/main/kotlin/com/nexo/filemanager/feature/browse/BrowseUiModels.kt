@@ -2,6 +2,7 @@ package com.nexo.filemanager.feature.browse
 
 import com.nexo.filemanager.core.model.ArchiveEntry
 import com.nexo.filemanager.core.model.BatchRenamePreviewItem
+import com.nexo.filemanager.core.model.FileCategory
 import com.nexo.filemanager.core.model.FileEntry
 import com.nexo.filemanager.core.model.SortSpec
 import com.nexo.filemanager.core.model.ViewMode
@@ -112,6 +113,18 @@ interface BrowseRepository {
     fun transferShelfToCurrentFolder(move: Boolean)
     fun shareShelf()
     fun compressShelf(name: String, format: String, destDir: String, password: String?)
+    fun setSelectedPaths(paths: Set<String>) {}
+    fun setQuickFilter(query: String, category: FileCategory?) {}
+    fun toggleMediaGrid() {}
+    fun toggleFolderSpecificPref() {}
+    fun listSubfolders(parentPath: String): List<Pair<String, String>> = emptyList()
+    fun openArchiveAsTab(entry: FileEntry) {}
+    fun cycleBrowseTab(delta: Int) {}
+    fun dropEntriesIntoFolder(sourcePaths: List<String>, targetFolderPath: String, isMove: Boolean) {}
+    fun toggleSecondarySelect(path: String) {}
+    fun clearSecondarySelection() {}
+    fun copyOrMoveSecondaryToPrimary(move: Boolean) {}
+    fun minimizeAudioPlayer(entry: FileEntry, positionMs: Int, durationMs: Int, isPlaying: Boolean) {}
 }
 
 sealed interface BrowseUiAction {
@@ -212,6 +225,17 @@ sealed interface BrowseUiAction {
     data object MoveShelfHere : BrowseUiAction
     data object ShareShelf : BrowseUiAction
     data class CompressShelf(val name: String, val format: String, val destDir: String, val password: String?) : BrowseUiAction
+    data class SetSelectedPaths(val paths: Set<String>) : BrowseUiAction
+    data class SetQuickFilter(val query: String, val category: FileCategory?) : BrowseUiAction
+    data object ToggleMediaGrid : BrowseUiAction
+    data object ToggleFolderSpecificPref : BrowseUiAction
+    data class OpenArchiveAsTab(val entry: FileEntry) : BrowseUiAction
+    data class CycleBrowseTab(val delta: Int) : BrowseUiAction
+    data class DropEntriesIntoFolder(val sourcePaths: List<String>, val targetFolderPath: String, val isMove: Boolean) : BrowseUiAction
+    data class ToggleSecondarySelect(val path: String) : BrowseUiAction
+    data object ClearSecondarySelection : BrowseUiAction
+    data class CopyOrMoveSecondaryToPrimary(val move: Boolean) : BrowseUiAction
+    data class MinimizeAudioPlayer(val entry: FileEntry, val positionMs: Int, val durationMs: Int, val isPlaying: Boolean) : BrowseUiAction
 }
 
 sealed interface BrowseUiEvent {

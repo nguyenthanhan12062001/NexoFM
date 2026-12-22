@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.dp
 import com.nexo.filemanager.core.format.ByteSizeFormatter
 import com.nexo.filemanager.core.model.FileCategory
 import com.nexo.filemanager.core.model.FileEntry
+import com.nexo.filemanager.core.model.HomeCategorySummary
 import com.nexo.filemanager.core.model.IndexProgress
 import com.nexo.filemanager.core.model.ShizukuAccessStatus
 import com.nexo.filemanager.core.model.ShizukuStatusSnapshot
@@ -131,6 +132,7 @@ data class HomeUiState(
     val isWifiShareRunning: Boolean = false,
     val isWebServerRunning: Boolean = false,
     val enabledPlugins: List<PluginRecord> = emptyList(),
+    val categorySummary: HomeCategorySummary = HomeCategorySummary(),
 )
 
 @Composable
@@ -178,6 +180,9 @@ fun HomeScreen(
         showCleanupAction = showCleanupAction,
         onOpenCleanup = onOpenCleanup,
         indexProgressFlow = indexProgressFlow,
+        onOpenSearch = { onAction(HomeUiAction.OpenSearch) },
+        onOpenTaggedSearch = { onAction(HomeUiAction.OpenTaggedSearch) },
+        onOpenEntryContextMenu = { onAction(HomeUiAction.OpenEntryContextMenu(it)) },
         modifier = modifier,
     )
 }
@@ -216,6 +221,9 @@ fun HomeScreen(
     showCleanupAction: Boolean = false,
     onOpenCleanup: () -> Unit = {},
     indexProgressFlow: StateFlow<IndexProgress>? = null,
+    onOpenSearch: () -> Unit = {},
+    onOpenTaggedSearch: () -> Unit = {},
+    onOpenEntryContextMenu: (FileEntry) -> Unit = onOpenContainingFolder,
     modifier: Modifier = Modifier,
 ) {
     val spacing = LocalNexoSpacing.current
@@ -371,6 +379,11 @@ fun HomeScreen(
                 }
             }
 
+            // 0. Search Pill
+            item(key = "home_search_pill") {
+                HomeSearchPill(onClick = onOpenSearch)
+            }
+
             // 1. Storage Overview Hero (Ring Gauge + Used/Free + Category Breakdown Chart trigger)
             item(key = "storage_overview_hero") {
                 StorageOverviewHero(
@@ -381,6 +394,15 @@ fun HomeScreen(
                         onLoadStorageBreakdown()
                         showStorageChartSheet = true
                     },
+                )
+            }
+
+            // 2. Quick Categories Grid (Images, Videos, Audio, Docs, Downloads, APK, Archives, Tagged)
+            item(key = "quick_categories_grid") {
+                HomeQuickCategoriesGrid(
+                    summary = state.categorySummary,
+                    onOpenCategory = onOpenCategory,
+                    onOpenTagged = onOpenTaggedSearch,
                 )
             }
 
@@ -493,7 +515,20 @@ fun HomeScreen(
                 }
             }
 
-            // 4. Recent Files (plus frequent preview)
+            // 4. Recent Media Strip + Recent / Frequent Files
+            val recentMedia = state.recentFiles.filter {
+                !it.isDirectory && (it.category == FileCategory.IMAGES || it.category == FileCategory.VIDEOS)
+            }
+            if (recentMedia.isNotEmpty()) {
+                item(key = "recent_media_strip") {
+                    HomeRecentMediaStrip(
+                        mediaFiles = recentMedia,
+                        onOpenFile = onOpenFile,
+                        onLongPressFile = onOpenEntryContextMenu,
+                    )
+                }
+            }
+
             if (state.recentFiles.isNotEmpty()) {
                 item(key = "recent_header") {
                     NexoSectionHeader(
@@ -516,10 +551,12 @@ fun HomeScreen(
                 }
                 items(state.recentFiles.take(4), key = { "rec_${it.path}" }) { entry ->
                     NexoFileRow(
-                        model = FileRowUiModel(entry = entry),
+                        model = FileRowUiModel(entry = entry, showParentPath = true),
                         onClick = { onOpenFile(entry) },
-                        onLongClick = {},
-                        onMoreClick = { onOpenContainingFolder(entry) },
+                        onLongClick = { onOpenEntryContextMenu(entry) },
+                        onMoreClick = { onOpenEntryContextMenu(entry) },
+                        onToggleSelectIconClick = { onOpenEntryContextMenu(entry) },
+                        onSecondaryClick = { onOpenEntryContextMenu(entry) },
                         showDivider = true,
                     )
                 }
@@ -529,10 +566,12 @@ fun HomeScreen(
                 }
                 items(state.frequentFiles.take(4), key = { "freq_${it.path}" }) { entry ->
                     NexoFileRow(
-                        model = FileRowUiModel(entry = entry),
+                        model = FileRowUiModel(entry = entry, showParentPath = true),
                         onClick = { onOpenFile(entry) },
-                        onLongClick = {},
-                        onMoreClick = { onOpenContainingFolder(entry) },
+                        onLongClick = { onOpenEntryContextMenu(entry) },
+                        onMoreClick = { onOpenEntryContextMenu(entry) },
+                        onToggleSelectIconClick = { onOpenEntryContextMenu(entry) },
+                        onSecondaryClick = { onOpenEntryContextMenu(entry) },
                         showDivider = true,
                     )
                 }

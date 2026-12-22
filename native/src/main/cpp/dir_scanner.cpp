@@ -1,9 +1,12 @@
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
 #include <string>
 #include <sys/stat.h>
+#include <thread>
+#include <unordered_set>
 #include <vector>
 
 namespace nexo {
@@ -179,5 +182,105 @@ int32_t getPosixMode(const char* filePath) {
     if (lstat(filePath, &st) != 0) return -1;
     return static_cast<int32_t>(st.st_mode & 07777);
 }
+
+class NativeBatchStatsSession {
+public:
+    NativeBatchStatsSession(std::vector<std::string> paths, bool includeHidden)
+        : paths_(std::move(paths)), includeHidden_(includeHidden) {
+        worker_ = std::thread([this]() { run(); });
+    }
+
+    ~NativeBatchStatsSession() {
+        cancel();
+        join();
+    }
+
+    void cancel() {
+        cancelled_.store(true, std::memory_order_relaxed);
+    }
+
+    void join() {
+        if (worker_.joinable()) {
+            worker_.join();
+        }
+    }
+
+    bool poll(int64_t* outTotalBytes, int64_t* outFileCount, int64_t* outDirCount) const {
+        *outTotalBytes = totalBytes_.load(std::memory_order_relaxed);
+        *outFileCount = fileCount_.load(std::memory_order_relaxed);
+        *outDirCount = dirCount_.load(std::memory_order_relaxed);
+        return done_.load(std::memory_order_acquire);
+    }
+
+private:
+    void run() {
+        std::vector<std::string> stack;
+        std::unordered_set<uint64_t> visitedDirs;
+        for (const auto& rawPath : paths_) {
+            if (cancelled_.load(std::memory_order_relaxed)) break;
+            if (rawPath.empty()) continue;
+            struct stat rootSt {};
+            if (lstat(rawPath.c_str(), &rootSt) != 0) continue;
+            if (S_ISDIR(rootSt.st_mode)) {
+                const uint64_t key =
+                    (static_cast<uint64_t>(rootSt.st_dev) << 32) ^ static_cast<uint64_t>(rootSt.st_ino);
+                if (visitedDirs.insert(key).second) {
+                    dirCount_.fetch_add(1, std::memory_order_relaxed);
+                    stack.emplace_back(rawPath);
+                }
+            } else if (S_ISREG(rootSt.st_mode)) {
+                fileCount_.fetch_add(1, std::memory_order_relaxed);
+                totalBytes_.fetch_add(static_cast<int64_t>(rootSt.st_size), std::memory_order_relaxed);
+            }
+        }
+
+        while (!stack.empty() && !cancelled_.load(std::memory_order_relaxed)) {
+            std::string current = std::move(stack.back());
+            stack.pop_back();
+            DIR* dir = opendir(current.c_str());
+            if (!dir) continue;
+            const int dfd = dirfd(dir);
+            const std::string prefix = (current == "/") ? "/" : (current + "/");
+            struct dirent* entry;
+            while ((entry = readdir(dir)) != nullptr) {
+                if (cancelled_.load(std::memory_order_relaxed)) break;
+                const char* name = entry->d_name;
+                if (name[0] == '.' && (name[1] == '\0' || (name[1] == '.' && name[2] == '\0'))) {
+                    continue;
+                }
+                if (!includeHidden_ && name[0] == '.') {
+                    continue;
+                }
+                if (entry->d_type == DT_LNK) continue;
+                struct stat st {};
+                if (dfd >= 0 && fstatat(dfd, name, &st, AT_SYMLINK_NOFOLLOW) == 0) {
+                    if (S_ISDIR(st.st_mode)) {
+                        const uint64_t key =
+                            (static_cast<uint64_t>(st.st_dev) << 32) ^ static_cast<uint64_t>(st.st_ino);
+                        if (visitedDirs.insert(key).second) {
+                            dirCount_.fetch_add(1, std::memory_order_relaxed);
+                            stack.emplace_back(prefix + name);
+                        }
+                    } else if (S_ISREG(st.st_mode)) {
+                        fileCount_.fetch_add(1, std::memory_order_relaxed);
+                        totalBytes_.fetch_add(static_cast<int64_t>(st.st_size), std::memory_order_relaxed);
+                    }
+                }
+            }
+            closedir(dir);
+        }
+
+        done_.store(true, std::memory_order_release);
+    }
+
+    std::vector<std::string> paths_;
+    bool includeHidden_;
+    std::atomic<bool> cancelled_{false};
+    std::atomic<bool> done_{false};
+    std::atomic<int64_t> totalBytes_{0};
+    std::atomic<int64_t> fileCount_{0};
+    std::atomic<int64_t> dirCount_{0};
+    std::thread worker_;
+};
 
 } // namespace nexo

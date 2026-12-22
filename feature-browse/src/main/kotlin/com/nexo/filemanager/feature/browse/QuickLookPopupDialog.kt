@@ -30,7 +30,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -97,17 +100,28 @@ private data class QuickLookZipRow(
 @Composable
 fun QuickLookPopupDialog(
     entry: FileEntry,
+    siblingEntries: List<FileEntry> = listOf(entry),
     onDismiss: () -> Unit,
     onOpenFullViewer: (FileEntry) -> Unit,
+    onShare: (FileEntry) -> Unit = {},
+    onAddToShelf: (FileEntry) -> Unit = {},
+    onTrash: (FileEntry) -> Unit = {},
 ) {
     BackHandler(onBack = onDismiss)
     val context = LocalContext.current
     val surfaces = LocalNexoSurfaces.current
-    val ext = entry.extension.lowercase()
-    val isPdf = !entry.isDirectory && ext == "pdf"
-    val isImage = !entry.isDirectory && entry.category == FileCategory.IMAGES
-    val isText = !entry.isDirectory && (ext in QUICK_LOOK_TEXT_EXTENSIONS || entry.mimeType.startsWith("text/"))
-    val isZip = !entry.isDirectory && ext in QUICK_LOOK_ZIP_EXTENSIONS
+    val previewableSiblings = remember(siblingEntries, entry) {
+        val filtered = siblingEntries.filter { !it.isDirectory }
+        if (filtered.any { it.path == entry.path }) filtered else listOf(entry)
+    }
+    val initialPage = remember(previewableSiblings, entry.path) {
+        previewableSiblings.indexOfFirst { it.path == entry.path }.coerceAtLeast(0)
+    }
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(
+        initialPage = initialPage,
+        pageCount = { previewableSiblings.size },
+    )
+    val currentEntry = previewableSiblings.getOrElse(pagerState.currentPage) { entry }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -116,8 +130,8 @@ fun QuickLookPopupDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .widthIn(max = 520.dp)
-                .heightIn(max = 560.dp)
+                .widthIn(max = 540.dp)
+                .heightIn(max = 600.dp)
                 .testTag("quick_look_dialog"),
             shape = MaterialTheme.shapes.large,
             color = surfaces.panelElevated,
@@ -129,20 +143,20 @@ fun QuickLookPopupDialog(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    NexoFileBadgeIcon(entry = entry, contentDescription = null, boxSize = 36.dp)
+                    NexoFileBadgeIcon(entry = currentEntry, contentDescription = null, boxSize = 36.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = entry.name,
+                            text = currentEntry.name,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        val meta = if (entry.isDirectory) {
+                        val meta = if (currentEntry.isDirectory) {
                             stringResource(R.string.folder_label)
                         } else {
-                            "${ByteSizeFormatter.format(entry.sizeBytes)} · ${entry.mimeType}"
+                            "${ByteSizeFormatter.format(currentEntry.sizeBytes)} · ${currentEntry.mimeType}"
                         }
                         Text(
                             text = meta,
@@ -151,6 +165,24 @@ fun QuickLookPopupDialog(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                    if (previewableSiblings.size > 1) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = surfaces.panelBase,
+                            modifier = Modifier.padding(end = 4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.quick_look_page_indicator,
+                                    pagerState.currentPage + 1,
+                                    previewableSiblings.size,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
                     }
                     IconButton(
                         onClick = onDismiss,
@@ -166,176 +198,220 @@ fun QuickLookPopupDialog(
                 HorizontalDivider(thickness = 0.5.dp, color = surfaces.subtleBorder)
                 Spacer(Modifier.height(10.dp))
 
-                Box(
+                androidx.compose.foundation.pager.HorizontalPager(
+                    state = pagerState,
+                    key = { previewableSiblings[it].path },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 160.dp, max = 360.dp)
+                        .heightIn(min = 180.dp, max = 360.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(surfaces.panelBase),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when {
-                        entry.isCloudOnly -> {
-                            Text(
-                                text = stringResource(R.string.browse_cloud_only_preview),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(16.dp),
-                            )
-                        }
-                        isImage -> {
-                            val req = remember(entry.path, entry.modifiedAtMillis) {
-                                ImageRequest.Builder(context)
-                                    .data(if (entry.isSafUri) entry.path else File(entry.path))
-                                    .size(1200, 1200)
-                                    .precision(Precision.INEXACT)
-                                    .scale(Scale.FIT)
-                                    .crossfade(true)
-                                    .build()
-                            }
-                            AsyncImage(
-                                model = req,
-                                contentDescription = entry.name,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 180.dp, max = 340.dp)
-                                    .padding(6.dp),
-                            )
-                        }
-                        isPdf -> {
-                            QuickLookPdfPageOne(entry = entry)
-                        }
-                        isText -> {
-                            var previewText by remember(entry.path) { mutableStateOf<String?>(null) }
-                            LaunchedEffect(entry.path) {
-                                previewText = withContext(Dispatchers.IO) {
-                                    readQuickLookText(context, entry)
-                                }
-                            }
-                            val loaded = previewText
-                            if (loaded == null) {
-                                CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
-                            } else {
+                ) { pageIndex ->
+                    val pageEntry = previewableSiblings[pageIndex]
+                    val ext = pageEntry.extension.lowercase()
+                    val isPdf = !pageEntry.isDirectory && ext == "pdf"
+                    val isImage = !pageEntry.isDirectory && pageEntry.category == FileCategory.IMAGES
+                    val isText = !pageEntry.isDirectory && (ext in QUICK_LOOK_TEXT_EXTENSIONS || pageEntry.mimeType.startsWith("text/"))
+                    val isZip = !pageEntry.isDirectory && ext in QUICK_LOOK_ZIP_EXTENSIONS
+
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        when {
+                            pageEntry.isCloudOnly -> {
                                 Text(
-                                    text = loaded.ifEmpty { stringResource(R.string.browse_empty_file) },
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .verticalScroll(rememberScrollState())
-                                        .padding(12.dp),
-                                )
-                            }
-                        }
-                        isZip && !entry.isSafUri -> {
-                            var entries by remember(entry.path) { mutableStateOf<List<QuickLookZipRow>?>(null) }
-                            LaunchedEffect(entry.path) {
-                                entries = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        ZipFile(File(entry.path)).use { zip ->
-                                            val list = ArrayList<QuickLookZipRow>(60)
-                                            val enumEntries = zip.entries()
-                                            while (enumEntries.hasMoreElements() && list.size < 60) {
-                                                val z = enumEntries.nextElement()
-                                                list.add(
-                                                    QuickLookZipRow(
-                                                        path = z.name,
-                                                        sizeBytes = z.size.coerceAtLeast(0L),
-                                                        isDirectory = z.isDirectory,
-                                                    )
-                                                )
-                                            }
-                                            list
-                                        }
-                                    }.getOrDefault(emptyList())
-                                }
-                            }
-                            val list = entries
-                            if (list == null) {
-                                CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
-                            } else if (list.isEmpty()) {
-                                Text(
-                                    text = stringResource(R.string.quick_look_unsupported),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = stringResource(R.string.browse_cloud_only_preview),
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(16.dp),
                                 )
-                            } else {
-                                LazyColumn(
+                            }
+                            isImage -> {
+                                val req = remember(pageEntry.path, pageEntry.modifiedAtMillis) {
+                                    ImageRequest.Builder(context)
+                                        .data(if (pageEntry.isSafUri) pageEntry.path else File(pageEntry.path))
+                                        .size(1200, 1200)
+                                        .precision(Precision.INEXACT)
+                                        .scale(Scale.FIT)
+                                        .crossfade(true)
+                                        .build()
+                                }
+                                AsyncImage(
+                                    model = req,
+                                    contentDescription = pageEntry.name,
+                                    contentScale = ContentScale.Fit,
                                     modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    items(list, key = { it.path }) { item ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Icon(
-                                                imageVector = if (item.isDirectory) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.InsertDriveFile,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(
-                                                text = item.path,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            if (!item.isDirectory) {
-                                                Spacer(Modifier.width(6.dp))
-                                                Text(
-                                                    text = ByteSizeFormatter.format(item.sizeBytes),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        .fillMaxWidth()
+                                        .heightIn(min = 180.dp, max = 340.dp)
+                                        .padding(6.dp),
+                                )
+                            }
+                            isPdf -> QuickLookPdfPageOne(entry = pageEntry)
+                            isText -> {
+                                var previewText by remember(pageEntry.path) { mutableStateOf<String?>(null) }
+                                LaunchedEffect(pageEntry.path) {
+                                    previewText = withContext(Dispatchers.IO) {
+                                        readQuickLookText(context, pageEntry)
+                                    }
+                                }
+                                val loaded = previewText
+                                if (loaded == null) {
+                                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                                } else {
+                                    Text(
+                                        text = loaded.ifEmpty { stringResource(R.string.browse_empty_file) },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(12.dp),
+                                    )
+                                }
+                            }
+                            isZip && !pageEntry.isSafUri -> {
+                                var entries by remember(pageEntry.path) { mutableStateOf<List<QuickLookZipRow>?>(null) }
+                                LaunchedEffect(pageEntry.path) {
+                                    entries = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            ZipFile(File(pageEntry.path)).use { zip ->
+                                                val list = ArrayList<QuickLookZipRow>(60)
+                                                val enumEntries = zip.entries()
+                                                while (enumEntries.hasMoreElements() && list.size < 60) {
+                                                    val z = enumEntries.nextElement()
+                                                    list.add(
+                                                        QuickLookZipRow(
+                                                            path = z.name,
+                                                            sizeBytes = z.size.coerceAtLeast(0L),
+                                                            isDirectory = z.isDirectory,
+                                                        )
+                                                    )
+                                                }
+                                                list
+                                            }
+                                        }.getOrDefault(emptyList())
+                                    }
+                                }
+                                val list = entries
+                                if (list == null) {
+                                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                                } else if (list.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.quick_look_unsupported),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(16.dp),
+                                    )
+                                } else {
+                                    LazyColumn(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        items(list, key = { it.path }) { item ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (item.isDirectory) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.InsertDriveFile,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp),
                                                 )
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(
+                                                    text = item.path,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                if (!item.isDirectory) {
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Text(
+                                                        text = ByteSizeFormatter.format(item.sizeBytes),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
-                        }
-                        else -> {
-                            Column(
-                                modifier = Modifier.padding(20.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                NexoFileBadgeIcon(entry = entry, contentDescription = null, boxSize = 52.dp)
-                                Text(
-                                    text = stringResource(R.string.quick_look_unsupported),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                            else -> {
+                                Column(
+                                    modifier = Modifier.padding(20.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    NexoFileBadgeIcon(entry = pageEntry, contentDescription = null, boxSize = 52.dp)
+                                    Text(
+                                        text = stringResource(R.string.quick_look_unsupported),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(
-                        onClick = onDismiss,
+                    IconButton(
+                        onClick = {
+                            onShare(currentEntry)
+                        },
                         modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize(),
+                            .minimumInteractiveComponentSize()
+                            .testTag("quick_look_share_btn"),
                     ) {
-                        Text(stringResource(R.string.action_close))
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = stringResource(R.string.quick_look_share),
+                        )
                     }
-                    Button(
-                        onClick = { onOpenFullViewer(entry) },
+                    IconButton(
+                        onClick = {
+                            onAddToShelf(currentEntry)
+                        },
                         modifier = Modifier
-                            .weight(1.4f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("quick_look_shelf_btn"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Inventory2,
+                            contentDescription = stringResource(R.string.quick_look_shelf),
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            onTrash(currentEntry)
+                            onDismiss()
+                        },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("quick_look_trash_btn"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = stringResource(R.string.quick_look_trash),
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Button(
+                        onClick = { onOpenFullViewer(currentEntry) },
+                        modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("quick_look_open_full_btn"),
                     ) {

@@ -1,12 +1,17 @@
 package com.nexo.filemanager.feature.browse
 
+import android.app.Activity
+import android.content.Context
 import android.graphics.SurfaceTexture
+import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.media.PlaybackParams
 import android.net.Uri
 import android.view.Surface
 import android.view.TextureView
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -271,9 +276,20 @@ internal fun VideoMiniPlayerPane(
                     },
                 )
             }
-            .pointerInput(entry.path) {
+            .pointerInput(entry.path, durationMs, isPrepared) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var gestureAxis = 0 // 0=undecided, 1=horizontal seek, 2=left brightness, 3=right volume
+                    var accumDx = 0f
+                    var accumDy = 0f
+                    var pendingSeekMs = positionMs
+                    val activity = context as? Activity
+                    val audioMgr = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                    val startBrightness = activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
+                    val maxVol = audioMgr?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 15
+                    val startVol = audioMgr?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0
+                    val touchSlopPx = viewConfiguration.touchSlop
+
                     do {
                         val event = awaitPointerEvent()
                         val pressedCount = event.changes.count { it.pressed }
@@ -296,8 +312,66 @@ internal fun VideoMiniPlayerPane(
                                     if (change.positionChanged()) change.consume()
                                 }
                             }
+                        } else if (pressedCount == 1) {
+                            val change = event.changes.firstOrNull { it.pressed } ?: continue
+                            val delta = change.position - change.previousPosition
+                            accumDx += delta.x
+                            accumDy += delta.y
+                            if (gestureAxis == 0 && (abs(accumDx) > touchSlopPx || abs(accumDy) > touchSlopPx)) {
+                                gestureAxis = if (abs(accumDx) > abs(accumDy)) {
+                                    1
+                                } else if (down.position.x < containerSize.width * 0.5f) {
+                                    2
+                                } else {
+                                    3
+                                }
+                                pendingSeekMs = positionMs
+                            }
+                            when (gestureAxis) {
+                                1 -> if (isPrepared && !hasError) {
+                                    val w = containerSize.width.toFloat().coerceAtLeast(1f)
+                                    val deltaSec = ((accumDx / w) * 60f).roundToInt()
+                                    pendingSeekMs = (positionMs + deltaSec * 1000).coerceIn(0, durationMs)
+                                    seekBadgeText = if (deltaSec >= 0) {
+                                        context.getString(R.string.video_gesture_seek_forward, deltaSec)
+                                    } else {
+                                        context.getString(R.string.video_gesture_seek_backward, abs(deltaSec))
+                                    }
+                                    change.consume()
+                                }
+                                2 -> {
+                                    val h = containerSize.height.toFloat().coerceAtLeast(1f)
+                                    val newBr = (startBrightness - accumDy / h).coerceIn(0.05f, 1f)
+                                    activity?.window?.let { win ->
+                                        val lp = win.attributes
+                                        lp.screenBrightness = newBr
+                                        win.attributes = lp
+                                    }
+                                    seekBadgeText = context.getString(
+                                        R.string.video_gesture_brightness,
+                                        (newBr * 100f).roundToInt().coerceIn(5, 100),
+                                    )
+                                    change.consume()
+                                }
+                                3 -> if (audioMgr != null) {
+                                    val h = containerSize.height.toFloat().coerceAtLeast(1f)
+                                    val deltaSteps = ((-accumDy / (h * 0.7f)) * maxVol).roundToInt()
+                                    val nextVol = (startVol + deltaSteps).coerceIn(0, maxVol)
+                                    runCatching { audioMgr.setStreamVolume(AudioManager.STREAM_MUSIC, nextVol, 0) }
+                                    seekBadgeText = context.getString(
+                                        R.string.video_gesture_volume,
+                                        ((nextVol.toFloat() / maxVol) * 100f).roundToInt().coerceIn(0, 100),
+                                    )
+                                    change.consume()
+                                }
+                            }
                         }
                     } while (event.changes.any { it.pressed })
+
+                    if (gestureAxis == 1 && isPrepared && !hasError) {
+                        positionMs = pendingSeekMs
+                        runCatching { player.seekTo(pendingSeekMs) }
+                    }
                 }
             },
         contentAlignment = Alignment.Center,

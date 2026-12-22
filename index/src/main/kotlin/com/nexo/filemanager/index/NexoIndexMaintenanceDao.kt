@@ -6,6 +6,7 @@ import com.nexo.filemanager.core.model.FileCategory
 import com.nexo.filemanager.core.model.FileEntry
 import com.nexo.filemanager.core.model.FolderPreference
 import com.nexo.filemanager.core.model.FolderUsageNode
+import com.nexo.filemanager.core.model.HomeCategorySummary
 import com.nexo.filemanager.core.model.SortDirection
 import com.nexo.filemanager.core.model.SortField
 import com.nexo.filemanager.core.model.SortSpec
@@ -52,6 +53,86 @@ internal object NexoIndexMaintenanceDao {
                 showHidden = stmt.getLong(3) != 0L,
             )
         }
+    }
+
+    fun deleteFolderPreference(conn: SQLiteConnection, path: String) {
+        conn.prepare("DELETE FROM folder_prefs WHERE path = ?;").use { stmt ->
+            stmt.bindText(1, path)
+            stmt.step()
+        }
+    }
+
+    fun queryHomeCategorySummary(conn: SQLiteConnection): HomeCategorySummary {
+        val counts = HashMap<FileCategory, Int>()
+        val bytes = HashMap<FileCategory, Long>()
+        conn.prepare(
+            """
+            SELECT e.category_id, COUNT(*), COALESCE(SUM(e.size), 0)
+            FROM entries e
+            INNER JOIN dirs d ON d.id = e.dir_id
+            WHERE e.is_trashed = 0 AND e.is_dir = 0 AND e.is_hidden = 0
+              AND d.path NOT LIKE '%/.%'
+            GROUP BY e.category_id;
+            """.trimIndent()
+        ).use { stmt ->
+            while (stmt.step()) {
+                val cat = NexoIndexSchemaManager.idToCategory(stmt.getLong(0).toInt())
+                counts[cat] = stmt.getLong(1).toInt()
+                bytes[cat] = stmt.getLong(2)
+            }
+        }
+
+        var downloadsCount = 0
+        var downloadsBytes = 0L
+        conn.prepare(
+            """
+            SELECT COUNT(*), COALESCE(SUM(e.size), 0)
+            FROM entries e
+            INNER JOIN dirs d ON d.id = e.dir_id
+            WHERE e.is_trashed = 0 AND e.is_dir = 0 AND e.is_hidden = 0
+              AND (LOWER(d.path) LIKE '%/download' OR LOWER(d.path) LIKE '%/downloads'
+                   OR LOWER(d.path) LIKE '%/download/%' OR LOWER(d.path) LIKE '%/downloads/%');
+            """.trimIndent()
+        ).use { stmt ->
+            if (stmt.step()) {
+                downloadsCount = stmt.getLong(0).toInt()
+                downloadsBytes = stmt.getLong(1)
+            }
+        }
+
+        var taggedCount = 0
+        var taggedBytes = 0L
+        conn.prepare(
+            """
+            SELECT COUNT(*), COALESCE(SUM(CASE WHEN e.is_dir = 0 THEN e.size ELSE 0 END), 0)
+            FROM entries e
+            WHERE e.is_trashed = 0 AND e.tag_color > 0;
+            """.trimIndent()
+        ).use { stmt ->
+            if (stmt.step()) {
+                taggedCount = stmt.getLong(0).toInt()
+                taggedBytes = stmt.getLong(1)
+            }
+        }
+
+        return HomeCategorySummary(
+            imagesCount = counts[FileCategory.IMAGES] ?: 0,
+            imagesBytes = bytes[FileCategory.IMAGES] ?: 0L,
+            videosCount = counts[FileCategory.VIDEOS] ?: 0,
+            videosBytes = bytes[FileCategory.VIDEOS] ?: 0L,
+            audioCount = counts[FileCategory.AUDIO] ?: 0,
+            audioBytes = bytes[FileCategory.AUDIO] ?: 0L,
+            documentsCount = counts[FileCategory.DOCUMENTS] ?: 0,
+            documentsBytes = bytes[FileCategory.DOCUMENTS] ?: 0L,
+            downloadsCount = downloadsCount,
+            downloadsBytes = downloadsBytes,
+            apkCount = counts[FileCategory.APK] ?: 0,
+            apkBytes = bytes[FileCategory.APK] ?: 0L,
+            archivesCount = counts[FileCategory.ARCHIVES] ?: 0,
+            archivesBytes = bytes[FileCategory.ARCHIVES] ?: 0L,
+            taggedCount = taggedCount,
+            taggedBytes = taggedBytes,
+        )
     }
 
     fun addSearchHistory(conn: SQLiteConnection, query: String) {

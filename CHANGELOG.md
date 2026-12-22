@@ -14,3 +14,7 @@ _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `stabl
 - **Kênh:** `stable` · **Tag:** `v3.1.2`
 - Full multi-weight Vietnamese fonts (Plus Jakarta Sans 400–700, JetBrains Mono 400–500), sharper contrast, two-tone smart folder icons (Modern/Classic/Minimal), 120Hz scroll optimizations (overlay toolbar, zero-recomposition scrollbar & thumbnails, fling-aware prefetch, incremental metadata), scroll-to-top pill & section bubble, and :native XXH64/fuzzy JNI parity with release fail-fast.
 
+## 3.1.3 (Code: 31300) — 2026-12-22
+- **Kênh:** `stable` · **Tag:** `v3.1.3`
+- Custom app-wide .ttf/.otf font import with optional weight slots; 3-phase Home/Browse UX & gesture overhaul (Quick Filter, Quick Look popup, Media-first grid, virtual archive:// tabs, storage drawer, Dual-Pane drag & drop, Audio Mini Player, instant Undo, desktop shortcuts); Native C++ naturalSortIndices/BatchStats/UTF-8 fuzzy; and hardened R8 keep rules.
+

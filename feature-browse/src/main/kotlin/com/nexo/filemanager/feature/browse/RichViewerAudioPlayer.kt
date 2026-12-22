@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material3.Button
@@ -47,7 +48,10 @@ import kotlinx.coroutines.delay
 import java.util.Locale
 
 @Composable
-internal fun AudioMiniPlayerPane(entry: FileEntry) {
+internal fun AudioMiniPlayerPane(
+    entry: FileEntry,
+    onMinimizeToMiniPlayer: ((entry: FileEntry, positionMs: Int, durationMs: Int, isPlaying: Boolean) -> Unit)? = null,
+) {
     val context = LocalContext.current
     var isPlaying by remember(entry.path) { mutableStateOf(false) }
     var isPrepared by remember(entry.path) { mutableStateOf(false) }
@@ -185,6 +189,19 @@ internal fun AudioMiniPlayerPane(entry: FileEntry) {
                 },
             ) {
                 Text(formatSpeedLabel(playbackSpeed))
+            }
+        }
+        if (onMinimizeToMiniPlayer != null) {
+            Spacer(Modifier.height(18.dp))
+            OutlinedButton(
+                enabled = isPrepared,
+                onClick = {
+                    onMinimizeToMiniPlayer(entry, positionMs, durationMs, isPlaying)
+                },
+            ) {
+                Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.audio_minimize_player))
             }
         }
     }
