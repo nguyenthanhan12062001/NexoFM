@@ -130,16 +130,40 @@ jobs:
             fi
           done
           if [ -n "$(git status --porcelain -- native/src/main/jniLibs/ app/src/main/jniLibs/ app/php-runtime.stamp)" ]; then
+            TMP_NATIVE=$(mktemp -d)
+            trap 'rm -rf "$TMP_NATIVE"' EXIT
+            for p in native/src/main/jniLibs app/src/main/jniLibs; do
+              if [ -d "$p" ]; then
+                mkdir -p "$TMP_NATIVE/$p"
+                cp -a "$p/." "$TMP_NATIVE/$p/"
+              fi
+            done
+            if [ -f app/php-runtime.stamp ]; then
+              mkdir -p "$TMP_NATIVE/app"
+              cp -a app/php-runtime.stamp "$TMP_NATIVE/app/php-runtime.stamp"
+            fi
+
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             for attempt in 1 2 3; do
               git fetch origin "${GITHUB_REF_NAME}"
-              git rebase "origin/${GITHUB_REF_NAME}" || git rebase --abort || true
-              git add native/src/main/jniLibs/ app/src/main/jniLibs/
-              if [ -f app/php-runtime.stamp ]; then
+              git reset --hard "origin/${GITHUB_REF_NAME}"
+              for p in native/src/main/jniLibs app/src/main/jniLibs; do
+                if [ -d "$TMP_NATIVE/$p" ]; then
+                  mkdir -p "$p"
+                  cp -a "$TMP_NATIVE/$p/." "$p/"
+                  git add "$p/"
+                fi
+              done
+              if [ -f "$TMP_NATIVE/app/php-runtime.stamp" ]; then
+                cp -a "$TMP_NATIVE/app/php-runtime.stamp" app/php-runtime.stamp
                 git add app/php-runtime.stamp
               fi
-              git diff --staged --quiet || git commit -m "chore(native): update compiled .so libraries for ${{ inputs.channel }} [skip ci]"
+              if git diff --staged --quiet; then
+                echo "Compiled .so libraries are already up to date on origin/${GITHUB_REF_NAME}."
+                exit 0
+              fi
+              git commit -m "chore(native): update compiled .so libraries for ${{ inputs.channel }} [skip ci]"
               if git push origin "HEAD:${GITHUB_REF_NAME}"; then
                 exit 0
               fi
