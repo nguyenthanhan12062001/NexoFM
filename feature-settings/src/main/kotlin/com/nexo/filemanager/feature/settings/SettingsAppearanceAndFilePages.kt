@@ -21,8 +21,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.nexo.filemanager.core.model.HackerAccentVariant
 import com.nexo.filemanager.designsystem.R
-import com.nexo.filemanager.designsystem.theme.CustomFontSlot
 import com.nexo.filemanager.designsystem.theme.LocalNexoSpacing
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import com.nexo.filemanager.designsystem.theme.ThemeMode
@@ -41,9 +41,8 @@ internal fun InterfaceDetailPage(
     onSetTransparentAddButtons: (Boolean) -> Unit,
     onSetListItemSize: (String) -> Unit,
     onSetFontSize: (String) -> Unit,
-    onImportCustomFont: (CustomFontSlot, String) -> Unit = { _, _ -> },
-    onClearCustomFontSlot: (CustomFontSlot) -> Unit = {},
-    onResetCustomFont: () -> Unit = {},
+    onSetHackerAccentVariant: (String) -> Unit = {},
+    onSetHackerCursorEnabled: (Boolean) -> Unit = {},
     onSetBackgroundStyle: (String) -> Unit,
     onSetEnableAnimations: (Boolean) -> Unit,
     onSetEnableFastScroll: (Boolean) -> Unit,
@@ -60,16 +59,51 @@ internal fun InterfaceDetailPage(
                     headlineContent = { Text(stringResource(R.string.settings_theme_mode)) },
                     supportingContent = {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ThemeMode.entries.forEach { mode ->
-                                FilterChip(
-                                    selected = state.themeMode == mode,
-                                    onClick = { onChangeThemeMode(mode) },
-                                    label = { Text(themeModeLabel(mode)) },
-                                )
-                            }
+                            ThemeMode.entries
+                                .filter { it != ThemeMode.HACKER || state.developerModeUnlocked || state.themeMode == ThemeMode.HACKER }
+                                .forEach { mode ->
+                                    FilterChip(
+                                        selected = state.themeMode == mode,
+                                        onClick = { onChangeThemeMode(mode) },
+                                        label = { Text(themeModeLabel(mode)) },
+                                    )
+                                }
                         }
                     },
                 )
+                if (state.themeMode == ThemeMode.HACKER) {
+                    HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_hacker_variant)) },
+                        supportingContent = {
+                            val selectedVariant = HackerAccentVariant.fromToken(state.hackerAccentVariant)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                HackerAccentVariant.entries.forEach { variant ->
+                                    FilterChip(
+                                        selected = selectedVariant == variant,
+                                        onClick = { onSetHackerAccentVariant(variant.storageToken) },
+                                        label = {
+                                            Text(
+                                                when (variant) {
+                                                    HackerAccentVariant.GREEN -> stringResource(R.string.settings_hacker_green)
+                                                    HackerAccentVariant.AMBER -> stringResource(R.string.settings_hacker_amber)
+                                                    HackerAccentVariant.CYAN -> stringResource(R.string.settings_hacker_cyan)
+                                                },
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                        },
+                    )
+                    HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_hacker_cursor)) },
+                        trailingContent = {
+                            Switch(checked = state.hackerCursorEnabled, onCheckedChange = onSetHackerCursorEnabled)
+                        },
+                    )
+                }
                 HorizontalDivider(thickness = 0.5.dp, color = LocalNexoSurfaces.current.subtleBorder)
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_dynamic_color)) },
@@ -169,13 +203,9 @@ internal fun InterfaceDetailPage(
             }
         }
         item {
-            TypographySettingsCard(
+            FontSizeCard(
                 fontSize = state.fontSize,
-                customFontConfig = state.customFontConfig,
                 onSetFontSize = onSetFontSize,
-                onImportCustomFont = onImportCustomFont,
-                onClearCustomFontSlot = onClearCustomFontSlot,
-                onResetCustomFont = onResetCustomFont,
             )
         }
         item {

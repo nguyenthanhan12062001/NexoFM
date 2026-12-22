@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nexo.filemanager.core.model.HackerAccentVariant
 import com.nexo.filemanager.designsystem.R
 
 enum class ThemeMode {
@@ -32,6 +33,7 @@ enum class ThemeMode {
     LIGHT,
     DARK,
     AMOLED,
+    HACKER,
 }
 
 @Immutable
@@ -113,6 +115,8 @@ val LocalNexoCategories = staticCompositionLocalOf {
 }
 
 val LocalNexoIconStyle = staticCompositionLocalOf { "Modern" }
+val LocalNexoIsHackerTheme = staticCompositionLocalOf { false }
+val LocalHackerCursorEnabled = staticCompositionLocalOf { true }
 
 val PlusJakartaSans = FontFamily(
     Font(R.font.plus_jakarta_sans, FontWeight.Normal),
@@ -202,6 +206,102 @@ private val NexoAmoledColors = NexoDarkColors.copy(
     outlineVariant = Color(0xFF182A33),
 )
 
+private fun buildHackerColorScheme(variant: HackerAccentVariant) = when (variant) {
+    HackerAccentVariant.GREEN -> darkColorScheme(
+        primary = Color(0xFF00FF7F),
+        onPrimary = Color(0xFF021A0E),
+        primaryContainer = Color(0xFF0F3521),
+        onPrimaryContainer = Color(0xFF9EFFC8),
+        secondary = Color(0xFF39D353),
+        onSecondary = Color(0xFF031F0B),
+        secondaryContainer = Color(0xFF102A1A),
+        onSecondaryContainer = Color(0xFFB5F5C2),
+        tertiary = Color(0xFF00E5FF),
+        onTertiary = Color(0xFF002026),
+        tertiaryContainer = Color(0xFF0A2E36),
+        onTertiaryContainer = Color(0xFFA6F5FF),
+        background = Color(0xFF050907),
+        onBackground = Color(0xFFD4FFE7),
+        surface = Color(0xFF09110D),
+        onSurface = Color(0xFFD4FFE7),
+        surfaceVariant = Color(0xFF12231A),
+        onSurfaceVariant = Color(0xFF83C5A3),
+        surfaceContainerLowest = Color(0xFF030604),
+        surfaceContainerLow = Color(0xFF09110D),
+        surfaceContainer = Color(0xFF0D1812),
+        surfaceContainerHigh = Color(0xFF12231A),
+        surfaceContainerHighest = Color(0xFF182E22),
+        outline = Color(0xFF2B6B4A),
+        outlineVariant = Color(0xFF1A3D2B),
+        error = Color(0xFFFF5252),
+        onError = Color(0xFF2A0000),
+        errorContainer = Color(0xFF421010),
+        onErrorContainer = Color(0xFFFFC5C5),
+    )
+    HackerAccentVariant.AMBER -> darkColorScheme(
+        primary = Color(0xFFFFB000),
+        onPrimary = Color(0xFF1E1300),
+        primaryContainer = Color(0xFF3B2804),
+        onPrimaryContainer = Color(0xFFFFDF94),
+        secondary = Color(0xFFFFC947),
+        onSecondary = Color(0xFF211600),
+        secondaryContainer = Color(0xFF2F220A),
+        onSecondaryContainer = Color(0xFFFFE6A8),
+        tertiary = Color(0xFF00E676),
+        onTertiary = Color(0xFF002110),
+        tertiaryContainer = Color(0xFF0C2E1B),
+        onTertiaryContainer = Color(0xFFAEFFD1),
+        background = Color(0xFF080603),
+        onBackground = Color(0xFFFFF0C7),
+        surface = Color(0xFF100C06),
+        onSurface = Color(0xFFFFF0C7),
+        surfaceVariant = Color(0xFF221A0E),
+        onSurfaceVariant = Color(0xFFCDB27A),
+        surfaceContainerLowest = Color(0xFF050402),
+        surfaceContainerLow = Color(0xFF100C06),
+        surfaceContainer = Color(0xFF17120A),
+        surfaceContainerHigh = Color(0xFF221A0E),
+        surfaceContainerHighest = Color(0xFF2D2314),
+        outline = Color(0xFF6B5023),
+        outlineVariant = Color(0xFF3D2E14),
+        error = Color(0xFFFF5252),
+        onError = Color(0xFF2A0000),
+        errorContainer = Color(0xFF421010),
+        onErrorContainer = Color(0xFFFFC5C5),
+    )
+    HackerAccentVariant.CYAN -> darkColorScheme(
+        primary = Color(0xFF00E5FF),
+        onPrimary = Color(0xFF001F24),
+        primaryContainer = Color(0xFF08343C),
+        onPrimaryContainer = Color(0xFF9BF3FF),
+        secondary = Color(0xFF38BDF8),
+        onSecondary = Color(0xFF001E2E),
+        secondaryContainer = Color(0xFF0D2838),
+        onSecondaryContainer = Color(0xFFBDE9FF),
+        tertiary = Color(0xFF00FF7F),
+        onTertiary = Color(0xFF002110),
+        tertiaryContainer = Color(0xFF0A301C),
+        onTertiaryContainer = Color(0xFFA6FFD1),
+        background = Color(0xFF04080A),
+        onBackground = Color(0xFFD6F9FF),
+        surface = Color(0xFF081014),
+        onSurface = Color(0xFFD6F9FF),
+        surfaceVariant = Color(0xFF102229),
+        onSurfaceVariant = Color(0xFF7CBBC9),
+        surfaceContainerLowest = Color(0xFF020506),
+        surfaceContainerLow = Color(0xFF081014),
+        surfaceContainer = Color(0xFF0C181E),
+        surfaceContainerHigh = Color(0xFF102229),
+        surfaceContainerHighest = Color(0xFF162E38),
+        outline = Color(0xFF216270),
+        outlineVariant = Color(0xFF14353D),
+        error = Color(0xFFFF5252),
+        onError = Color(0xFF2A0000),
+        errorContainer = Color(0xFF421010),
+        onErrorContainer = Color(0xFFFFC5C5),
+    )
+}
+
 fun buildNexoTypography(uiFontFamily: FontFamily = PlusJakartaSans): Typography = Typography(
     headlineLarge = TextStyle(
         fontFamily = uiFontFamily,
@@ -285,6 +385,14 @@ val NexoShapes = Shapes(
     extraLarge = RoundedCornerShape(24.dp),
 )
 
+val NexoHackerShapes = Shapes(
+    extraSmall = RoundedCornerShape(2.dp),
+    small = RoundedCornerShape(4.dp),
+    medium = RoundedCornerShape(4.dp),
+    large = RoundedCornerShape(6.dp),
+    extraLarge = RoundedCornerShape(6.dp),
+)
+
 @Immutable
 enum class AccentChoice(val storageToken: String) {
     DEFAULT("Default"),
@@ -338,6 +446,8 @@ fun NexoTheme(
     folderColor: String = "Default",
     iconStyle: String = "Modern",
     customFontConfig: CustomFontConfig = CustomFontConfig(),
+    hackerAccentVariant: HackerAccentVariant = HackerAccentVariant.GREEN,
+    hackerCursorEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     NexoTheme(
@@ -347,6 +457,8 @@ fun NexoTheme(
         folderAccent = AccentChoice.fromToken(folderColor),
         iconStyle = iconStyle,
         customFontConfig = customFontConfig,
+        hackerAccentVariant = hackerAccentVariant,
+        hackerCursorEnabled = hackerCursorEnabled,
         content = content,
     )
 }
@@ -359,18 +471,22 @@ fun NexoTheme(
     folderAccent: AccentChoice,
     iconStyle: String = "Modern",
     customFontConfig: CustomFontConfig = CustomFontConfig(),
+    hackerAccentVariant: HackerAccentVariant = HackerAccentVariant.GREEN,
+    hackerCursorEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val systemDark = isSystemInDarkTheme()
+    val isHacker = themeMode == ThemeMode.HACKER
     val useDark = when (themeMode) {
         ThemeMode.SYSTEM -> systemDark
         ThemeMode.LIGHT -> false
-        ThemeMode.DARK, ThemeMode.AMOLED -> true
+        ThemeMode.DARK, ThemeMode.AMOLED, ThemeMode.HACKER -> true
     }
     val isAmoled = themeMode == ThemeMode.AMOLED
 
     val rawScheme = when {
+        isHacker -> buildHackerColorScheme(hackerAccentVariant)
         isAmoled -> NexoAmoledColors
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -379,7 +495,7 @@ fun NexoTheme(
         else -> NexoLightColors
     }
 
-    val baseScheme = if (toolbarAccent != AccentChoice.DEFAULT) {
+    val baseScheme = if (!isHacker && toolbarAccent != AccentChoice.DEFAULT) {
         val customPrimary = toolbarAccent.primaryColor(useDark, rawScheme.primary)
         rawScheme.copy(
             primary = customPrimary,
@@ -399,8 +515,22 @@ fun NexoTheme(
         ) == 0f
     }.getOrDefault(false)
 
-    val surfaces = if (useDark) {
-        NexoSurfaceTokens(
+    val surfaces = when {
+        isHacker -> NexoSurfaceTokens(
+            isDark = true,
+            isAmoled = false,
+            panelBase = baseScheme.surface,
+            panelElevated = baseScheme.surfaceContainer,
+            panelInteractive = baseScheme.surfaceContainerHigh,
+            subtleBorder = baseScheme.outlineVariant,
+            accentGlowStart = baseScheme.primary,
+            accentGlowEnd = baseScheme.tertiary,
+            successTint = Color(0xFF00E676),
+            warningTint = Color(0xFFFFD600),
+            infoTint = baseScheme.tertiary,
+            dangerTint = Color(0xFFFF5252),
+        )
+        useDark -> NexoSurfaceTokens(
             isDark = true,
             isAmoled = isAmoled,
             panelBase = if (isAmoled) Color(0xFF070D11) else Color(0xFF0E1A20),
@@ -414,8 +544,7 @@ fun NexoTheme(
             infoTint = Color(0xFF22D3EE),
             dangerTint = Color(0xFFEF4444),
         )
-    } else {
-        NexoSurfaceTokens(
+        else -> NexoSurfaceTokens(
             isDark = false,
             isAmoled = false,
             panelBase = Color(0xFFFFFFFF),
@@ -432,20 +561,21 @@ fun NexoTheme(
     }
 
     val categories = NexoCategoryPalette(
-        folderTint = folderAccent.folderTint(useDark),
-        imageTint = if (useDark) Color(0xFF2DD4BF) else Color(0xFF0D9488),
-        videoTint = if (useDark) Color(0xFFA78BFA) else Color(0xFF7C3AED),
-        audioTint = if (useDark) Color(0xFFFBBF24) else Color(0xFFD97706),
-        docTint = if (useDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
-        pdfTint = if (useDark) Color(0xFFF87171) else Color(0xFFDC2626),
-        archiveTint = if (useDark) Color(0xFFFB923C) else Color(0xFFEA580C),
-        apkTint = if (useDark) Color(0xFF4ADE80) else Color(0xFF16A34A),
-        codeTint = if (useDark) Color(0xFF22D3EE) else Color(0xFF0891B2),
+        folderTint = if (isHacker) baseScheme.primary else folderAccent.folderTint(useDark),
+        imageTint = if (isHacker) Color(0xFF00E5FF) else if (useDark) Color(0xFF2DD4BF) else Color(0xFF0D9488),
+        videoTint = if (isHacker) Color(0xFFA78BFA) else if (useDark) Color(0xFFA78BFA) else Color(0xFF7C3AED),
+        audioTint = if (isHacker) Color(0xFFFFD600) else if (useDark) Color(0xFFFBBF24) else Color(0xFFD97706),
+        docTint = if (isHacker) Color(0xFF38BDF8) else if (useDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
+        pdfTint = if (isHacker) Color(0xFFFF5252) else if (useDark) Color(0xFFF87171) else Color(0xFFDC2626),
+        archiveTint = if (isHacker) Color(0xFFFFB000) else if (useDark) Color(0xFFFB923C) else Color(0xFFEA580C),
+        apkTint = if (isHacker) Color(0xFF00FF7F) else if (useDark) Color(0xFF4ADE80) else Color(0xFF16A34A),
+        codeTint = if (isHacker) Color(0xFF00E5FF) else if (useDark) Color(0xFF22D3EE) else Color(0xFF0891B2),
         highlightMatchBg = baseScheme.primary.copy(alpha = if (useDark) 0.24f else 0.18f),
         highlightMatchText = baseScheme.primary,
     )
 
     val resolvedTypography = remember(
+        isHacker,
         customFontConfig.regularPath,
         customFontConfig.mediumPath,
         customFontConfig.semiBoldPath,
@@ -453,7 +583,11 @@ fun NexoTheme(
         customFontConfig.isVariableWeight,
     ) {
         val customFamily = buildCustomFontFamily(customFontConfig)
-        if (customFamily != null) buildNexoTypography(customFamily) else NexoTypography
+        when {
+            customFamily != null -> buildNexoTypography(customFamily)
+            isHacker -> buildNexoTypography(JetBrainsMono)
+            else -> NexoTypography
+        }
     }
 
     CompositionLocalProvider(
@@ -462,11 +596,13 @@ fun NexoTheme(
         LocalNexoSurfaces provides surfaces,
         LocalNexoCategories provides categories,
         LocalNexoIconStyle provides iconStyle,
+        LocalNexoIsHackerTheme provides isHacker,
+        LocalHackerCursorEnabled provides hackerCursorEnabled,
     ) {
         MaterialTheme(
             colorScheme = baseScheme,
             typography = resolvedTypography,
-            shapes = NexoShapes,
+            shapes = if (isHacker) NexoHackerShapes else NexoShapes,
             content = content,
         )
     }

@@ -1,10 +1,13 @@
 package com.nexo.filemanager.fileaccess
 
+import android.os.ParcelFileDescriptor
 import android.os.Process
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import kotlin.system.exitProcess
 
 /**
@@ -13,7 +16,14 @@ import kotlin.system.exitProcess
  */
 class ShizukuFileService : IShizukuFileService.Stub() {
 
+    private val activeProcesses = ConcurrentHashMap<String, java.lang.Process>()
+    private val exitCodes = ConcurrentHashMap<String, Int>()
+    private val shellExecutor = Executors.newCachedThreadPool()
+
     override fun destroy() {
+        activeProcesses.values.forEach { proc -> runCatching { proc.destroyForcibly() } }
+        activeProcesses.clear()
+        shellExecutor.shutdownNow()
         exitProcess(0)
     }
 
@@ -79,6 +89,62 @@ class ShizukuFileService : IShizukuFileService.Stub() {
                 if (read > 0) buf.copyOf(read) else ByteArray(0)
             }
         }.getOrDefault(ByteArray(0))
+    }
+
+    override fun execCommandStream(
+        sessionId: String,
+        command: String,
+        workingDir: String,
+    ): ParcelFileDescriptor? {
+        if (sessionId.isBlank() || command.isBlank()) return null
+        stopCommand(sessionId)
+        exitCodes.remove(sessionId)
+        return runCatching {
+            val pipe = ParcelFileDescriptor.createPipe()
+            val readEnd = pipe[0]
+            val writeEnd = pipe[1]
+            val pb = ProcessBuilder("sh", "-c", command).redirectErrorStream(true)
+            val dir = File(workingDir)
+            if (workingDir.isNotBlank() && dir.isDirectory) {
+                pb.directory(dir)
+            }
+            val process = pb.start()
+            activeProcesses[sessionId] = process
+            shellExecutor.execute {
+                var exit = -1
+                try {
+                    ParcelFileDescriptor.AutoCloseOutputStream(writeEnd).use { out ->
+                        process.inputStream.use { input ->
+                            val buffer = ByteArray(8 * 1024)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read <= 0) break
+                                out.write(buffer, 0, read)
+                                out.flush()
+                            }
+                        }
+                    }
+                    exit = runCatching { process.waitFor() }.getOrDefault(-1)
+                } catch (_: Throwable) {
+                    runCatching { process.destroyForcibly() }
+                    exit = runCatching { process.exitValue() }.getOrDefault(-1)
+                } finally {
+                    exitCodes[sessionId] = exit
+                    activeProcesses.remove(sessionId, process)
+                    runCatching { writeEnd.close() }
+                }
+            }
+            readEnd
+        }.getOrNull()
+    }
+
+    override fun stopCommand(sessionId: String) {
+        val process = activeProcesses.remove(sessionId) ?: return
+        runCatching { process.destroyForcibly() }
+    }
+
+    override fun getCommandExitCode(sessionId: String): Int {
+        return exitCodes.remove(sessionId) ?: -999
     }
 
     private fun copyRecursive(source: File, target: File): Boolean {

@@ -17,6 +17,7 @@ import com.nexo.filemanager.designsystem.theme.CustomFontSlot
 import com.nexo.filemanager.designsystem.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import com.nexo.filemanager.core.model.ShellMacro
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -117,6 +118,14 @@ data class NexoAppPreferences(
     val activeWebsiteProfileId: String = "",
     val webServerWasRunning: Boolean = false,
     val featureFlagOverrides: Map<String, Boolean> = emptyMap(),
+
+    // 7. Hidden Developer Console, Hacker Theme & Terminal
+    val developerModeUnlocked: Boolean = false,
+    val hackerAccentVariant: String = "Green",
+    val hackerCursorEnabled: Boolean = true,
+    val shellBookmarks: List<String> = emptyList(),
+    val shellHistory: List<String> = emptyList(),
+    val shellMacros: List<ShellMacro> = emptyList(),
 ) {
     fun toCustomFontConfig(): CustomFontConfig = CustomFontConfig(
         displayName = customFontDisplayName,
@@ -149,6 +158,9 @@ class NexoPreferencesRepository(private val context: Context) {
         const val DISABLED_PLUGIN_IDS = "disabled_plugin_ids"
         const val WEB_SERVER_WAS_RUNNING = "web_server_was_running"
         const val ACTIVE_WEB_PROFILE_JSON = "active_web_profile_json"
+        const val DEVELOPER_MODE_UNLOCKED = "developer_mode_unlocked"
+        const val HACKER_ACCENT_VARIANT = "hacker_accent_variant"
+        const val HACKER_CURSOR_ENABLED = "hacker_cursor_enabled"
     }
 
     private object Keys {
@@ -241,6 +253,14 @@ class NexoPreferencesRepository(private val context: Context) {
         val ACTIVE_WEBSITE_PROFILE_ID = stringPreferencesKey("active_website_profile_id")
         val WEB_SERVER_WAS_RUNNING = booleanPreferencesKey("web_server_was_running")
         val FEATURE_FLAG_OVERRIDES_JSON = stringPreferencesKey("feature_flag_overrides_json")
+
+        // Hidden Developer Console, Hacker Theme & Terminal keys
+        val DEVELOPER_MODE_UNLOCKED = booleanPreferencesKey("developer_mode_unlocked")
+        val HACKER_ACCENT_VARIANT = stringPreferencesKey("hacker_accent_variant")
+        val HACKER_CURSOR_ENABLED = booleanPreferencesKey("hacker_cursor_enabled")
+        val SHELL_BOOKMARKS_JSON = stringPreferencesKey("shell_bookmarks_json")
+        val SHELL_HISTORY_JSON = stringPreferencesKey("shell_history_json")
+        val SHELL_MACROS_JSON = stringPreferencesKey("shell_macros_json")
     }
 
     fun readStartupSnapshot(): StartupPrefsSnapshot {
@@ -276,6 +296,9 @@ class NexoPreferencesRepository(private val context: Context) {
                     ?.toSet()
                     ?: emptySet(),
                 webServerWasRunning = sp.getBoolean(StartupKeys.WEB_SERVER_WAS_RUNNING, false),
+                developerModeUnlocked = sp.getBoolean(StartupKeys.DEVELOPER_MODE_UNLOCKED, false),
+                hackerAccentVariant = sp.getString(StartupKeys.HACKER_ACCENT_VARIANT, "Green") ?: "Green",
+                hackerCursorEnabled = sp.getBoolean(StartupKeys.HACKER_CURSOR_ENABLED, true),
             ),
         )
     }
@@ -296,7 +319,10 @@ class NexoPreferencesRepository(private val context: Context) {
             sp.getBoolean(StartupKeys.USE_SHIZUKU, true) != mapped.useShizuku ||
             sp.getBoolean(StartupKeys.APP_LOCK_ENABLED, false) != mapped.appLockEnabled ||
             sp.getStringSet(StartupKeys.DISABLED_PLUGIN_IDS, emptySet()) != mapped.disabledPluginIds ||
-            sp.getBoolean(StartupKeys.WEB_SERVER_WAS_RUNNING, false) != mapped.webServerWasRunning
+            sp.getBoolean(StartupKeys.WEB_SERVER_WAS_RUNNING, false) != mapped.webServerWasRunning ||
+            sp.getBoolean(StartupKeys.DEVELOPER_MODE_UNLOCKED, false) != mapped.developerModeUnlocked ||
+            sp.getString(StartupKeys.HACKER_ACCENT_VARIANT, "Green") != mapped.hackerAccentVariant ||
+            sp.getBoolean(StartupKeys.HACKER_CURSOR_ENABLED, true) != mapped.hackerCursorEnabled
         if (!needsUpdate) return
 
         sp.edit()
@@ -313,6 +339,9 @@ class NexoPreferencesRepository(private val context: Context) {
             .putBoolean(StartupKeys.APP_LOCK_ENABLED, mapped.appLockEnabled)
             .putStringSet(StartupKeys.DISABLED_PLUGIN_IDS, mapped.disabledPluginIds.toSet())
             .putBoolean(StartupKeys.WEB_SERVER_WAS_RUNNING, mapped.webServerWasRunning)
+            .putBoolean(StartupKeys.DEVELOPER_MODE_UNLOCKED, mapped.developerModeUnlocked)
+            .putString(StartupKeys.HACKER_ACCENT_VARIANT, mapped.hackerAccentVariant)
+            .putBoolean(StartupKeys.HACKER_CURSOR_ENABLED, mapped.hackerCursorEnabled)
             .apply()
     }
 
@@ -403,6 +432,12 @@ class NexoPreferencesRepository(private val context: Context) {
             activeWebsiteProfileId = prefs[Keys.ACTIVE_WEBSITE_PROFILE_ID] ?: "",
             webServerWasRunning = prefs[Keys.WEB_SERVER_WAS_RUNNING] ?: false,
             featureFlagOverrides = decodeFeatureFlags(prefs[Keys.FEATURE_FLAG_OVERRIDES_JSON].orEmpty()),
+            developerModeUnlocked = prefs[Keys.DEVELOPER_MODE_UNLOCKED] ?: false,
+            hackerAccentVariant = prefs[Keys.HACKER_ACCENT_VARIANT] ?: "Green",
+            hackerCursorEnabled = prefs[Keys.HACKER_CURSOR_ENABLED] ?: true,
+            shellBookmarks = decodeStringList(prefs[Keys.SHELL_BOOKMARKS_JSON].orEmpty()),
+            shellHistory = decodeStringList(prefs[Keys.SHELL_HISTORY_JSON].orEmpty()),
+            shellMacros = decodeShellMacros(prefs[Keys.SHELL_MACROS_JSON].orEmpty()),
         ).also(::syncStartupCache)
     }
 
@@ -708,6 +743,50 @@ class NexoPreferencesRepository(private val context: Context) {
     private fun decodeFeatureFlags(raw: String): Map<String, Boolean> {
         if (raw.isBlank()) return emptyMap()
         return runCatching { jsonCodec.decodeFromString<Map<String, Boolean>>(raw) }.getOrDefault(emptyMap())
+    }
+
+    private fun decodeStringList(raw: String): List<String> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching { jsonCodec.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
+    }
+
+    private fun decodeShellMacros(raw: String): List<ShellMacro> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching { jsonCodec.decodeFromString<List<ShellMacro>>(raw) }.getOrDefault(emptyList())
+    }
+
+    suspend fun resetFeatureFlagOverrides() {
+        context.nexoDataStore.edit { it.remove(Keys.FEATURE_FLAG_OVERRIDES_JSON) }
+    }
+
+    suspend fun setDeveloperModeUnlocked(unlocked: Boolean) {
+        startupPrefs.edit().putBoolean(StartupKeys.DEVELOPER_MODE_UNLOCKED, unlocked).apply()
+        context.nexoDataStore.edit { it[Keys.DEVELOPER_MODE_UNLOCKED] = unlocked }
+    }
+
+    suspend fun setHackerAccentVariant(variant: String) {
+        startupPrefs.edit().putString(StartupKeys.HACKER_ACCENT_VARIANT, variant).apply()
+        context.nexoDataStore.edit { it[Keys.HACKER_ACCENT_VARIANT] = variant }
+    }
+
+    suspend fun setHackerCursorEnabled(enabled: Boolean) {
+        startupPrefs.edit().putBoolean(StartupKeys.HACKER_CURSOR_ENABLED, enabled).apply()
+        context.nexoDataStore.edit { it[Keys.HACKER_CURSOR_ENABLED] = enabled }
+    }
+
+    suspend fun saveShellBookmarks(bookmarks: List<String>) {
+        val encoded = runCatching { jsonCodec.encodeToString(bookmarks) }.getOrDefault("[]")
+        context.nexoDataStore.edit { it[Keys.SHELL_BOOKMARKS_JSON] = encoded }
+    }
+
+    suspend fun saveShellHistory(history: List<String>) {
+        val encoded = runCatching { jsonCodec.encodeToString(history) }.getOrDefault("[]")
+        context.nexoDataStore.edit { it[Keys.SHELL_HISTORY_JSON] = encoded }
+    }
+
+    suspend fun saveShellMacros(macros: List<ShellMacro>) {
+        val encoded = runCatching { jsonCodec.encodeToString(macros) }.getOrDefault("[]")
+        context.nexoDataStore.edit { it[Keys.SHELL_MACROS_JSON] = encoded }
     }
 
     suspend fun clearAll(preserveVaultAndLock: Boolean = false) {

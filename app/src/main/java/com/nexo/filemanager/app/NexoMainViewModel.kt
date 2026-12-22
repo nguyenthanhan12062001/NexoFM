@@ -26,6 +26,7 @@ import com.nexo.filemanager.app.coordinators.ArchiveOperationsCoordinator
 import com.nexo.filemanager.app.coordinators.CleanupAndJournalCoordinator
 import com.nexo.filemanager.app.coordinators.DiagnosticsAndBenchmarkCoordinator
 import com.nexo.filemanager.app.coordinators.VaultSecurityCoordinator
+import com.nexo.filemanager.app.dev.DeveloperConsoleCoordinator
 import com.nexo.filemanager.app.di.NexoAppContainer
 import com.nexo.filemanager.app.plugins.BuiltInPluginCatalog
 import com.nexo.filemanager.app.prefs.NexoAppPreferences
@@ -167,6 +168,7 @@ sealed interface MainUiEvent {
         val undoJournalRecordId: Long? = null,
     ) : MainUiEvent
     data object NavigateToBrowse : MainUiEvent
+    data object NavigateToDeveloperConsole : MainUiEvent
 }
 
 private data class ClipboardPayload(
@@ -238,6 +240,25 @@ class NexoMainViewModel(
     val lanManager = container.lanManager
 
     val database = container.database
+
+    val developerConsoleCoordinator by lazy(LazyThreadSafetyMode.NONE) {
+        DeveloperConsoleCoordinator(
+            context = context,
+            scope = viewModelScope,
+            prefsRepo = prefsRepo,
+            shizukuManager = shizukuManager,
+            database = database,
+            currentBrowsePath = { currentBrowsePath() },
+            localizedString = { resId, args -> str(resId, *args) },
+            onSnackbar = { msg -> _events.tryEmit(MainUiEvent.Snackbar(msg)) },
+            onOpenConsoleEvent = { _events.tryEmit(MainUiEvent.NavigateToDeveloperConsole) },
+        )
+    }
+
+    val developerConsoleState get() = developerConsoleCoordinator.state
+    val developerConsoleCallbacks by lazy(LazyThreadSafetyMode.NONE) {
+        developerConsoleCoordinator.buildCallbacks()
+    }
 
     val journalStore = container.journalStore
     val cleanupScanner = CleanupScanner(fileOps = fileOps)
@@ -720,6 +741,9 @@ class NexoMainViewModel(
             diagnosticsState = diagState,
             cachedBytesForWipe = breakdown.sharedRegenerableBytes,
             indexDbBytesForWipe = breakdown.indexDbBytes,
+            developerModeUnlocked = prefs.developerModeUnlocked,
+            hackerAccentVariant = prefs.hackerAccentVariant,
+            hackerCursorEnabled = prefs.hackerCursorEnabled,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SettingsUiState())
 
@@ -740,6 +764,7 @@ class NexoMainViewModel(
             prefsRepo.preferences.collect { loaded ->
                 _appPrefs.value = loaded
                 pluginRegistry.syncEnabledSet(loaded.disabledPluginIds)
+                developerConsoleCoordinator.syncPreferences(loaded)
                 if (!handledInitial) {
                     handledInitial = true
                     if (loaded.appLockEnabled && loaded.pinHash.isNotBlank()) {
@@ -4343,6 +4368,14 @@ class NexoMainViewModel(
     // -------------------------------------------------------------------------
     fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
+        if (intent.action == DeveloperConsoleCoordinator.ACTION_OPEN_TERMINAL ||
+            intent.getBooleanExtra(DeveloperConsoleCoordinator.EXTRA_OPEN_TERMINAL, false)
+        ) {
+            if (appPrefs.value.developerModeUnlocked) {
+                _events.tryEmit(MainUiEvent.NavigateToDeveloperConsole)
+            }
+            return
+        }
         val folderExtra = intent.getStringExtra(EXTRA_OPEN_FOLDER_PATH)
         if (!folderExtra.isNullOrBlank()) {
             loadDirectory(folderExtra, forceDiskRefresh = true)
@@ -4462,6 +4495,7 @@ class NexoMainViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        developerConsoleCoordinator.release()
         stopMiniPlayerEngineOnly()
         shizukuManager.release()
         indexingEngine.stopWatching()

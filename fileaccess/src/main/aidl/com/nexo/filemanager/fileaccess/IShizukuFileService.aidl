@@ -1,5 +1,7 @@
 package com.nexo.filemanager.fileaccess;
 
+import android.os.ParcelFileDescriptor;
+
 interface IShizukuFileService {
     void destroy();
     int getUid();
@@ -11,4 +13,7 @@ interface IShizukuFileService {
     boolean deletePath(String path);
     boolean copyPath(String srcPath, String destPath);
     byte[] readHead(String path, int maxBytes);
+    ParcelFileDescriptor execCommandStream(String sessionId, String command, String workingDir);
+    void stopCommand(String sessionId);
+    int getCommandExitCode(String sessionId);
 }

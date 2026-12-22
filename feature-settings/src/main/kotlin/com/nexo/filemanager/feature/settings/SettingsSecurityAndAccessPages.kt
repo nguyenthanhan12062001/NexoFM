@@ -137,6 +137,7 @@ internal fun AboutDetailPage(
     onRunDiagnosticsBenchmark: (BenchmarkPreset) -> Unit = {},
     onShareDiagnosticsReport: (String) -> Unit = {},
     onOpenLicenses: () -> Unit = {},
+    onUnlockDeveloperConsole: () -> Unit = {},
     onWipeConfirmRequest: () -> Unit,
 ) {
     var versionTapCount by remember { mutableIntStateOf(0) }
@@ -172,7 +173,7 @@ internal fun AboutDetailPage(
                                 val next = versionTapCount + 1
                                 if (next >= 7) {
                                     versionTapCount = 0
-                                    showDiagnosticsDialog = true
+                                    onUnlockDeveloperConsole()
                                 } else {
                                     versionTapCount = next
                                 }
@@ -182,7 +183,7 @@ internal fun AboutDetailPage(
                     )
                     if (versionTapCount in 3..6) {
                         Text(
-                            text = stringResource(R.string.about_diag_tap_remaining, 7 - versionTapCount),
+                            text = stringResource(R.string.dev_tap_remaining, 7 - versionTapCount),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                         )

@@ -7,6 +7,7 @@ import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import com.nexo.filemanager.core.format.FileClassifier
 import com.nexo.filemanager.core.model.FileEntry
 import com.nexo.filemanager.core.model.ShizukuAccessStatus
@@ -59,7 +60,7 @@ class ShizukuManager(private val context: Context) {
             .daemon(false)
             .processNameSuffix("shizuku_fs")
             .debuggable(false)
-            .version(1)
+            .version(2)
     }
 
     private val serviceConnection = object : ServiceConnection {
@@ -304,6 +305,30 @@ class ShizukuManager(private val context: Context) {
         val service = getOrBindService() ?: return false
         service.copyPath(srcPath, destPath)
     }.getOrDefault(false)
+
+    suspend fun execCommandStream(
+        sessionId: String,
+        command: String,
+        workingDir: String,
+    ): ParcelFileDescriptor? = runCatching {
+        val service = getOrBindService() ?: return null
+        service.execCommandStream(sessionId, command, workingDir)
+    }.getOrNull()
+
+    fun stopCommand(sessionId: String) {
+        runCatching { fileService?.stopCommand(sessionId) }
+    }
+
+    fun stopCommandAsync(sessionId: String) {
+        val svc = fileService ?: return
+        Thread {
+            runCatching { svc.stopCommand(sessionId) }
+        }.start()
+    }
+
+    fun getCommandExitCode(sessionId: String): Int {
+        return runCatching { fileService?.getCommandExitCode(sessionId) ?: -999 }.getOrDefault(-999)
+    }
 
     fun unbindUserService() {
         runCatching {

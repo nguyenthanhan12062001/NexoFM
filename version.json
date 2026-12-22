@@ -3,34 +3,50 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "3.1.4",
-    "versionCode": 31400,
+    "versionName": "3.1.5",
+    "versionCode": 31500,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-22",
-    "tag": "v3.1.4",
+    "tag": "v3.1.5",
     "status": "released",
-    "apkName": "nexo-file-stable-3.1.4.apk",
+    "apkName": "nexo-file-stable-3.1.5.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 3.1.4: Sửa triệt để lỗi kẹt vòng xoay tải khi mở thư mục/thẻ SD/file nén quá timeout; sửa package trong Baseline Profile (com.nexo.filemanager.app) để biên dịch AOT đúng lớp khởi động; nâng cấp sao chép buffer 512 KB, song song cho tệp nhỏ, tiến độ theo byte/tốc độ thực, hỗ trợ tạm dừng/hủy tức thì giữa tệp và dọn file dở; tách kết nối đọc DB nền khỏi luồng Browse cùng debounce làm mới Home để bấm mở thư mục liên tiếp luôn mượt.",
-      "en": "Release 3.1.4: Fix stuck loading spinner when runUiCritical times out on large/SD/archive folders; align Baseline Profile package rules to com.nexo.filemanager.app for AOT warmup; upgrade Copy to 512 KB chunks with concurrent small-file workers, real-time byte/speed progress, mid-file pause/cancel checks, and partial file cleanup; isolate background SQLite read connection and debounce Home refreshes to eliminate navigation lock contention."
+      "vi": "Phiên bản 3.1.5: Ra mắt màn hình ẩn Developer Console (nhấn 7 lần vào Phiên bản ở mục Giới thiệu) tích hợp Terminal đầy đủ lấy cảm hứng từ aShell chạy qua Shizuku pipe streaming (kèm fallback sandbox), lệnh mẫu phân loại, đánh dấu, lịch sử, Macro, tìm kiếm trong kết quả, sao chép, xuất .txt và cảnh báo lệnh nguy hiểm; trình xem Logcat trực tiếp; trình kiểm tra Native/SQLite (VACUUM + xây lại FTS5) và Feature Flags; gom toàn bộ nhập font tùy chỉnh vào Developer Console (giữ Cỡ chữ ở Giao diện); phần thưởng Theme Hacker (Xanh/Hổ phách/Cyan + con trỏ nhấp nháy); lối tắt động Terminal trên launcher.",
+      "en": "Release 3.1.5: Introduce the hidden Developer Console (7 taps on Version in About) featuring a full aShell-inspired Terminal powered by Shizuku pipe streaming (with sandbox fallback), categorized presets, bookmarks, history, multi-command macros, output search/highlight, copy, .txt export, and destructive command warnings; live Logcat viewer; Native/SQLite inspector (VACUUM + rebuild FTS5) and Feature Flags reset; relocate custom font import exclusively into Developer Console (keeping Font Size in Interface settings); unlockable Hacker Theme reward (Green/Amber/Cyan CRT variants + blinking cursor); and dynamic launcher Terminal shortcut."
     }
   },
   "beta": {
-    "versionName": "3.2.4-beta.1",
-    "versionCode": 32401,
+    "versionName": "3.2.5-beta.1",
+    "versionCode": 32501,
     "minimumSupportedVersionCode": 10000,
     "releaseDate": "2026-12-22",
-    "tag": "v3.2.4-beta.1",
+    "tag": "v3.2.5-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-3.2.4-beta.1.apk",
+    "apkName": "nexo-file-beta-3.2.5-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 3.2.4-beta.1: Đồng bộ kênh beta với 3.1.4 — sửa lỗi kẹt vòng xoay timeout trong runUiCritical, chuẩn hóa package Baseline Profile, nâng cấp sao chép đa luồng 512 KB/tiến độ byte/hủy giữa tệp và tách khóa đọc SQLite nền + debounce Home.",
-      "en": "Beta 3.2.4-beta.1: Syncing beta channel with 3.1.4 — fix runUiCritical timeout spinner hang, align Baseline Profile rules, upgrade Copy with 512 KB chunked byte progress & mid-file cancellation, and isolate background SQLite reads with debounced Home refresh."
+      "vi": "Bản thử nghiệm 3.2.5-beta.1: Đồng bộ kênh beta với 3.1.5 — màn hình ẩn Developer Console, Terminal kiểu aShell qua Shizuku pipe streaming, Logcat trực tiếp, Inspector Native/SQLite, chuyển nhập font vào màn hình ẩn (giữ Cỡ chữ bên ngoài), Theme Hacker (Green/Amber/Cyan) và lối tắt động Terminal.",
+      "en": "Beta 3.2.5-beta.1: Syncing beta channel with 3.1.5 — hidden Developer Console, aShell-inspired Terminal over Shizuku pipe streaming, live Logcat, Native/SQLite Inspector, relocated custom font import (Font Size kept in Interface), unlockable Hacker Theme (Green/Amber/Cyan), and dynamic Terminal shortcut."
     }
   },
   "history": [
+    {
+      "channel": "stable",
+      "versionName": "3.1.5",
+      "versionCode": 31500,
+      "releaseDate": "2026-12-22",
+      "tag": "v3.1.5",
+      "notes": "Hidden Developer Console (7 taps on About version) with aShell-inspired Terminal (Shizuku ParcelFileDescriptor pipe streaming + app sandbox fallback, presets, bookmarks, history, macros, search/highlight, export .txt, destructive command warning), live Logcat viewer, Native & SQLite Inspector (VACUUM + Rebuild FTS5), Feature Flags reset, relocated custom font import (Font Size kept in Interface), unlockable Hacker Theme (Green/Amber/Cyan + blinking cursor), and dynamic Terminal launcher shortcut."
+    },
+    {
+      "channel": "beta",
+      "versionName": "3.2.5-beta.1",
+      "versionCode": 32501,
+      "releaseDate": "2026-12-22",
+      "tag": "v3.2.5-beta.1",
+      "notes": "Beta 3.2.5-beta.1 syncing beta channel with 3.1.5: hidden Developer Console, aShell-inspired Shizuku pipe Terminal, live Logcat, Native/SQLite Inspector, relocated font import, Hacker Theme reward, and dynamic Terminal shortcut."
+    },
     {
       "channel": "stable",
       "versionName": "3.1.4",

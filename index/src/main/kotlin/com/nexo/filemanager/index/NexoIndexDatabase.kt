@@ -1144,6 +1144,29 @@ class NexoIndexDatabase(
         compactDatabaseLocked(forceVacuum = forceVacuum)
     }
 
+    suspend fun queryFtsEntryCount(): Long = withBackgroundReadRecovery { conn ->
+        if (!fts5Available) return@withBackgroundReadRecovery 0L
+        runCatching {
+            conn.prepare("SELECT COUNT(*) FROM entries_fts;").use { stmt ->
+                if (stmt.step()) stmt.getLong(0) else 0L
+            }
+        }.getOrDefault(0L)
+    }
+
+    suspend fun rebuildFtsAndVacuum(): Long = withBothLocks {
+        if (fts5Available) {
+            runCatching {
+                connection.execSQL("INSERT INTO entries_fts(entries_fts) VALUES('rebuild');")
+            }.onFailure {
+                repairFtsIndexInternal(rebuild = true)
+            }
+        }
+        val beforeBytes = if (isMemoryDb) 0L else runCatching { File(dbPath).length() + File("$dbPath-wal").length() }.getOrDefault(0L)
+        compactDatabaseLocked(forceVacuum = true)
+        val afterBytes = if (isMemoryDb) 0L else runCatching { File(dbPath).length() + File("$dbPath-wal").length() }.getOrDefault(0L)
+        (beforeBytes - afterBytes).coerceAtLeast(0L)
+    }
+
     suspend fun compactIfBloated(
         walThresholdBytes: Long = 8L * 1024L * 1024L,
         freelistPagesThreshold: Long = 512L,

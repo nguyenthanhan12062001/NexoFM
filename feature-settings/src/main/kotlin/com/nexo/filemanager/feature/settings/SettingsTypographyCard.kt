@@ -50,12 +50,42 @@ import com.nexo.filemanager.designsystem.theme.CustomFontSlot
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import java.io.File
 
+/**
+ * Public Font Size card kept outside in Interface settings.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TypographySettingsCard(
+internal fun FontSizeCard(
     fontSize: String,
-    customFontConfig: CustomFontConfig,
     onSetFontSize: (String) -> Unit,
+) {
+    SettingsGroupCard(title = stringResource(R.string.settings_sec_typography)) {
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.settings_font_size)) },
+            supportingContent = {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Small", "Normal", "Large").forEach { size ->
+                        FilterChip(
+                            selected = fontSize == size,
+                            onClick = { onSetFontSize(size) },
+                            label = { Text(fontSizeLabel(size)) },
+                            modifier = Modifier.testTag("settings_font_size_$size"),
+                        )
+                    }
+                }
+            },
+        )
+    }
+}
+
+/**
+ * Custom font importer (.ttf/.otf + optional weights + live preview + reset),
+ * housed exclusively inside the hidden Developer Console.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CustomFontImportCard(
+    customFontConfig: CustomFontConfig,
     onImportCustomFont: (CustomFontSlot, String) -> Unit,
     onClearCustomFontSlot: (CustomFontSlot) -> Unit,
     onResetCustomFont: () -> Unit,
@@ -81,23 +111,7 @@ internal fun TypographySettingsCard(
         fontPickerLauncher.launch(arrayOf("*/*"))
     }
 
-    SettingsGroupCard(title = stringResource(R.string.settings_sec_typography)) {
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.settings_font_size)) },
-            supportingContent = {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Small", "Normal", "Large").forEach { size ->
-                        FilterChip(
-                            selected = fontSize == size,
-                            onClick = { onSetFontSize(size) },
-                            label = { Text(fontSizeLabel(size)) },
-                        )
-                    }
-                }
-            },
-        )
-        HorizontalDivider(thickness = 0.5.dp, color = surfaces.subtleBorder)
-
+    SettingsGroupCard(title = stringResource(R.string.settings_app_font)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -234,6 +248,11 @@ internal fun TypographySettingsCard(
                 }
             }
 
+            Text(
+                text = stringResource(R.string.dev_font_moved_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Text(
                 text = stringResource(R.string.settings_font_mono_note),
                 style = MaterialTheme.typography.bodySmall,

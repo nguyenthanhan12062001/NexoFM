@@ -92,6 +92,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.nexo.filemanager.core.model.HackerAccentVariant
 import com.nexo.filemanager.app.apps.AppManagerModal
 import com.nexo.filemanager.app.di.NexoAppContainer
 import com.nexo.filemanager.app.onboarding.OnboardingScreen
@@ -277,6 +278,9 @@ class MainActivity : FragmentActivity() {
                         is MainUiEvent.NavigateToBrowse -> {
                             // Handled by nav
                         }
+                        is MainUiEvent.NavigateToDeveloperConsole -> {
+                            // Handled inside MainAppShell
+                        }
                     }
                 }
             }
@@ -340,6 +344,8 @@ class MainActivity : FragmentActivity() {
                 folderColor = prefs.folderColor,
                 iconStyle = prefs.fileIconTheme,
                 customFontConfig = customFontConfig,
+                hackerAccentVariant = HackerAccentVariant.fromToken(prefs.hackerAccentVariant),
+                hackerCursorEnabled = prefs.hackerCursorEnabled,
             ) {
                 Box(
                     modifier = Modifier
@@ -652,6 +658,16 @@ private fun MainAppShell(
             }
         } else if (route is NexoRoute.Browse) {
             viewModel.navigateToSourceRoot()
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            if (event is MainUiEvent.NavigateToDeveloperConsole) {
+                navController.navigate(NexoRoute.Settings(SettingsSubPage.DEVELOPER_CONSOLE.name)) {
+                    launchSingleTop = true
+                }
+            }
         }
     }
 
@@ -1150,6 +1166,8 @@ private fun MainAppShell(
                             onAction = settingsViewModel::onAction,
                             indexProgressFlow = settingsViewModel.indexProgress,
                             storageBreakdownFlow = settingsViewModel.storageBreakdown,
+                            developerStateFlow = viewModel.developerConsoleState,
+                            developerCallbacks = viewModel.developerConsoleCallbacks,
                             initialSubPage = initialSubPage,
                         )
                     }

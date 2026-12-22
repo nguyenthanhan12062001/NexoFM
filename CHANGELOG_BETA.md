@@ -22,3 +22,7 @@ _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `beta`
 - **Kênh:** `beta` · **Tag:** `v3.2.4-beta.1`
 - Beta 3.2.4-beta.1 syncing beta channel with 3.1.4: timeout spinner fix, Baseline Profile package alignment, 512 KB chunked/cancellable Copy with byte progress, and isolated background DB reads + Home refresh debounce.
 
+## 3.2.5-beta.1 (Code: 32501) — 2026-12-22
+- **Kênh:** `beta` · **Tag:** `v3.2.5-beta.1`
+- Beta 3.2.5-beta.1 syncing beta channel with 3.1.5: hidden Developer Console, aShell-inspired Shizuku pipe Terminal, live Logcat, Native/SQLite Inspector, relocated font import, Hacker Theme reward, and dynamic Terminal shortcut.
+

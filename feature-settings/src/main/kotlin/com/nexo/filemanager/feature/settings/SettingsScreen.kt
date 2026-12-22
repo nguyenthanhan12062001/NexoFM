@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -104,6 +105,7 @@ enum class SettingsSubPage {
     FEATURE_FLAGS,
     LICENSES,
     ABOUT,
+    DEVELOPER_CONSOLE,
 }
 
 data class AppLanguageOption(val tag: String, val displayName: String)
@@ -217,6 +219,11 @@ data class SettingsUiState(
     val diagnosticsState: DiagnosticsBenchmarkUiState = DiagnosticsBenchmarkUiState(),
     val cachedBytesForWipe: Long = 0L,
     val indexDbBytesForWipe: Long = 0L,
+
+    // Hidden Developer Console & Hacker Theme Reward
+    val developerModeUnlocked: Boolean = false,
+    val hackerAccentVariant: String = "Green",
+    val hackerCursorEnabled: Boolean = true,
 )
 
 @Composable
@@ -225,6 +232,8 @@ fun SettingsScreen(
     onAction: (SettingsUiAction) -> Unit,
     indexProgressFlow: StateFlow<IndexProgress>? = null,
     storageBreakdownFlow: StateFlow<NexoStorageBreakdown>? = null,
+    developerStateFlow: StateFlow<DeveloperConsoleUiState>? = null,
+    developerCallbacks: DeveloperConsoleCallbacks = DeveloperConsoleCallbacks(),
     initialSubPage: SettingsSubPage = SettingsSubPage.HUB,
     modifier: Modifier = Modifier,
 ) {
@@ -323,6 +332,8 @@ fun SettingsScreen(
         onWipeDeviceWithOptions = { onAction(SettingsUiAction.WipeDevice(it)) },
         indexProgressFlow = indexProgressFlow,
         storageBreakdownFlow = storageBreakdownFlow,
+        developerStateFlow = developerStateFlow,
+        developerCallbacks = developerCallbacks,
         initialSubPage = initialSubPage,
         modifier = modifier,
     )
@@ -431,6 +442,8 @@ fun SettingsScreen(
     onWipeDeviceWithOptions: (includeSafeVault: Boolean) -> Unit = { onWipeAllData() },
     indexProgressFlow: StateFlow<IndexProgress>? = null,
     storageBreakdownFlow: StateFlow<NexoStorageBreakdown>? = null,
+    developerStateFlow: StateFlow<DeveloperConsoleUiState>? = null,
+    developerCallbacks: DeveloperConsoleCallbacks = DeveloperConsoleCallbacks(),
 
     initialSubPage: SettingsSubPage = SettingsSubPage.HUB,
     modifier: Modifier = Modifier,
@@ -470,6 +483,7 @@ fun SettingsScreen(
         SettingsSubPage.FEATURE_FLAGS -> stringResource(R.string.settings_feature_flags)
         SettingsSubPage.LICENSES -> stringResource(R.string.settings_open_source_licenses)
         SettingsSubPage.ABOUT -> stringResource(R.string.settings_about_title)
+        SettingsSubPage.DEVELOPER_CONSOLE -> stringResource(R.string.dev_console_title)
     }
 
     Scaffold(
@@ -580,9 +594,11 @@ fun SettingsScreen(
                     val showUpdates = matches("${titleUpdates.lowercase()} updates channel github beta stable download apk cập nhật kênh tải")
                     val showTrash = matches("${titleTrash.lowercase()} trash delete restore retention thùng rác xóa khôi phục")
                     val showAbout = matches("${titleAbout.lowercase()} about author nguyen thanh an version license benchmark wipe data reset giới thiệu tác giả phiên bản xóa dữ liệu giấy phép")
+                    val titleDevConsole = stringResource(R.string.dev_console_title)
+                    val showDevConsole = state.developerModeUnlocked && matches("${titleDevConsole.lowercase()} developer console terminal adb shizuku logcat font hacker macro nhà phát triển")
 
                     val showWorkspaceCard = showGeneral || showInterface || showFileMgmt || showComp || showLanguage
-                    val showSystemCard = showIndexing || showNexoStorage || showVerifyCopy || showAccess || showSecurity || showPluginCenter || showFeatureFlags
+                    val showSystemCard = showIndexing || showNexoStorage || showVerifyCopy || showAccess || showSecurity || showPluginCenter || showFeatureFlags || showDevConsole
                     val showAppCard = showUpdates || showTrash || showAbout
 
                     val currentLang = languageDisplayName(state.selectedLanguageTag)
@@ -766,6 +782,20 @@ fun SettingsScreen(
                                             modifier = Modifier.testTag("settings_feature_flags_card"),
                                         )
                                     }
+                                    if (showDevConsole) {
+                                        if (hasPrev || showAccess || showSecurity || showPluginCenter || showFeatureFlags) {
+                                            HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
+                                        }
+                                        SettingsRow(
+                                            icon = Icons.Rounded.Terminal,
+                                            iconTint = MaterialTheme.colorScheme.primary,
+                                            title = titleDevConsole,
+                                            subtitle = stringResource(R.string.dev_console_subtitle),
+                                            onClick = { activePage = SettingsSubPage.DEVELOPER_CONSOLE },
+                                            trailing = { Chevron() },
+                                            modifier = Modifier.testTag("settings_dev_console_card"),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -861,9 +891,8 @@ fun SettingsScreen(
                     onSetTransparentAddButtons = onSetTransparentAddButtons,
                     onSetListItemSize = onSetListItemSize,
                     onSetFontSize = onSetFontSize,
-                    onImportCustomFont = onImportCustomFont,
-                    onClearCustomFontSlot = onClearCustomFontSlot,
-                    onResetCustomFont = onResetCustomFont,
+                    onSetHackerAccentVariant = developerCallbacks.onSetHackerAccentVariant,
+                    onSetHackerCursorEnabled = developerCallbacks.onSetHackerCursorEnabled,
                     onSetBackgroundStyle = onSetBackgroundStyle,
                     onSetEnableAnimations = onSetEnableAnimations,
                     onSetEnableFastScroll = onSetEnableFastScroll,
@@ -973,8 +1002,34 @@ fun SettingsScreen(
                         onLoadLicenses()
                         activePage = SettingsSubPage.LICENSES
                     },
+                    onUnlockDeveloperConsole = {
+                        developerCallbacks.onUnlockDeveloperMode()
+                        activePage = SettingsSubPage.DEVELOPER_CONSOLE
+                    },
                     onWipeConfirmRequest = { showWipeConfirm = true },
                 )
+                SettingsSubPage.DEVELOPER_CONSOLE -> {
+                    val liveDevState = if (developerStateFlow != null) {
+                        developerStateFlow.collectAsStateWithLifecycle().value
+                    } else {
+                        DeveloperConsoleUiState()
+                    }
+                    DeveloperConsoleDetailPage(
+                        state = state,
+                        developerState = liveDevState,
+                        callbacks = developerCallbacks,
+                        onChangeThemeMode = onChangeThemeMode,
+                        onImportCustomFont = onImportCustomFont,
+                        onClearCustomFontSlot = onClearCustomFontSlot,
+                        onResetCustomFont = onResetCustomFont,
+                        onClearImageCache = onClearCache,
+                        onToggleFeatureFlag = onToggleFeatureFlag,
+                        onSelectDiagnosticsPreset = onSelectDiagnosticsPreset,
+                        onRunDiagnosticsBenchmark = onRunDiagnosticsBenchmark,
+                        onShareDiagnosticsReport = onShareDiagnosticsReport,
+                        onNavigateBackToHub = { activePage = SettingsSubPage.HUB },
+                    )
+                }
             }
             }
         }

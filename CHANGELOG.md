@@ -22,3 +22,7 @@ _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `stabl
 - **Kênh:** `stable` · **Tag:** `v3.1.4`
 - Fix stuck spinner on runUiCritical TimeoutCancellationException, fix Baseline Profile package prefix to com/nexo/filemanager/app, upgrade FileOperationsExecutor copy (512 KB buffer, concurrent small files, byte/speed progress, mid-file pause/cancel + partial cleanup), and isolate background SQLite WAL read connection + debounce Home refresh.
 
+## 3.1.5 (Code: 31500) — 2026-12-22
+- **Kênh:** `stable` · **Tag:** `v3.1.5`
+- Hidden Developer Console (7 taps on About version) with aShell-inspired Terminal (Shizuku ParcelFileDescriptor pipe streaming + app sandbox fallback, presets, bookmarks, history, macros, search/highlight, export .txt, destructive command warning), live Logcat viewer, Native & SQLite Inspector (VACUUM + Rebuild FTS5), Feature Flags reset, relocated custom font import (Font Size kept in Interface), unlockable Hacker Theme (Green/Amber/Cyan + blinking cursor), and dynamic Terminal launcher shortcut.
+

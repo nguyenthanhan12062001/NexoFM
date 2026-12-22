@@ -1,7 +1,7 @@
 # NEXO FILE (NexoFM) — CODEBASE MAP
 
 > Bản đồ kiến trúc & mã nguồn được đối chiếu trực tiếp từ workspace.
-> **Cập nhật:** 2026-12-22 · **Stable:** `3.1.4` (`31400`) · **Beta:** `3.2.4-beta.1` (`32401`)
+> **Cập nhật:** 2026-12-22 · **Stable:** `3.1.5` (`31500`) · **Beta:** `3.2.5-beta.1` (`32501`)
 
 ---
 
@@ -60,18 +60,18 @@
 
 | Module | Loại | Main | Test | C++ | AIDL |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `:core` | Kotlin JVM | 21 | 5 | 0 | 0 |
+| `:core` | Kotlin JVM | 22 | 6 | 0 | 0 |
 | `:orchestrator` | Kotlin JVM / Lib | 2 | 2 | 0 | 0 |
 | `:designsystem` | Android Library | 10 | 0 | 0 | 0 |
 | `:native` | Android Library + C++17 | 1 | 2 | 8 | 0 |
-| `:fileaccess` | Android Library | 25 | 4 | 0 | 2 |
+| `:fileaccess` | Android Library | 26 | 4 | 0 | 2 |
 | `:index` | Android Library | 9 | 4 | 0 | 0 |
 | `:feature-home` | Android Library | 9 | 1 | 0 | 0 |
 | `:feature-browse` | Android Library | 20 | 1 | 0 | 0 |
 | `:feature-search` | Android Library | 3 | 1 | 0 | 0 |
 | `:feature-tasks` | Android Library | 3 | 1 | 0 | 0 |
-| `:feature-settings` | Android Library | 9 | 1 | 0 | 0 |
-| `:app` | Android Application | 19 | 7\* | 0 | 0 |
+| `:feature-settings` | Android Library | 12 | 1 | 0 | 0 |
+| `:app` | Android Application | 20 | 7\* | 0 | 0 |
 | `:benchmark` | Android Library | 1 | 2 | 0 | 0 |
 | `:baselineprofile` | Android Test | 2 | 0 | 0 | 0 |
 
@@ -87,6 +87,7 @@
   - `model/NexoStorageModels.kt` — `NexoStorageCategory`, thống kê phân vùng/cache nội bộ app.
   - `model/PowerFeatureModels.kt` — `BatchRenamePreviewItem`, `BrowseTabUi` (`archivePath`), `HomeCategorySummary`, `AudioMiniPlayerState`, `LanConnectionConfig`, `LanProtocol`, model tính năng nâng cao.
   - `model/ShizukuModels.kt` — Model trạng thái & quyền Shizuku.
+  - `model/DeveloperTerminalModels.kt` — `HackerAccentVariant`, `ShellExecutionMode`, `ShellLogcatLevel`, `ShellCommandPreset`, `ShellMacro`, `DeveloperInspectorSnapshot`, `DeveloperShellCatalog` (preset kiểu aShell, phát hiện lệnh nguy hiểm, gợi ý lệnh, logcat builder).
   - `result/NexoError.kt` — `NexoOutcome` / `NexoError` chuẩn hóa lỗi xuyên module.
 - **Contracts & Repository**:
   - `fs/NexoFileSystem.kt` — `FileRef` và interface hợp nhất cho mọi hệ thống file.
@@ -103,7 +104,7 @@
   - `coroutines/DispatcherProvider.kt`, `flow/FlowUtils.kt`
   - `diagnostics/DiagnosticsModels.kt` (`BenchmarkPreset`), `features/NexoFeatureFlags.kt` (`NexoFeatureFlagCatalog`)
   - `plugin/PluginModels.kt` (`PluginRegistry`), `versioning/UpdateModels.kt` (`UpdateChannel`, `UpdateStatus`), `webserver/WebServerModels.kt`
-- **Tests** (`core/src/test/kotlin/...`): `ArchiveTreeIndexerTest.kt`, `CoreFeaturesAndNlSearchTest.kt`, `CoreFoundationsTest.kt`, `CoreSearchAndFormatTest.kt`, `PluginRegistryTest.kt`.
+- **Tests** (`core/src/test/kotlin/...`): `ArchiveTreeIndexerTest.kt`, `CoreFeaturesAndNlSearchTest.kt`, `CoreFoundationsTest.kt`, `CoreSearchAndFormatTest.kt`, `DeveloperShellCatalogTest.kt`, `PluginRegistryTest.kt`.
 
 ### 3.2 `:orchestrator` (`orchestrator/src/main/kotlin/com/nexo/filemanager/orchestrator/`)
 - `CentralTaskOrchestrator.kt` — Hàng đợi tác vụ nền theo từng volume (tuần tự cùng volume, song song khác volume), tiến độ, hủy, `FileErrorResolution`; `runUiCritical` trả `Result.failure(TimeoutCancellationException)` an toàn khi quá hạn (vẫn tôn trọng hủy từ coroutine cha).
@@ -114,7 +115,7 @@
 - `res/font/` — **6 file TTF tĩnh đầy đủ glyph tiếng Việt**:
   - `plus_jakarta_sans.ttf` (400), `plus_jakarta_sans_medium.ttf` (500), `plus_jakarta_sans_semibold.ttf` (600), `plus_jakarta_sans_bold.ttf` (700)
   - `jetbrains_mono.ttf` (400), `jetbrains_mono_medium.ttf` (500)
-- `kotlin/.../designsystem/theme/NexoTheme.kt` — Material 3 color schemes (tăng tương phản light/dark), `ThemeMode`, `AccentChoice`, `LocalNexoIconStyle` (`"Modern"` / `"Classic"` / `"Minimal"`), `buildNexoTypography(...)`, typography đa độ đậm & shapes.
+- `kotlin/.../designsystem/theme/NexoTheme.kt` — Material 3 color schemes (tăng tương phản light/dark), `ThemeMode` (thêm `HACKER` có thể mở khóa với biến thể `Green`/`Amber`/`Cyan`, `LocalNexoIsHackerTheme`, `LocalHackerCursorEnabled`, `NexoHackerShapes`), `AccentChoice`, `LocalNexoIconStyle` (`"Modern"` / `"Classic"` / `"Minimal"`), `buildNexoTypography(...)`, typography đa độ đậm & shapes.
 - `kotlin/.../designsystem/theme/CustomFontConfig.kt` — `CustomFontConfig`, `CustomFontSlot`, `inspectFontFile` (kiểm tra SFNT & phát hiện bảng `fvar` variable font) và `buildCustomFontFamily` (nạp font tùy chỉnh an toàn từ file nội bộ).
 - `kotlin/.../designsystem/text/UiText.kt` — Wrapper text đa ngôn ngữ.
 - `res/values/` & `res/values-vi/` — String dùng chung (bao gồm `browse_scroll_to_top`, `settings_icon_style*`, `browse_quick_filter_*`, `browse_pinch_columns_hint`, `audio_mini*`, `home_search_*`, `action_undo`).
