@@ -21,7 +21,134 @@ inline int64_t statMtimeMillis(const struct stat& st) {
     return static_cast<int64_t>(st.st_mtim.tv_sec) * 1000LL +
            static_cast<int64_t>(st.st_mtim.tv_nsec) / 1000000LL;
 }
+
+inline void writePackedRecord(
+    uint8_t* dst,
+    uint8_t flags,
+    int64_t size,
+    int64_t mtimeMillis,
+    const char* name,
+    size_t nameLen
+) {
+    dst[0] = flags;
+    writeInt64(dst + 1, size);
+    writeInt64(dst + 9, mtimeMillis);
+    uint16_t len16 = static_cast<uint16_t>(nameLen);
+    std::memcpy(dst + 17, &len16, sizeof(len16));
+    std::memcpy(dst + 19, name, nameLen);
+}
 } // namespace
+
+NativeDirScanSession* NativeDirScanSession::open(
+    const char* dirPath,
+    bool includeHidden,
+    bool eagerStat
+) {
+    if (!dirPath) return nullptr;
+    DIR* dir = opendir(dirPath);
+    if (!dir) return nullptr;
+    return new NativeDirScanSession(dir, dirfd(dir), includeHidden, eagerStat);
+}
+
+NativeDirScanSession::~NativeDirScanSession() {
+    if (dir_) {
+        closedir(dir_);
+        dir_ = nullptr;
+        dfd_ = -1;
+    }
+}
+
+int32_t NativeDirScanSession::pollChunk(uint8_t* outBuffer, int32_t bufferCapacity) {
+    if (!outBuffer || bufferCapacity < 24) return -2;
+    if (eof_ || !dir_) {
+        writeInt32(outBuffer, 0);
+        return 0;
+    }
+
+    int32_t offset = 4; // reserve 4 bytes for entry count
+    int32_t count = 0;
+
+    if (hasPending_) {
+        const size_t nameLen = pendingName_.size();
+        const int32_t recordSize = 19 + static_cast<int32_t>(nameLen);
+        if (offset + recordSize > bufferCapacity) {
+            return -5;
+        }
+        writePackedRecord(
+            outBuffer + offset,
+            pendingFlags_,
+            pendingSize_,
+            pendingMtime_,
+            pendingName_.data(),
+            nameLen
+        );
+        offset += recordSize;
+        count++;
+        hasPending_ = false;
+        pendingName_.clear();
+    }
+
+    struct dirent* entry;
+    while ((entry = readdir(dir_)) != nullptr) {
+        const char* name = entry->d_name;
+        if (name[0] == '.' && (name[1] == '\0' || (name[1] == '.' && name[2] == '\0'))) {
+            continue;
+        }
+        bool isHidden = (name[0] == '.');
+        if (!includeHidden_ && isHidden) {
+            continue;
+        }
+
+        size_t nameLen = std::strlen(name);
+        if (nameLen == 0 || nameLen > 4096) continue;
+
+        bool isDir = (entry->d_type == DT_DIR);
+        bool hasStat = false;
+        int64_t size = 0;
+        int64_t mtimeMillis = 0;
+
+        if (eagerStat_ || entry->d_type == DT_UNKNOWN || entry->d_type == DT_LNK) {
+            struct stat st {};
+            if (dfd_ >= 0 && fstatat(dfd_, name, &st, AT_SYMLINK_NOFOLLOW) == 0) {
+                isDir = S_ISDIR(st.st_mode);
+                size = isDir ? 0 : static_cast<int64_t>(st.st_size);
+                mtimeMillis = statMtimeMillis(st);
+                hasStat = true;
+            }
+        }
+
+        uint8_t flags = 0;
+        if (isDir) flags |= 0x01;
+        if (isHidden) flags |= 0x02;
+        if (hasStat) flags |= 0x04;
+
+        const int32_t recordSize = 19 + static_cast<int32_t>(nameLen);
+        if (offset + recordSize > bufferCapacity) {
+            pendingFlags_ = flags;
+            pendingSize_ = size;
+            pendingMtime_ = mtimeMillis;
+            pendingName_.assign(name, nameLen);
+            hasPending_ = true;
+            if (count == 0) {
+                return -5;
+            }
+            writeInt32(outBuffer, count);
+            return count;
+        }
+
+        writePackedRecord(outBuffer + offset, flags, size, mtimeMillis, name, nameLen);
+        offset += recordSize;
+        count++;
+    }
+
+    eof_ = true;
+    closedir(dir_);
+    dir_ = nullptr;
+    dfd_ = -1;
+
+    writeInt32(outBuffer, count);
+    return count;
+}
 
 /**
  * Packed binary record format in DirectByteBuffer (little-endian):
@@ -93,12 +220,7 @@ int scanDirectoryChunked(
         if (isHidden) flags |= 0x02;
         if (hasStat) flags |= 0x04;
 
-        outBuffer[offset] = flags;
-        writeInt64(outBuffer + offset + 1, size);
-        writeInt64(outBuffer + offset + 9, mtimeMillis);
-        uint16_t len16 = static_cast<uint16_t>(nameLen);
-        std::memcpy(outBuffer + offset + 17, &len16, sizeof(len16));
-        std::memcpy(outBuffer + offset + 19, name, nameLen);
+        writePackedRecord(outBuffer + offset, flags, size, mtimeMillis, name, nameLen);
 
         offset += recordSize;
         count++;

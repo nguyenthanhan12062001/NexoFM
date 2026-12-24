@@ -1,229 +1,147 @@
-# Nexo File
+# Nexo File (NexoFM)
 
-<h3 align="center">A high-performance, extensible Android file manager & local server platform powered by Kotlin, Jetpack Compose, Native C++, and embedded PHP Runtime.</h3>
+<h3 align="center">Trình quản lý tệp Android hiệu năng cao tích hợp lõi Native C++17, SQLite FTS5, máy chủ PHP 8.3 cục bộ và bộ công cụ Developer Console.</h3>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026%2B)-green?logo=android" alt="Platform"/>
-  <img src="https://img.shields.io/badge/Language-Kotlin%20%7C%20C%2B%2B17%20%7C%20PHP%208.3-blue?logo=kotlin" alt="Language"/>
+  <img src="https://img.shields.io/badge/Language-Kotlin%202.4%20%7C%20C%2B%2B17%20%7C%20PHP%208.3-blue?logo=kotlin" alt="Language"/>
   <img src="https://img.shields.io/badge/UI-Jetpack%20Compose%20(M3)-purple?logo=jetpackcompose" alt="Jetpack Compose"/>
-  <img src="https://img.shields.io/badge/Stable-v2.18.0-success?logo=github" alt="Stable Version"/>
-  <img src="https://img.shields.io/badge/Beta-v2.19.0--beta.1-orange?logo=github" alt="Beta Version"/>
-  <img src="https://img.shields.io/badge/License-MIT-yellow" alt="License"/>
+  <img src="https://img.shields.io/badge/Stable-v3.1.6-success?logo=github" alt="Stable Version"/>
+  <img src="https://img.shields.io/badge/Beta-v3.2.6--beta.1-orange?logo=github" alt="Beta Version"/>
+  <img src="https://img.shields.io/badge/License-Non--Commercial-red" alt="Non-Commercial License"/>
 </p>
 
 <p align="center">
-  <a href="#-overview">Overview</a> •
-  <a href="#-key-features">Key Features</a> •
-  <a href="#-plugin-system--background-runtime">Plugin System</a> •
-  <a href="#-architecture">Architecture</a> •
-  <a href="#-technology-stack">Tech Stack</a> •
-  <a href="#-building--development">Building</a> •
-  <a href="#-ci--automated-releases">CI/CD</a> •
-  <a href="#-license">License</a>
+  <a href="#-giới-thiệu">Giới thiệu</a> •
+  <a href="#-tính-năng-nổi-bật">Tính năng nổi bật</a> •
+  <a href="#-developer-console--app-logcat">Developer Console</a> •
+  <a href="#-kiến-trúc-module">Kiến trúc</a> •
+  <a href="#-công-nghệ-sử-dụng">Công nghệ</a> •
+  <a href="#-build--kiểm-thử">Build & Kiểm thử</a> •
+  <a href="#-giấy-phép-phi-thương-mại">Giấy phép</a>
 </p>
 
 ---
 
-## 📖 Overview
+## 📖 Giới thiệu
 
-**Nexo File (NexoFM)** is an open-source, feature-packed Android file management platform designed for speed, security, and extensibility. Going beyond standard file operations, Nexo File pairs a high-speed SQLite FTS5 search engine and native C++ file crawler (`libnexo_native.so`) with a modular **Plugin Architecture** and a standalone **Background Runtime** capable of running static and PHP 8.x CGI web servers right from your Android device.
+**Nexo File (NexoFM)** là trình quản lý tệp và nền tảng công cụ cục bộ trên Android được thiết kế cho tốc độ cao, vận hành không quảng cáo, không theo dõi người dùng. Ứng dụng kết hợp giữa giao diện **Jetpack Compose Material 3**, công cụ tìm kiếm **SQLite v3 + FTS5**, lõi xử lý đa luồng **C++17 (`libnexo_native.so`)**, **Shizuku** để truy cập thư mục hệ thống không cần root, cùng hệ thống **Plugin** độc lập (bao gồm máy chủ Web + **PHP 8.3.17 CGI** chạy thẳng trên điện thoại).
 
-Whether inspecting 100,000+ files instantly, running deep storage deduplication, managing compressed archives, sharing files over LAN/Wi-Fi, or developing local web applications with PHP & SQLite, Nexo File provides a modern, bloat-free Material Design 3 experience without telemetry or cloud lock-in.
-
----
-
-## ✨ Key Features
-
-### 🧩 Plugin System & Power Tools
-- **Plugin Center** – Built-in modular plugins that can be enabled, disabled, and configured independently with zero data loss.
-- **Web Server Plugin** – Standalone HTTP server supporting static web hosting and full **PHP 8.3.17 CGI** with SQLite3/PDO_SQLITE and OpenSSL.
-- **Storage Analyzer** – Visual donut chart distribution, largest file detection, and smart duplicate detection with automated retention policies.
-- **Wi-Fi Transfer & LAN Network** – Browser-based local file transfer and local network client discovery.
-- **Safe Vault & `.nxvault` Encryption** – Hardware-backed biometric + PIN lock with configurable auto-lock timeout (Immediate, 1/5/15m, Never) plus portable PBKDF2-HMAC-SHA256 + AES-256-GCM `.nxvault` encrypted archive containers with zip-slip protection.
-- **Confirmed Junk Cleanup** – Rule-based Storage Analyzer cleanup scanner (`.tmp`/`.log`, stale installers, OS thumb junk, empty folders) with preview/selection confirmation and Trash or permanent delete execution.
-- **Operations Undo Journal** – SQLite-backed `ops_journal` recording Copy, Move, Rename, and Batch Rename with preflight integrity verification before reverting changes.
-- **App Manager** – Inspect installed user and system packages, export APKs, view signatures, and explore APK internal assets.
-
-### ⚡ Blazing-Fast Indexing & Search
-- **Native C++ Tree Scanner** – Leverages multi-threaded POSIX `fstatat` system calls via JNI (`libnexo_native.so`) for near-instant recursive directory statistics, excluding noisy trees (`.git`, `node_modules`, `.cache`, `Android/media/*/cache`) by default.
-- **Normalized SQLite v2 + FTS5 Search** – Uses a normalized `dirs` table, integer category/MIME codes, partial size index (`>= 1 MB`), MediaStore pre-warming, and incremental `mtime` change pruning to cut index footprint by 50–60% while keeping keyword & filter searches instant.
-- **Natural Language & Smart Query Filters** – Instant filtering by categories, color tags (`tag:red`), and natural-language phrases (e.g. "large videos", "pdf this week", "apk files") rendered as interactive filter chips.
-
-### 🗜️ Advanced Archive Operations
-- **Isolated Archive Worker (`:archive`) & O(1) Tree Index** – Heavy ZIP/7Z/TAR/RAR parsing runs in an isolated Android process (`ArchiveIsolationService`) backed by a prebuilt O(1) `ArchiveTreeIndexer` (10,000-entry 10-step navigation improved from `199.167 ms` -> `0.138 ms` cold / `59.390 ms` -> `0.046 ms` warm in JVM microbenchmarks).
-- **Interactive ZIP Management** – Browse subdirectories inside ZIP files like regular folders, view file previews, add clipboard items into archives, and copy/move/delete entries directly without full extraction.
-- **Multi-Format Extraction** – Support for standard ZIP, password-protected AES-256 ZIP, 7Z, TAR, and RAR4 archives.
-- **Inspect APKs as ZIP** – Seamlessly open and inspect `.apk`, `.apks`, and `.xapk` bundles.
-
-### 🎬 Rich Media Viewers & Compose Smoothness
-- **Pre-Compiled Baseline Profile** – Dedicated `:baselineprofile` Macrobenchmark module + `profileinstaller` for AOT compilation of cold start, Browse scrolling, ZIP inspection, and Search without Play Store cloud profiles.
-- **Zero-Jank UI Pipeline** – Compose 1.9 BOM (`2025.11.01`) with stability configuration, decoupled route-scoped `StateFlow` collection, 250ms throttled indexing progress, precomputed row metadata on `Dispatchers.Default`, and 20-item-ahead Coil thumbnail prefetching.
-- **Aspect-Ratio Accurate Video Player** – Hardware-accelerated `TextureView` player with rotation correction, Fit/Crop toggling, ±10s double-tap seeking, and 0.5x–2.0x playback speed.
-- **Smooth Image Gallery** – Conflict-free zoom/swipe pager with ahead-of-time prefetching and EXIF metadata viewer.
-- **Rich File Previews** – Built-in previewers for Markdown (`.md`), Java KeyStores (`.jks`, `.p12`), Hex viewer, PDF viewer, text, code, and audio.
-
-### 🛡️ Storage Bloat Defense & Transparency
-- **Unified 64 MB Cache Budget** – `CacheBudgetManager` enforces a shared 64 MB disk LRU cap across Coil image/thumbnail cache (192px WebP q70), archive previews, share/open staging, and web server temp files (with automatic `tmp/` cleanup on server stop).
-- **Nexo Storage Inspector** – Dedicated **Settings → Nexo Storage** page displaying exact per-category disk usage (thumbnails, archive previews, staging, web server temp/sessions, update APKs, SQLite index + WAL, fallback trash) with per-category clear/compact controls.
-- **Optimized Binary Size** – Production release R8 shrinking (reducing DEX from ~72.7 MB down to ~10.5 MB) with strict ABI filtering (`arm64-v8a`, `armeabi-v7a`).
-- **Database Self-Healing** – Incremental SQLite `auto_vacuum`, WAL truncation, index corruption recovery, and non-blocking background index rebuilds.
-- **Volume-Local Trash** – Non-duplicating `.NexoTrash` directly on each storage volume/SD card with scheduled auto-cleanup (7, 14, 30 days) and single-tap Restore All / Empty Trash.
-
-### ☁️ Cloud Storage (Đang cập nhật)
-- **Google Drive / OneDrive / Dropbox:** *Đang cập nhật* — Hiện tại Nexo File tập trung tối ưu lưu trữ cục bộ, LAN (SMB/FTP/SFTP/WebDAV) và Wi-Fi Transfer; tích hợp lưu trữ đám mây đang được cập nhật trong các phiên bản tới.
-
-### 🔓 Elevated System Access
-- **Shizuku Integration** – Manage protected `/Android/data` and `/Android/obb` directories without requiring full root access.
+> ⚠️ **Lưu ý bản dựng hiện tại:** Dự án đang có các tinh chỉnh phục vụ sử dụng & gỡ lỗi cá nhân trên thiết bị thực tế (ví dụ quyền `QUERY_ALL_PACKAGES` cho App Logcat). Nếu có kế hoạch phát hành công khai lên Google Play, vui lòng xem danh sách cần gỡ/điều chỉnh tại [chuyphathanh.md](chuyphathanh.md).
 
 ---
 
-## 🔌 Plugin System & Background Runtime
+## ✨ Tính năng nổi bật
 
-Nexo File features a decoupled runtime architecture designed for long-running and modular background services:
+### 📂 Quản lý tệp đa nguồn & Thao tác chuyên sâu
+- **Unified FS Router (`FileSystemRouter`):** Duyệt và thao tác đồng nhất trên **Bộ nhớ máy / Thẻ SD**, **SAF (`content://`)**, **Shizuku (`/Android/data`, `/Android/obb`, `/data`)**, **Mạng LAN (`SMB`, `FTP`, `SFTP`, `WebDAV`)** và mở tệp nén trực tiếp như một **tab ảo (`archive://`)**.
+- **Trải nghiệm duyệt file hiện đại:** Chế độ **2 cửa sổ song song (Dual-Pane)** kéo-thả giữa hai thư mục, lọc nhanh tức thì (`Quick Filter`), xem trước nhanh (`Quick Look`), **Audio Mini Player** nổi toàn app và nút cuộn nhanh lên đầu kèm thanh cuộn hiển thị chữ cái.
+- **Thùng rác cục bộ & Hoàn tác (Undo):** Cơ chế `.NexoTrash` ngay trên từng phân vùng (tự dọn sau 7/14/30 ngày) và nhật ký thao tác `ops_journal` (SQLite) cho phép hoàn tác an toàn các lệnh Đổi tên / Di chuyển / Đổi tên hàng loạt.
+- **Tối ưu truyền tải:** `FileOperationsExecutor` dùng buffer 512 KB, xử lý song song các tệp nhỏ (`< 4 MB`), báo cáo tiến độ theo byte/tốc độ, hỗ trợ tạm dừng/hủy giữa chừng và tự dọn tệp dở dang.
 
-```
-Nexo File Platform
-├── Plugin API & Registry (PluginRegistry, Built-in Plugins)
-│   ├── Storage Analyzer Plugin
-│   ├── Web Server Plugin (Static + PHP 8.3 CGI)
-│   ├── Wi-Fi Transfer Plugin
-│   ├── Safe Vault Plugin
-│   ├── App Manager Plugin
-│   └── LAN Network Plugin
-├── Nexo Runtime Manager (Lifecycle, Coroutine Scopes, Foreground Tasks)
-└── Background Services (TaskForegroundService, Web Server Daemon)
-```
+### ⚡ Lõi Native C++17 & Chỉ mục SQLite v3 + FTS5
+- **Lõi C++17 (`libnexo_native.so`):**
+  - Quét cây thư mục đa luồng qua POSIX `fstatat` (`NativeTreeScanSession`), tự loại trừ các cây nhiễu (`.git`, `node_modules`, `.cache`).
+  - Tính dung lượng selection bất đồng bộ (`NativeBatchStatsSession`), băm nhanh **XXH64** đa luồng (tối đa 4 worker thread), chấm điểm fuzzy UTF-8 và sắp xếp tự nhiên `naturalSortIndices` cho thư mục lớn (`> 10.000` mục).
+- **SQLite v3 + FTS5:** Tách biệt kết nối đọc ưu tiên UI (`readConnection`) và kết nối chạy nền (`bgReadConnection`) với cơ chế keyset pagination, hỗ trợ truy vấn tự nhiên tiếng Việt / Anh (`"pdf tuần này"`, `ext:apk`, `size:>50mb`, `tag:red`).
 
-### Web Server Plugin & Embedded PHP Runtime
-The Web Server Plugin turns your Android device into a local development server:
-- **Static Hosting:** High-throughput HTTP static file server with custom port selection, document root binding, directory listings, and automatic MIME-type detection.
-- **Embedded PHP 8.3.17 CGI:** Cross-compiled natively with Android NDK 27 for `arm64-v8a` and `armeabi-v7a` (`libphp_cgi.so`).
-- **Standard Extensions:** Statically linked with **OpenSSL 3.3.2**, **SQLite 3.47.2** (`pdo_sqlite`, `sqlite3`), `zlib`, `mbstring`, `session`, `ctype`, `filter`, `tokenizer`, `fileinfo`, and `posix`.
-- **Zero External Dependencies:** Works out-of-the-box on non-rooted Android 8.0+ devices without requiring Termux, PRoot, or third-party package managers.
-- **Background Persistence:** Backed by `NexoRuntimeManager` and Android Foreground Services so your web application continues serving requests even when switching apps or locking the screen.
+### 🗜️ Nén / Giải nén cô lập & Trình xem phong phú
+- **Tiến trình cô lập (`:archive`) & Tree Index O(1):** Phân giải ZIP (hỗ trợ AES-256), 7Z, TAR, RAR4 trong service tách biệt (`ArchiveIsolationService`) kết hợp `ArchiveTreeIndexer`; hỗ trợ duyệt APK/APKS/XAPK và chỉnh sửa mục bên trong ZIP không cần giải nén toàn bộ.
+- **Trình xem tích hợp:** Soạn thảo văn bản/code, Markdown (`.md`), Hex Viewer, kiểm tra Java KeyStore (`.jks`, `.p12`), PDF, thư viện ảnh mượt và trình phát âm thanh/video.
+- **Kiểm soát dung lượng app:** `CacheBudgetManager` giới hạn tổng bộ nhớ đệm ở mức **64 MB** LRU và trang **Nexo Storage** thống kê chi tiết từng phân vùng dữ liệu nội bộ.
 
----
-
-## 🛠️ Technology Stack
-
-| Layer | Technologies |
-|---|---|
-| **Language** | Kotlin 2.0+, C++17 (POSIX/NDK), PHP 8.3 |
-| **UI Framework** | Jetpack Compose (BOM `2025.11.01` / Compose 1.9), Material Design 3 (M3) |
-| **Performance** | Baseline Profile (`:baselineprofile` + `profileinstaller`), Compose Stability Config |
-| **Concurrency** | Kotlin Coroutines, Scoped `StateFlow`, Sampled Pipeline |
-| **Database & Indexing** | Normalized SQLite v2 + FTS5 (Bundled SQLite Driver), WAL Mode |
-| **Native Core (C++)** | `libnexo_native.so` (`fstatat` directory crawler, 64-bit fast hasher) |
-| **Native Web Runtime** | `libphp_cgi.so` (PHP 8.3.17 + OpenSSL 3.3.2 + SQLite 3.47.2) |
-| **Archive Engine** | Zip4j (AES-256 ZIP), Apache Commons Compress, 7-Zip |
-| **Image & Media** | Coil 2.7 (unified 64 MB LRU, 192px WebP decoders), SurfaceView |
-| **System Access** | Shizuku API (v13+), Storage Access Framework (SAF) |
-| **Security & Auth** | AndroidX Biometric, EncryptedSharedPreferences |
-| **Build System** | Gradle (Kotlin DSL), AGP 9.x, Android NDK r27b, CMake 3.22 |
+### 🧩 Hệ thống Plugin & Máy chủ cục bộ
+- **Web Server (Static + PHP 8.3.17 CGI):** Biên dịch chéo cho `arm64-v8a` & `armeabi-v7a` (`libphp_cgi.so` tích hợp sẵn OpenSSL 3.3.2, SQLite 3.47.2, `pdo_sqlite`, `mbstring`, `zlib`...), chạy nền qua Foreground Service không cần Termux hay root.
+- **Safe Vault (`.nxvault`):** Khóa kho bằng vân tay / khuôn mặt (`BiometricPrompt`) + PIN và mã hóa container PBKDF2-HMAC-SHA256 + AES-256-GCM.
+- **Bộ công cụ kèm theo:** **Storage Analyzer** (biểu đồ phân bổ, tìm tệp trùng, dọn rác có xác nhận), **Wi-Fi Transfer**, **LAN Clients**, và **App Manager** (trích xuất APK, xem chữ ký).
 
 ---
 
-## 🏗️ Architecture
+## 🖥️ Developer Console & App Logcat
 
-Nexo File adheres to a Clean, Feature-oriented Architecture with strict separation of presentation, domain logic, data persistence, and native modules:
+Chạm **7 lần vào dòng Phiên bản** trong **Cài đặt → Giới thiệu** để mở khóa màn hình ẩn **Developer Console** (kèm lối tắt động `Terminal` trên launcher):
 
-```
-├── app/                  # App shell, MainActivity, Navigation, Preferences, Services
-├── baselineprofile/      # Macrobenchmark Baseline Profile & Startup Profile generator
-├── benchmark/            # Core & index microbenchmarks
-├── core/                 # Shared domain models, formatting, search query parser
-├── designsystem/         # Material 3 theme, adaptive colors, icons, Coil WebP loaders
-├── index/                # Normalized SQLite v2 + FTS5 indexing engine, cache & analyzer
-├── fileaccess/           # File ops, CacheBudgetManager (64 MB LRU), Archive, WebServer, LAN
-├── orchestrator/         # Central background task queue & progress coordinator
-├── native/               # Native C++ core (libnexo_native.so) & JNI bridge
-├── feature-home/         # Home dashboard, storage summary, recent files, plugin launcher
-├── feature-browse/       # File explorer, split states, breadcrumbs, dual-pane, viewers
-├── feature-search/       # Full-text search screen, category & color tag filters
-├── feature-tasks/        # Active background tasks, progress meters, cancellation
-└── feature-settings/     # Settings, Nexo Storage breakdown, plugin center, security, OTA
+1. **Terminal kiểu `aShell`:** Thực thi lệnh shell qua **Shizuku `ParcelFileDescriptor` pipe streaming** (fallback về sandbox `sh` nếu chưa bật Shizuku); tích hợp lệnh mẫu phân nhóm, gợi ý gõ lệnh, Bookmark, History, **Macro đa lệnh**, tìm kiếm & highlight kết quả, cảnh báo lệnh nguy hiểm (`rm -rf`, `pm clear`...), copy và xuất `.txt`.
+2. **Logcat riêng từng ứng dụng (App Logcat):**
+   - Quét và tìm kiếm ứng dụng cài đặt theo tên, package hoặc **UID** (tự động ghim app vừa chọn gần nhất và NexoFM).
+   - Chọn **Lấy toàn bộ** (`-d`) hoặc **Bắt liên tục** (`logcat --uid=<UID>` trên Android 10+ và fallback vòng lặp `pidof` trên Android 8–9), tùy chọn xóa buffer cũ (`logcat -c`) và lọc mức log (`All / V / D / I / W / E`).
+   - Xuất trực tiếp ra màn hình Terminal hoặc **ghi stream thẳng xuống file `.txt`** (không giữ trong RAM tránh OOM) kèm bộ đếm dòng/dung lượng và nút **Mở** / **Chia sẻ** ngay trên thanh thông báo.
+3. **Inspector & Tùy biến ẩn:** Xem thông số Native/Shizuku/RAM, chạy `VACUUM` + xây lại FTS5, benchmark tổng hợp, đặt lại Feature Flags, **Nhập font `.ttf`/`.otf` tùy chỉnh** (giữ riêng Cỡ chữ ở Cài đặt Giao diện) và mở khóa phần thưởng **Theme Hacker CRT** (`Phosphor Green`, `Amber CRT`, `Cyber Cyan` + con trỏ nhấp nháy).
+
+---
+
+## 🏗️ Kiến trúc module
+
+Dự án tách bạch 14 Gradle module với kiểm tra ranh giới tự động qua `./gradlew verifyModuleArchitecture`:
+
+```text
+├── app/                  # Shell chính, Navigation, DI thủ công, Preferences, Services
+├── core/                 # Thuần Kotlin JVM: Domain models, Formatter, Parsers, Search/Archive logic
+├── orchestrator/         # Hàng đợi tác vụ nền theo volume (CentralTaskOrchestrator)
+├── designsystem/         # Material 3, Theme (Light/Dark/AMOLED/Hacker), Font cục bộ, Coil loaders
+├── native/               # Bridge JNI (NativeCore) & mã nguồn C++17 (libnexo_native.so)
+├── fileaccess/           # Router đa FS, FileOps 512KB, Shizuku AIDL/Shell, Archive, WebServer, LAN, Vault
+├── index/                # SQLite v3 + FTS5, IndexingEngine, CacheEngine, FileOpJournalStore
+├── feature-home/         # Màn hình chính, tóm tắt danh mục, hộp thoại plugin
+├── feature-browse/       # Trình duyệt file, Dual-Pane, Quick Filter/Look, Rich Viewers
+├── feature-search/       # Tìm kiếm toàn cục, bộ lọc tag/loại/ngôn ngữ tự nhiên
+├── feature-tasks/        # Theo dõi tác vụ nền & thùng rác
+├── feature-settings/     # Cài đặt, Nexo Storage & Developer Console (Terminal / App Logcat / Inspector)
+├── benchmark/            # Microbenchmark lõi & chỉ mục (100k stress test)
+└── baselineprofile/      # Sinh Baseline Profile AOT cho khởi động & cuộn danh sách
 ```
 
 ---
 
-## 🚀 Building & Development
+## 🛠️ Công nghệ sử dụng
 
-### Prerequisites
-- **Android Studio:** Ladybug / Meerkat or newer.
-- **JDK:** OpenJDK 17 or 21.
-- **Android SDK:** Platform API 36, Build-Tools 36.0.0.
-- **Android NDK:** Version `27.2.12479018` and CMake `3.22.1` (optional for standard app development; prebuilt native `.so` libraries are bundled in the repository).
+| Thành phần | Công nghệ / Phiên bản |
+| --- | --- |
+| **Ngôn ngữ** | Kotlin `2.4.21`, C++17 (NDK), PHP `8.3.17` |
+| **Giao diện** | Jetpack Compose (BOM `2025.11.01`), Material Design 3 |
+| **Hệ thống build** | Gradle Kotlin DSL, AGP `9.1.1`, KSP `2.3.14`, CMake `3.22.1` |
+| **CSDL & Tìm kiếm** | SQLite Schema v3 + FTS5 (`androidx.sqlite-bundled` `2.5.0`) |
+| **Bất đồng bộ & Dữ liệu** | Kotlin Coroutines `1.10.2`, StateFlow, DataStore `1.1.7`, Serialization `1.8.0` |
+| **Giải nén & Mạng** | Zip4j, Apache Commons Compress, XZ, Junrar, JSch (SFTP), SMBJ (SMB), Commons Net (FTP), OkHttp |
+| **Hệ thống & Ảnh** | Shizuku API `13.1.5`, Coil `2.7.0`, AndroidX Biometric |
+| **Kiểm thử** | JUnit `4.13.2`, Robolectric `4.16.1`, Macrobenchmark / ProfileInstaller |
 
-### Clone & Build
+---
+
+## 🚀 Build & Kiểm thử
 
 ```bash
-# Clone the repository
+# Clone mã nguồn
 git clone https://github.com/nguyenthanhan12062001/NexoFM.git
 cd NexoFM
 
-# Validate version metadata and workflows
-./gradlew validateVersionHistory validateWorkflows
+# Kiểm tra kiến trúc module, lịch sử phiên bản & GitHub workflows
+./gradlew verifyModuleArchitecture validateVersionHistory validateWorkflows
 
-# Run unit and Robolectric tests
-./gradlew :core:test :fileaccess:testDebugUnitTest :app:testDebugUnitTest
+# Chạy toàn bộ unit test & Robolectric test trên JVM
+./gradlew :core:test :orchestrator:test :native:testDebugUnitTest :index:testDebugUnitTest :fileaccess:testDebugUnitTest :feature-home:testDebugUnitTest :feature-browse:testDebugUnitTest :feature-search:testDebugUnitTest :feature-tasks:testDebugUnitTest :feature-settings:testDebugUnitTest :app:testDebugUnitTest
 
-# Build Debug APK
+# Build APK (yêu cầu môi trường có Android NDK cho module :native)
 ./gradlew :app:assembleDebug
-
-# Build Release APK (with R8 shrinking & ABI filters)
 ./gradlew :app:assembleRelease
 ```
 
-### Compiling PHP 8.x Runtime (Cross-Compilation)
-The automated script in `scripts/ci/build_php_android.sh` cross-compiles static zlib, OpenSSL, SQLite, and PHP 8.3.17 (`php-cgi`) using the Android NDK for `arm64-v8a` and `armeabi-v7a`:
-
-```bash
-export ANDROID_NDK_ROOT="/path/to/android-ndk-r27b"
-chmod +x scripts/ci/build_php_android.sh
-./scripts/ci/build_php_android.sh
-```
-Output binaries are placed in `app/src/main/jniLibs/{arm64-v8a,armeabi-v7a}/libphp_cgi.so`.
+> Phiên bản & lịch sử phát hành được quản lý tập trung tại [`version.json`](version.json) (hỗ trợ hai kênh độc lập `stable` và `beta`). Thư viện PHP CGI cho CI được biên dịch qua `scripts/ci/build_php_android.sh`.
 
 ---
 
-## 🔄 CI/CD & Automated Releases
+## 📄 Giấy phép phi thương mại
 
-Nexo File utilizes a production-grade GitHub Actions pipeline with dual-channel versioning:
+Dự án này được phát hành theo **Giấy phép Phần mềm Phi thương mại (Non-Commercial Software License)** — xem toàn văn tại tệp [`LICENSE`](LICENSE).
 
-- **Centralized Metadata (`version.json`):** Single source of truth driving `versionName`, `versionCode`, release notes, and update manifests.
-- **Dual Channels:** Independent `stable` (e.g. `v2.18.0`) and `beta` (e.g. `v2.19.0-beta.1`) release streams.
-- **Automated Native Sync:** GitHub Actions builds native C++ (`libnexo_native.so`) and PHP (`libphp_cgi.so`), caches outputs, and pushes prebuilt binaries back to `jniLibs` with safe rebase-retry mechanisms.
-- **Built-in OTA Auto-Updater:** Nexo File checks `version.json` on GitHub Releases, notifies the user of new updates, verifies required SHA-256 release manifest checksums, and installs updates directly in-app.
-- **Diagnostics & Architecture Verification:** Built-in 7-tap version diagnostics & microbenchmark console, Feature Flags manager, generated Open Source Licenses manifest, and Gradle `verifyModuleArchitecture` boundary checks.
+- **Được phép:** Tải về, biên dịch, sử dụng, nghiên cứu và chỉnh sửa mã nguồn cho **mục đích cá nhân, học tập hoặc nghiên cứu phi thương mại**, với điều kiện giữ nguyên thông tin bản quyền và tác giả gốc.
+- **Nghiêm cấm:** Bán, cho thuê, phân phối lại có thu phí, gắn quảng cáo / thu phí người dùng, phát hành lại lên kho ứng dụng vì mục đích lợi nhuận hoặc tích hợp vào sản phẩm/dịch vụ thương mại dưới mọi hình thức nếu **chưa có sự đồng ý bằng văn bản của tác giả**.
 
 ---
 
-## 🤝 Contributing
+## 👨‍💻 Tác giả & Liên hệ
 
-Contributions are warmly welcomed!
-
-1. Fork the repository.
-2. Create a feature branch: `git checkout -b feature/my-new-feature`.
-3. Commit your changes: `git commit -m 'feat: add support for XYZ'`.
-4. Run validation checks: `./gradlew validateVersionHistory validateWorkflows`.
-5. Push to the branch: `git push origin feature/my-new-feature`.
-6. Open a Pull Request.
-
----
-
-## 📄 License
-
-This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) file for details.
-
----
-
-## 👨‍💻 Author
-
-**Nguyen Thanh An**
+**Nguyễn Thành An**
 - GitHub: [@nguyenthanhan12062001](https://github.com/nguyenthanhan12062001) / [@thanhann224](https://github.com/thanhann224)
-- Repository: [nguyenthanhan12062001/NexoFM](https://github.com/nguyenthanhan12062001/NexoFM)
-- Email: thanhann224@gmail.com
-
-<p align="center">
-  Made with ❤️ for high-performance Android file management.
-</p>
+- Kho lưu trữ: [nguyenthanhan12062001/NexoFM](https://github.com/nguyenthanhan12062001/NexoFM)
+- Email (liên hệ cấp phép thương mại / hợp tác): `thanhann224@gmail.com`

@@ -86,6 +86,55 @@ Java_com_nexo_filemanager_nativecore_NativeCore_nativeScanDirectoryToBuffer(
 }
 
 JNIEXPORT jlong JNICALL
+Java_com_nexo_filemanager_nativecore_NativeCore_nativeStartDirScan(
+    JNIEnv* env,
+    jobject /* thiz */,
+    jstring jPath,
+    jboolean jIncludeHidden,
+    jboolean jEagerStat
+) {
+    if (!jPath) return 0L;
+    const char* cPath = env->GetStringUTFChars(jPath, nullptr);
+    if (!cPath) return 0L;
+    auto* session = nexo::NativeDirScanSession::open(
+        cPath,
+        jIncludeHidden == JNI_TRUE,
+        jEagerStat == JNI_TRUE
+    );
+    env->ReleaseStringUTFChars(jPath, cPath);
+    if (!session) return 0L;
+    return static_cast<jlong>(reinterpret_cast<intptr_t>(session));
+}
+
+JNIEXPORT jint JNICALL
+Java_com_nexo_filemanager_nativecore_NativeCore_nativePollDirScanChunk(
+    JNIEnv* env,
+    jobject /* thiz */,
+    jlong jHandle,
+    jobject jDirectBuffer
+) {
+    if (jHandle == 0L || !jDirectBuffer) return -1;
+    auto* session = reinterpret_cast<nexo::NativeDirScanSession*>(static_cast<intptr_t>(jHandle));
+    auto* bufPtr = static_cast<uint8_t*>(env->GetDirectBufferAddress(jDirectBuffer));
+    jlong capacity = env->GetDirectBufferCapacity(jDirectBuffer);
+    if (!bufPtr || capacity < 24) return -2;
+    int32_t rc = session->pollChunk(bufPtr, static_cast<int32_t>(capacity));
+    if (rc == -5) return -100;
+    return rc;
+}
+
+JNIEXPORT void JNICALL
+Java_com_nexo_filemanager_nativecore_NativeCore_nativeCloseDirScan(
+    JNIEnv* /* env */,
+    jobject /* thiz */,
+    jlong jHandle
+) {
+    if (jHandle == 0L) return;
+    auto* session = reinterpret_cast<nexo::NativeDirScanSession*>(static_cast<intptr_t>(jHandle));
+    delete session;
+}
+
+JNIEXPORT jlong JNICALL
 Java_com_nexo_filemanager_nativecore_NativeCore_nativeStartTreeScan(
     JNIEnv* env,
     jobject /* thiz */,

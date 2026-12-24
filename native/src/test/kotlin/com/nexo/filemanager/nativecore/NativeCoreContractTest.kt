@@ -14,6 +14,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.Locale
 
 class NativeCoreContractTest {
@@ -170,6 +172,78 @@ class NativeCoreContractTest {
         assertEquals(200L, stats.totalBytes)
         assertEquals(2L, stats.fileCount)
         assertEquals(1L, stats.dirCount)
+    }
+
+    @Test
+    fun `decodeBufferInto aggregates multi-chunk streams beyond 4 MB without truncation`() {
+        val totalEntries = 125_000
+        val chunkBuffer = ByteBuffer.allocateDirect(512 * 1024).order(ByteOrder.LITTLE_ENDIAN)
+        val out = ArrayList<ScannedNativeEntry>()
+
+        var nextIndex = 0
+        var chunkCount = 0
+        var totalSerializedBytes = 0L
+
+        while (nextIndex < totalEntries) {
+            chunkBuffer.clear()
+            chunkBuffer.putInt(0) // placeholder for count
+            var entriesInChunk = 0
+            while (nextIndex < totalEntries) {
+                val nameBytes = "entry_${nextIndex}_alpha_item.dat".toByteArray(Charsets.UTF_8)
+                val recordBytes = 19 + nameBytes.size
+                if (chunkBuffer.remaining() < recordBytes) break
+
+                val isDir = nextIndex % 10 == 0
+                val isHidden = nextIndex % 7 == 0
+                var flags = 0x04 // hasStat
+                if (isDir) flags = flags or 0x01
+                if (isHidden) flags = flags or 0x02
+
+                chunkBuffer.put(flags.toByte())
+                chunkBuffer.putLong(if (isDir) 0L else nextIndex.toLong() * 32L)
+                chunkBuffer.putLong(1_700_000_000_000L + nextIndex)
+                chunkBuffer.putShort(nameBytes.size.toShort())
+                chunkBuffer.put(nameBytes)
+
+                entriesInChunk++
+                nextIndex++
+                totalSerializedBytes += recordBytes
+            }
+            chunkBuffer.putInt(0, entriesInChunk)
+            NativeCore.decodeBufferInto(chunkBuffer, entriesInChunk, out)
+            chunkCount++
+        }
+
+        assertTrue("Expected payload > 4 MB, got $totalSerializedBytes", totalSerializedBytes > 4L * 1024 * 1024)
+        assertTrue("Expected multiple chunks, got $chunkCount", chunkCount >= 8)
+        assertEquals(totalEntries, out.size)
+        assertEquals("entry_0_alpha_item.dat", out.first().name)
+        assertTrue(out.first().isDirectory)
+        assertTrue(out.first().isHidden)
+        assertEquals("entry_124999_alpha_item.dat", out.last().name)
+        assertFalse(out.last().isDirectory)
+        assertEquals(124_999L * 32L, out.last().sizeBytes)
+    }
+
+    @Test
+    fun `scanDirectory handles hidden filter and missing folder safely`() {
+        val dir = tempFolder.newFolder("scan_dir_contract")
+        File(dir, "visible.txt").writeText("v")
+        File(dir, ".secret.txt").writeText("s")
+        File(dir, "sub").mkdir()
+
+        val visibleOnly = NativeCore.scanDirectory(dir.absolutePath, includeHidden = false)
+            .map { it.name }
+            .sorted()
+        assertEquals(listOf("sub", "visible.txt"), visibleOnly)
+
+        val withHidden = NativeCore.scanDirectory(dir.absolutePath, includeHidden = true)
+            .map { it.name }
+            .sorted()
+        assertEquals(listOf(".secret.txt", "sub", "visible.txt"), withHidden)
+
+        val missing = NativeCore.scanDirectory(File(tempFolder.root, "does_not_exist").absolutePath)
+        assertTrue(missing.isEmpty())
     }
 
     private fun assertThrowsLinkError(label: String, block: () -> Unit) {

@@ -1,21 +1,24 @@
-MIT License
+NEXO FILE (NexoFM) — NON-COMMERCIAL SOFTWARE LICENSE
+GIẤY PHÉP PHẦN MỀM PHI THƯƠNG MẠI
 
-Copyright (c) 2024 Nguyen Thanh An (nguyenthanhan12062001)
+Copyright (c) 2024–2026 Nguyen Thanh An (nguyenthanhan12062001 / thanhann224@gmail.com)
+All rights reserved except as expressly granted below.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. GRANT OF NON-COMMERCIAL RIGHTS (QUYỀN SỬ DỤNG PHI THƯƠNG MẠI)
+Permission is hereby granted, free of charge, to any individual or non-profit educational/research user to view, download, compile, use, and modify this Software and associated documentation files strictly for PERSONAL, EDUCATIONAL, OR NON-COMMERCIAL PURPOSES, subject to the conditions below.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+2. NON-COMMERCIAL RESTRICTION (GIỚI HẠN PHI THƯƠNG MẠI)
+"Non-Commercial" means not primarily intended for or directed toward commercial advantage or monetary compensation. Without prior written permission from the Copyright Holder, you MAY NOT:
+  a) Sell, rent, lease, sublicense, or distribute the Software (in original or modified binary/source form) for a fee or in exchange for any monetary or commercial consideration;
+  b) Monetize the Software or derivative builds via advertisements, in-app purchases, paid subscriptions, paywalls, or bundled adware/telemetry;
+  c) Incorporate the Software or any substantial portion of its source code into a commercial product, SaaS, enterprise offering, or proprietary closed-source commercial application;
+  d) Publish compiled APKs/AABs of this Software or close derivatives to commercial app marketplaces for profit or commercial promotion.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+3. ATTRIBUTION & NOTICE (GHI NHẬN BẢN QUYỀN)
+The above copyright notice, this license text, and attribution to the original author (Nguyen Thanh An — https://github.com/nguyenthanhan12062001/NexoFM) must be preserved in all copies, forks, or substantial portions of the Software.
+
+4. THIRD-PARTY COMPONENTS (THÀNH PHẦN BÊN THỨ BA)
+This project links or bundles third-party open-source libraries (such as Kotlin, AndroidX, Coil, Zip4j, Apache Commons Compress, XZ, Junrar, JSch, SMBJ, Shizuku API, SQLite, OpenSSL, and PHP). Each third-party component remains governed by its respective original license.
+
+5. DISCLAIMER OF WARRANTY & LIMITATION OF LIABILITY (MIỄN TRỪ TRÁCH NHIỆM)
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

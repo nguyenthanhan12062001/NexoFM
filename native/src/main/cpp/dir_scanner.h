@@ -2,11 +2,43 @@
 
 #include <atomic>
 #include <cstdint>
+#include <dirent.h>
 #include <string>
 #include <thread>
 #include <vector>
 
 namespace nexo {
+
+class NativeDirScanSession {
+public:
+    static NativeDirScanSession* open(
+        const char* dirPath,
+        bool includeHidden,
+        bool eagerStat
+    );
+    ~NativeDirScanSession();
+
+    NativeDirScanSession(const NativeDirScanSession&) = delete;
+    NativeDirScanSession& operator=(const NativeDirScanSession&) = delete;
+
+    int32_t pollChunk(uint8_t* outBuffer, int32_t bufferCapacity);
+
+private:
+    NativeDirScanSession(DIR* dir, int dfd, bool includeHidden, bool eagerStat)
+        : dir_(dir), dfd_(dfd), includeHidden_(includeHidden), eagerStat_(eagerStat) {}
+
+    DIR* dir_ = nullptr;
+    int dfd_ = -1;
+    bool includeHidden_ = false;
+    bool eagerStat_ = true;
+    bool eof_ = false;
+
+    bool hasPending_ = false;
+    uint8_t pendingFlags_ = 0;
+    int64_t pendingSize_ = 0;
+    int64_t pendingMtime_ = 0;
+    std::string pendingName_;
+};
 
 int scanDirectoryChunked(
     const char* dirPath,

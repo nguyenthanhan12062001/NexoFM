@@ -134,18 +134,21 @@
 - **C++17 Core** (`cpp/`):
   - `CMakeLists.txt` — biên dịch `nexo_native` (`SHARED`) với `cxx_std_17` và link `log`.
   - `utf8_unicode.h` — Helper giải mã UTF-8 & lower/case folding dùng chung (`fuzzy_scorer.cpp`, `natural_sort.cpp`).
-  - `nexo_native.cpp` — Export đủ **17 hàm JNI** (`#include "tree_scanner.cpp"`).
-  - `dir_scanner.h` & `dir_scanner.cpp` — `scanDirectoryChunked`, `computeRecursiveStats`, `getPosixMode`, session `NativeBatchStatsSession` đếm dung lượng selection bất đồng bộ có progress & hủy.
+  - `nexo_native.cpp` — Export đủ **20 hàm JNI** (`#include "tree_scanner.cpp"`).
+  - `dir_scanner.h` & `dir_scanner.cpp` — `NativeDirScanSession` (quét thư mục 1 cấp theo chunk 512 KB không giới hạn số lượng file), `scanDirectoryChunked` (fallback tương thích `.so` cũ, trần 64 MB), `computeRecursiveStats`, `getPosixMode`, session `NativeBatchStatsSession` đếm dung lượng selection bất đồng bộ có progress & hủy.
   - `tree_scanner.cpp` — `NativeTreeScanSession` (đa luồng POSIX `fstatat`, lọc thư mục mặc định & bỏ qua thư mục không đổi `mtime`).
   - `hasher.cpp` — `Xxh64Stream` (XXH64 khớp bit-for-bit với `NativeCore.Xxh64Stream`), `computeFastXxh64`, `computeHeadTailHash64`, `computeHashBatch` (tối đa 4 worker thread), `isLikelyBinaryFile`.
   - `fuzzy_scorer.cpp` — Chấm điểm fuzzy UTF-8 `fuzzyScoreBatch` khớp `SearchQueryParser.fuzzySubsequenceScoreLowered`.
   - `natural_sort.cpp` — `naturalSortIndices` sắp xếp tự nhiên + thư mục trước C++ O(n log n) cho thư mục lớn (> 10.000 mục).
-- **Tests**: `NativeCoreTreeScanTest.kt`, `NativeCoreContractTest.kt` (XXH64 vectors, `hashBatch`, `fuzzyScoreBatch`, `naturalSortIndices`, `computeSelectionStats`, fail-fast `UnsatisfiedLinkError` khi tắt fallback).
+- **Tests**: `NativeCoreTreeScanTest.kt`, `NativeCoreContractTest.kt` (XXH64 vectors, `hashBatch`, `fuzzyScoreBatch`, `naturalSortIndices`, `computeSelectionStats`, multi-chunk `decodeBufferInto`, fail-fast `UnsatisfiedLinkError` khi tắt fallback).
 
-#### Bảng đối chiếu 17 hàm JNI (`NativeCore.kt` ↔ `nexo_native.cpp`)
+#### Bảng đối chiếu 20 hàm JNI (`NativeCore.kt` ↔ `nexo_native.cpp`)
 | Kotlin `external` | C++ triển khai | Chức năng |
 | --- | --- | --- |
-| `nativeScanDirectoryToBuffer` | `dir_scanner.cpp` | Quét thư mục 1 cấp vào DirectByteBuffer |
+| `nativeScanDirectoryToBuffer` | `dir_scanner.cpp` | Quét thư mục 1 cấp vào DirectByteBuffer (legacy fallback) |
+| `nativeStartDirScan` | `dir_scanner.cpp` | Mở `NativeDirScanSession` quét thư mục 1 cấp theo chunk |
+| `nativePollDirScanChunk` | `dir_scanner.cpp` | Đọc từng chunk 512 KB từ `NativeDirScanSession` (`0` = EOF) |
+| `nativeCloseDirScan` | `dir_scanner.cpp` | Đóng `DIR*` và giải phóng `NativeDirScanSession` |
 | `nativeStartTreeScan` | `tree_scanner.cpp` | Mở session quét cây đa luồng |
 | `nativePollTreeChunk` | `tree_scanner.cpp` | Lấy batch block thư mục từ worker |
 | `nativeCancelTreeScan` | `tree_scanner.cpp` | Hủy session quét cây |

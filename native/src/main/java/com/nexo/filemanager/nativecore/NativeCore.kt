@@ -55,7 +55,7 @@ data class RecursiveStats(
  */
 object NativeCore {
     private const val DEFAULT_BUFFER_BYTES = 512 * 1024
-    private const val MAX_SINGLE_DIR_BUFFER_BYTES = 4 * 1024 * 1024
+    private const val MAX_SINGLE_DIR_BUFFER_BYTES = 64 * 1024 * 1024
     private const val IO_HASH_BUFFER_BYTES = 256 * 1024
 
     const val HASH_MODE_FULL = 0
@@ -112,6 +112,19 @@ object NativeCore {
         eagerStat: Boolean,
         directBuffer: ByteBuffer,
     ): Int
+
+    private external fun nativeStartDirScan(
+        path: String,
+        includeHidden: Boolean,
+        eagerStat: Boolean,
+    ): Long
+
+    private external fun nativePollDirScanChunk(
+        handle: Long,
+        directBuffer: ByteBuffer,
+    ): Int
+
+    private external fun nativeCloseDirScan(handle: Long)
 
     private external fun nativeStartTreeScan(
         rootPath: String,
@@ -187,30 +200,106 @@ object NativeCore {
             return fallbackScanDirectory(dirPath, includeHidden)
         }
         val res = try {
-            var buffer = if (bufferCapacityBytes == DEFAULT_BUFFER_BYTES) {
-                threadLocalBuffer.get()!!
-            } else {
-                ByteBuffer.allocateDirect(bufferCapacityBytes).order(ByteOrder.LITTLE_ENDIAN)
-            }
-            var count = nativeScanDirectoryToBuffer(dirPath, includeHidden, eagerStat, buffer)
-            while (count == -100 && buffer.capacity() < MAX_SINGLE_DIR_BUFFER_BYTES) {
-                val nextCap = (buffer.capacity() * 2).coerceAtMost(MAX_SINGLE_DIR_BUFFER_BYTES)
-                buffer = ByteBuffer.allocateDirect(nextCap).order(ByteOrder.LITTLE_ENDIAN)
-                count = nativeScanDirectoryToBuffer(dirPath, includeHidden, eagerStat, buffer)
-            }
-            when {
-                count >= 0 -> decodeBuffer(buffer, count)
-                count == -4 && !isFallbackAllowed() -> emptyList() // opendir failed (missing/unreadable dir)
-                !isFallbackAllowed() -> throw IllegalStateException(
-                    "nativeScanDirectoryToBuffer failed with code $count for $dirPath"
+            scanDirectoryStreamingNative(
+                dirPath = dirPath,
+                includeHidden = includeHidden,
+                eagerStat = eagerStat,
+                bufferCapacityBytes = bufferCapacityBytes,
+            )
+        } catch (_: UnsatisfiedLinkError) {
+            // Backward compatibility if a prebuilt libnexo_native.so lacks nativeStartDirScan.
+            try {
+                legacyScanDirectorySingleShot(
+                    dirPath = dirPath,
+                    includeHidden = includeHidden,
+                    eagerStat = eagerStat,
+                    bufferCapacityBytes = bufferCapacityBytes,
                 )
-                else -> null
+            } catch (legacyErr: Throwable) {
+                if (!isFallbackAllowed()) throw legacyErr
+                null
             }
         } catch (t: Throwable) {
             if (!isFallbackAllowed()) throw t
             null
         }
         return res ?: fallbackScanDirectory(dirPath, includeHidden)
+    }
+
+    private fun scanDirectoryStreamingNative(
+        dirPath: String,
+        includeHidden: Boolean,
+        eagerStat: Boolean,
+        bufferCapacityBytes: Int,
+    ): List<ScannedNativeEntry>? {
+        val handle = nativeStartDirScan(dirPath, includeHidden, eagerStat)
+        if (handle == 0L) {
+            return if (!isFallbackAllowed()) {
+                emptyList() // opendir failed (missing/unreadable dir)
+            } else {
+                null
+            }
+        }
+        var buffer = if (bufferCapacityBytes == DEFAULT_BUFFER_BYTES) {
+            threadLocalBuffer.get()!!
+        } else {
+            ByteBuffer.allocateDirect(bufferCapacityBytes.coerceAtLeast(4096))
+                .order(ByteOrder.LITTLE_ENDIAN)
+        }
+        val entries = ArrayList<ScannedNativeEntry>()
+        try {
+            while (true) {
+                var count = nativePollDirScanChunk(handle, buffer)
+                while (count == -100 && buffer.capacity() < MAX_SINGLE_DIR_BUFFER_BYTES) {
+                    val nextCap = (buffer.capacity() * 2).coerceAtMost(MAX_SINGLE_DIR_BUFFER_BYTES)
+                    buffer = ByteBuffer.allocateDirect(nextCap).order(ByteOrder.LITTLE_ENDIAN)
+                    count = nativePollDirScanChunk(handle, buffer)
+                }
+                when {
+                    count > 0 -> decodeBufferInto(buffer, count, entries)
+                    count == 0 -> break
+                    !isFallbackAllowed() -> throw IllegalStateException(
+                        "nativePollDirScanChunk failed with code $count for $dirPath"
+                    )
+                    else -> return null
+                }
+            }
+            return entries
+        } finally {
+            try {
+                nativeCloseDirScan(handle)
+            } catch (t: UnsatisfiedLinkError) {
+                if (!isFallbackAllowed()) throw t
+            }
+        }
+    }
+
+    private fun legacyScanDirectorySingleShot(
+        dirPath: String,
+        includeHidden: Boolean,
+        eagerStat: Boolean,
+        bufferCapacityBytes: Int,
+    ): List<ScannedNativeEntry>? {
+        var buffer = if (bufferCapacityBytes == DEFAULT_BUFFER_BYTES) {
+            threadLocalBuffer.get()!!
+        } else {
+            ByteBuffer.allocateDirect(bufferCapacityBytes.coerceAtLeast(4096))
+                .order(ByteOrder.LITTLE_ENDIAN)
+        }
+        var count = nativeScanDirectoryToBuffer(dirPath, includeHidden, eagerStat, buffer)
+        while (count == -100 && buffer.capacity() < MAX_SINGLE_DIR_BUFFER_BYTES) {
+            val nextCap = (buffer.capacity() * 2).coerceAtMost(MAX_SINGLE_DIR_BUFFER_BYTES)
+            buffer = ByteBuffer.allocateDirect(nextCap).order(ByteOrder.LITTLE_ENDIAN)
+            count = nativeScanDirectoryToBuffer(dirPath, includeHidden, eagerStat, buffer)
+        }
+        return when {
+            count >= 0 -> decodeBuffer(buffer, count)
+            count == -4 && !isFallbackAllowed() -> emptyList() // opendir failed (missing/unreadable dir)
+            !isFallbackAllowed() -> throw IllegalStateException(
+                "nativeScanDirectoryToBuffer failed with code $count for $dirPath"
+            )
+            else -> null
+        }
     }
 
     suspend fun scanTreeToChannel(
@@ -580,9 +669,22 @@ object NativeCore {
     }
 
     internal fun decodeBuffer(buffer: ByteBuffer, expectedCount: Int): List<ScannedNativeEntry> {
+        val result = ArrayList<ScannedNativeEntry>(expectedCount.coerceAtLeast(0))
+        decodeBufferInto(buffer, expectedCount, result)
+        return result
+    }
+
+    internal fun decodeBufferInto(
+        buffer: ByteBuffer,
+        expectedCount: Int,
+        out: MutableList<ScannedNativeEntry>,
+    ) {
         buffer.rewind()
-        val count = buffer.int.coerceAtMost(expectedCount)
-        val result = ArrayList<ScannedNativeEntry>(count.coerceAtLeast(0))
+        if (buffer.remaining() < 4) return
+        val count = buffer.int.coerceAtMost(expectedCount).coerceAtLeast(0)
+        if (out is ArrayList<ScannedNativeEntry>) {
+            out.ensureCapacity(out.size + count)
+        }
         for (i in 0 until count) {
             if (buffer.remaining() < 19) break
             val flags = buffer.get().toInt()
@@ -592,7 +694,7 @@ object NativeCore {
             if (buffer.remaining() < nameLen) break
             val nameBytes = ByteArray(nameLen)
             buffer.get(nameBytes)
-            result.add(
+            out.add(
                 ScannedNativeEntry(
                     name = String(nameBytes, Charsets.UTF_8),
                     isDirectory = (flags and 0x01) != 0,
@@ -603,7 +705,6 @@ object NativeCore {
                 )
             )
         }
-        return result
     }
 
     internal fun decodeTreeChunk(buffer: ByteBuffer): List<ScannedTreeDirBlock> {
