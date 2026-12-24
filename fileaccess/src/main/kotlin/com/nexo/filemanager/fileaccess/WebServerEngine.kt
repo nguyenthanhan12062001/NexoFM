@@ -3,7 +3,6 @@ package com.nexo.filemanager.fileaccess
 import android.content.Context
 import com.nexo.filemanager.core.webserver.DatabaseStatusInfo
 import com.nexo.filemanager.core.webserver.PhpRuntimeInfo
-import com.nexo.filemanager.core.webserver.WebAuthCredentialCodec
 import com.nexo.filemanager.core.webserver.WebHostingMode
 import com.nexo.filemanager.core.webserver.WebRequestLogEntry
 import com.nexo.filemanager.core.webserver.WebServerRuntimeStatus
@@ -25,21 +24,11 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
-import java.net.Inet4Address
-import java.net.InetAddress
-import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
-import java.net.URLDecoder
-import java.nio.charset.StandardCharsets
-import java.text.SimpleDateFormat
-import java.util.Base64
-import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -80,7 +69,7 @@ class WebServerEngine(
                 pdoSqliteAvailable = "pdo_sqlite" in phpInfo.extensions.map { it.lowercase(Locale.ROOT) },
             )
         }
-        val lanIp = resolveLanIpv4() ?: "127.0.0.1"
+        val lanIp = WebServerHttpParser.resolveLanIpv4() ?: "127.0.0.1"
         _status.update { cur ->
             val effectivePort = cur.port
             cur.copy(
@@ -180,7 +169,7 @@ class WebServerEngine(
 
         serverSocket = boundSocket
         val actualPort = boundSocket.localPort
-        val lanIp = resolveLanIpv4() ?: "127.0.0.1"
+        val lanIp = WebServerHttpParser.resolveLanIpv4() ?: "127.0.0.1"
         val accessUrl = "http://$lanIp:$actualPort/"
 
         totalRequestsCounter.set(0L)
@@ -292,19 +281,34 @@ class WebServerEngine(
             val input = BufferedInputStream(socket.getInputStream())
             val output = BufferedOutputStream(socket.getOutputStream())
 
-            if (profile.bindLanOnly && !isAllowedLanOrLoopback(clientAddr)) {
+            if (profile.bindLanOnly && !WebServerHttpParser.isAllowedLanOrLoopback(clientAddr)) {
                 loggedStatus = 403
                 loggedDetail = "Blocked non-LAN client $clientIp"
-                writeSimpleResponse(output, 403, "Forbidden", "Access restricted to LAN / localhost.")
+                WebServerHttpParser.writeSimpleResponse(output, 403, "Forbidden", "Access restricted to LAN / localhost.")
                 return
             }
 
-            val parsed = readHttpRequest(input, profile.phpConfig.postMaxSizeMb.coerceIn(1, 512) * 1024 * 1024)
-            if (parsed == null) {
-                loggedStatus = 400
-                loggedDetail = "Malformed or oversized HTTP request"
-                writeSimpleResponse(output, 400, "Bad Request", "Malformed or oversized request.")
-                return
+            val readResult = WebServerHttpParser.readHttpRequest(
+                input = input,
+                maxBodyBytes = minOf(
+                    profile.phpConfig.postMaxSizeMb.coerceIn(1, 512).toLong() * 1024L * 1024L,
+                    MAX_BUFFERED_REQUEST_BODY_BYTES,
+                ),
+            )
+            val parsed = when (readResult) {
+                is ReadRequestResult.Ok -> readResult.request
+                is ReadRequestResult.TooLarge -> {
+                    loggedStatus = 413
+                    loggedDetail = "HTTP request body exceeds limit"
+                    WebServerHttpParser.writeSimpleResponse(output, 413, "Payload Too Large", "Request entity too large.")
+                    return
+                }
+                is ReadRequestResult.BadRequest -> {
+                    loggedStatus = 400
+                    loggedDetail = "Malformed HTTP request"
+                    WebServerHttpParser.writeSimpleResponse(output, 400, "Bad Request", "Malformed HTTP request.")
+                    return
+                }
             }
 
             loggedMethod = parsed.method
@@ -312,10 +316,15 @@ class WebServerEngine(
 
             // HTTP Basic Auth check
             if (profile.authConfig.enabled) {
-                if (!verifyBasicAuth(parsed.headers["authorization"], profile.authConfig.username, profile.authConfig.passwordSaltAndHash)) {
+                if (!WebServerHttpParser.verifyBasicAuth(
+                        parsed.headers["authorization"],
+                        profile.authConfig.username,
+                        profile.authConfig.passwordSaltAndHash,
+                    )
+                ) {
                     loggedStatus = 401
                     loggedDetail = "Authentication required"
-                    writeSimpleResponse(
+                    WebServerHttpParser.writeSimpleResponse(
                         output = output,
                         statusCode = 401,
                         reason = "Unauthorized",
@@ -331,11 +340,11 @@ class WebServerEngine(
             val rawPath = if (qIdx >= 0) rawTargetNoFragment.substring(0, qIdx) else rawTargetNoFragment
             val queryString = if (qIdx >= 0) rawTargetNoFragment.substring(qIdx + 1) else ""
 
-            val decodedPath = safeDecodePath(rawPath)
+            val decodedPath = WebServerHttpParser.safeDecodePath(rawPath)
             if (decodedPath == null) {
                 loggedStatus = 403
                 loggedDetail = "Blocked invalid or traversal path: $rawPath"
-                writeSimpleResponse(output, 403, "Forbidden", "Invalid path.")
+                WebServerHttpParser.writeSimpleResponse(output, 403, "Forbidden", "Invalid path.")
                 return
             }
 
@@ -343,7 +352,7 @@ class WebServerEngine(
             if (targetResolution == null) {
                 loggedStatus = 403
                 loggedDetail = "Blocked path traversal: $decodedPath"
-                writeSimpleResponse(output, 403, "Forbidden", "Access denied.")
+                WebServerHttpParser.writeSimpleResponse(output, 403, "Forbidden", "Access denied.")
                 return
             }
 
@@ -351,22 +360,22 @@ class WebServerEngine(
                 is TargetResolution.Forbidden -> {
                     loggedStatus = 403
                     loggedDetail = targetResolution.reason
-                    writeSimpleResponse(output, 403, "Forbidden", targetResolution.reason)
+                    WebServerHttpParser.writeSimpleResponse(output, 403, "Forbidden", targetResolution.reason)
                 }
                 is TargetResolution.NotFound -> {
                     loggedStatus = 404
                     loggedDetail = "Not found: $decodedPath"
-                    writeSimpleResponse(output, 404, "Not Found", "404 Not Found: $decodedPath")
+                    WebServerHttpParser.writeSimpleResponse(output, 404, "Not Found", "404 Not Found: $decodedPath")
                 }
                 is TargetResolution.DirectoryListing -> {
                     if (parsed.method !in setOf("GET", "HEAD")) {
                         loggedStatus = 405
-                        writeSimpleResponse(output, 405, "Method Not Allowed", "Method not allowed.")
+                        WebServerHttpParser.writeSimpleResponse(output, 405, "Method Not Allowed", "Method not allowed.")
                     } else {
                         loggedStatus = 200
                         loggedHandler = "DIR"
-                        val html = buildDirectoryListingHtml(decodedPath, targetResolution.dir)
-                        writeBytesResponse(
+                        val html = WebServerDirectoryRenderer.buildDirectoryListingHtml(decodedPath, targetResolution.dir)
+                        WebServerHttpParser.writeBytesResponse(
                             output = output,
                             statusCode = 200,
                             reason = "OK",
@@ -394,7 +403,7 @@ class WebServerEngine(
                         val cgiResp = phpExecutor.execute(file, cgiReq, profile, canonicalRoot)
                         loggedStatus = cgiResp.statusCode
                         loggedDetail = cgiResp.stderrLog.take(240)
-                        writeBytesResponse(
+                        WebServerHttpParser.writeBytesResponse(
                             output = output,
                             statusCode = cgiResp.statusCode,
                             reason = cgiResp.reasonPhrase,
@@ -406,7 +415,7 @@ class WebServerEngine(
                         // Static mode MUST NOT execute PHP or leak PHP source code
                         loggedStatus = 403
                         loggedDetail = "PHP execution disabled in Static Hosting mode"
-                        writeSimpleResponse(output, 403, "Forbidden", "Server-side script execution is disabled in Static mode.")
+                        WebServerHttpParser.writeSimpleResponse(output, 403, "Forbidden", "Server-side script execution is disabled in Static mode.")
                     } else {
                         loggedHandler = "STATIC"
                         loggedStatus = serveStaticFile(
@@ -422,7 +431,7 @@ class WebServerEngine(
             loggedStatus = 500
             loggedDetail = t.message.orEmpty()
             runCatching {
-                writeSimpleResponse(
+                WebServerHttpParser.writeSimpleResponse(
                     BufferedOutputStream(socket.getOutputStream()),
                     500,
                     "Internal Server Error",
@@ -464,7 +473,7 @@ class WebServerEngine(
         requestHeaders: Map<String, String>,
     ): Int {
         if (method != "GET" && method != "HEAD") {
-            writeSimpleResponse(
+            WebServerHttpParser.writeSimpleResponse(
                 output = output,
                 statusCode = 405,
                 reason = "Method Not Allowed",
@@ -474,15 +483,15 @@ class WebServerEngine(
             return 405
         }
         if (!file.isFile || !file.canRead()) {
-            writeSimpleResponse(output, 404, "Not Found", "File not found.")
+            WebServerHttpParser.writeSimpleResponse(output, 404, "Not Found", "File not found.")
             return 404
         }
 
         val length = file.length()
         val lastModified = file.lastModified()
         val etag = computeETag(file, length, lastModified)
-        val mime = resolveMimeType(file.name)
-        val lastModFormatted = formatHttpDate(lastModified)
+        val mime = WebServerHttpParser.resolveMimeType(file.name)
+        val lastModFormatted = WebServerHttpParser.formatHttpDate(lastModified)
 
         val ifNoneMatch = requestHeaders["if-none-match"]?.trim()
         if (ifNoneMatch != null && (ifNoneMatch == etag || ifNoneMatch == "*")) {
@@ -584,7 +593,7 @@ class WebServerEngine(
                 }
             }
 
-            if (isProtectedDbFile(resolved.name)) {
+            if (WebServerDirectoryRenderer.isProtectedDbFile(resolved.name)) {
                 return TargetResolution.Forbidden("Direct HTTP download of database files is disabled.")
             }
 
@@ -609,27 +618,6 @@ class WebServerEngine(
         return TargetResolution.NotFound
     }
 
-    private fun isProtectedDbFile(name: String): Boolean {
-        val lower = name.lowercase(Locale.ROOT)
-        return lower.endsWith(".sqlite") ||
-            lower.endsWith(".sqlite3") ||
-            lower.endsWith(".db") ||
-            lower.endsWith(".db-wal") ||
-            lower.endsWith(".db-shm") ||
-            lower.endsWith(".ini")
-    }
-
-    private fun safeDecodePath(rawPath: String): String? {
-        if (rawPath.contains('\u0000') || rawPath.contains('\\')) return null
-        val decoded = runCatching {
-            URLDecoder.decode(rawPath.replace("+", "%2B"), StandardCharsets.UTF_8.name())
-        }.getOrNull() ?: return null
-        if (decoded.contains('\u0000') || decoded.contains('\\')) return null
-        val segments = decoded.split('/')
-        if (segments.any { it == ".." }) return null
-        return decoded
-    }
-
     private fun computeETag(file: File, length: Long, lastModified: Long): String {
         val contentTag = if (length > 64 * 1024) {
             NativeCore.fastHash64(file.absolutePath, 256 * 1024L)
@@ -639,239 +627,15 @@ class WebServerEngine(
         return "\"${length.toString(16)}-${lastModified.toString(16)}-${contentTag.toULong().toString(16)}\""
     }
 
-    private fun verifyBasicAuth(
-        authHeader: String?,
-        expectedUser: String,
-        storedHash: String,
-    ): Boolean {
-        if (storedHash.isBlank()) return true
-        val raw = authHeader?.trim().orEmpty()
-        if (!raw.startsWith("Basic ", ignoreCase = true)) return false
-        val encoded = raw.substring(6).trim()
-        val decoded = runCatching {
-            String(Base64.getDecoder().decode(encoded), Charsets.UTF_8)
-        }.getOrNull() ?: return false
-        val sep = decoded.indexOf(':')
-        if (sep < 0) return false
-        val user = decoded.substring(0, sep)
-        val pass = decoded.substring(sep + 1)
-        if (user != expectedUser) return false
-        return WebAuthCredentialCodec.verifyPassword(pass, storedHash)
-    }
-
-    private data class ParsedHttpRequest(
-        val method: String,
-        val rawTarget: String,
-        val headers: Map<String, String>,
-        val body: ByteArray,
-    )
-
-    private fun readHttpRequest(input: BufferedInputStream, maxBodyBytes: Int): ParsedHttpRequest? {
-        val headerBuf = ByteArrayOutputStream()
-        var matched = 0
-        while (headerBuf.size() < 64 * 1024) {
-            val b = input.read()
-            if (b == -1) return null
-            headerBuf.write(b)
-            matched = when {
-                (matched == 0 || matched == 2) && b == '\r'.code -> matched + 1
-                (matched == 1 || matched == 3) && b == '\n'.code -> matched + 1
-                b == '\n'.code && matched == 1 -> 4 // LF-LF tolerant
-                else -> 0
-            }
-            if (matched == 4) break
-        }
-        if (matched != 4) return null
-
-        val headerText = headerBuf.toString(Charsets.ISO_8859_1.name())
-        val lines = headerText.split("\r\n", "\n").filter { it.isNotEmpty() }
-        if (lines.isEmpty()) return null
-
-        val requestLineParts = lines.first().split(' ')
-        if (requestLineParts.size < 2) return null
-        val method = requestLineParts[0].uppercase(Locale.ROOT)
-        val target = requestLineParts[1]
-
-        val headers = linkedMapOf<String, String>()
-        for (i in 1 until lines.size) {
-            val line = lines[i]
-            val idx = line.indexOf(':')
-            if (idx > 0) {
-                val key = line.substring(0, idx).trim().lowercase(Locale.ROOT)
-                val value = line.substring(idx + 1).trim()
-                headers[key] = value
-            }
-        }
-
-        val contentLength = headers["content-length"]?.toIntOrNull()?.coerceAtLeast(0) ?: 0
-        if (contentLength > maxBodyBytes) {
-            return null
-        }
-
-        val body = if (contentLength > 0) {
-            val arr = ByteArray(contentLength)
-            var offset = 0
-            while (offset < contentLength) {
-                val read = input.read(arr, offset, contentLength - offset)
-                if (read <= 0) break
-                offset += read
-            }
-            if (offset < contentLength) arr.copyOf(offset) else arr
-        } else {
-            ByteArray(0)
-        }
-
-        return ParsedHttpRequest(method, target, headers, body)
-    }
-
-    private fun writeSimpleResponse(
-        output: BufferedOutputStream,
-        statusCode: Int,
-        reason: String,
-        bodyText: String,
-        extraHeaders: List<Pair<String, String>> = emptyList(),
-    ) {
-        val bytes = bodyText.toByteArray(Charsets.UTF_8)
-        val headers = listOf("Content-Type" to "text/plain; charset=utf-8") + extraHeaders
-        writeBytesResponse(output, statusCode, reason, headers, bytes, headOnly = false)
-    }
-
-    private fun writeBytesResponse(
-        output: BufferedOutputStream,
-        statusCode: Int,
-        reason: String,
-        headers: List<Pair<String, String>>,
-        body: ByteArray,
-        headOnly: Boolean,
-    ) {
-        val hasLength = headers.any { it.first.equals("Content-Length", ignoreCase = true) }
-        val hasConnection = headers.any { it.first.equals("Connection", ignoreCase = true) }
-        val headerStr = buildString {
-            append("HTTP/1.1 $statusCode $reason\r\n")
-            for ((k, v) in headers) {
-                append("$k: $v\r\n")
-            }
-            if (!hasLength) {
-                append("Content-Length: ${body.size}\r\n")
-            }
-            if (!hasConnection) {
-                append("Connection: close\r\n")
-            }
-            append("\r\n")
-        }
-        output.write(headerStr.toByteArray(Charsets.ISO_8859_1))
-        if (!headOnly && body.isNotEmpty()) {
-            output.write(body)
-        }
-        output.flush()
-    }
-
-    private fun buildDirectoryListingHtml(decodedPath: String, dir: File): String {
-        val safeTitle = escapeHtml(decodedPath.ifBlank { "/" })
-        val children = dir.listFiles()?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase(Locale.ROOT) })).orEmpty()
-        return buildString {
-            append("<!doctype html><html><head><meta charset='utf-8'><title>Index of $safeTitle</title>")
-            append("<style>body{font-family:sans-serif;padding:24px;background:#0f172a;color:#e2e8f0}a{color:#38bdf8;text-decoration:none}li{margin:6px 0}</style></head>")
-            append("<body><h2>Index of $safeTitle</h2><ul>")
-            if (decodedPath != "/") {
-                append("<li><a href='../'>../</a></li>")
-            }
-            for (child in children) {
-                if (child.name.startsWith(".")) continue
-                val suffix = if (child.isDirectory) "/" else ""
-                val escName = escapeHtml(child.name + suffix)
-                append("<li><a href='$escName'>$escName</a></li>")
-            }
-            append("</ul></body></html>")
-        }
-    }
-
-    private fun escapeHtml(raw: String): String = raw
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace("\"", "&quot;")
-
     private fun appendLog(entry: WebRequestLogEntry) {
         _logs.update { cur ->
             (listOf(entry) + cur).take(MAX_LOG_ENTRIES)
         }
     }
 
-    private fun formatHttpDate(millis: Long): String {
-        val fmt = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US)
-        fmt.timeZone = TimeZone.getTimeZone("GMT")
-        return fmt.format(Date(millis))
-    }
-
-    private fun isAllowedLanOrLoopback(addr: InetAddress?): Boolean {
-        if (addr == null) return false
-        if (addr.isLoopbackAddress || addr.isSiteLocalAddress || addr.isLinkLocalAddress) return true
-        val bytes = addr.address
-        if (bytes.size == 4) {
-            val b0 = bytes[0].toInt() and 0xFF
-            val b1 = bytes[1].toInt() and 0xFF
-            // 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 169.254.0.0/16
-            return b0 == 10 || b0 == 127 ||
-                (b0 == 172 && b1 in 16..31) ||
-                (b0 == 192 && b1 == 168) ||
-                (b0 == 169 && b1 == 254)
-        }
-        return false
-    }
-
-    private fun resolveLanIpv4(): String? {
-        return runCatching {
-            val interfaces = NetworkInterface.getNetworkInterfaces() ?: return null
-            for (iface in interfaces) {
-                if (!iface.isUp || iface.isLoopback) continue
-                val addrs = iface.inetAddresses
-                while (addrs.hasMoreElements()) {
-                    val addr = addrs.nextElement()
-                    if (addr is Inet4Address && !addr.isLoopbackAddress && addr.isSiteLocalAddress) {
-                        return addr.hostAddress
-                    }
-                }
-            }
-            null
-        }.getOrNull()
-    }
-
-    private fun resolveMimeType(fileName: String): String {
-        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        return when (ext) {
-            "html", "htm" -> "text/html; charset=utf-8"
-            "css" -> "text/css; charset=utf-8"
-            "js", "mjs" -> "application/javascript; charset=utf-8"
-            "json" -> "application/json; charset=utf-8"
-            "svg" -> "image/svg+xml"
-            "png" -> "image/png"
-            "jpg", "jpeg" -> "image/jpeg"
-            "gif" -> "image/gif"
-            "webp" -> "image/webp"
-            "ico" -> "image/x-icon"
-            "woff" -> "font/woff"
-            "woff2" -> "font/woff2"
-            "ttf" -> "font/ttf"
-            "otf" -> "font/otf"
-            "pdf" -> "application/pdf"
-            "txt", "log" -> "text/plain; charset=utf-8"
-            "md", "markdown" -> "text/markdown; charset=utf-8"
-            "xml" -> "application/xml; charset=utf-8"
-            "wasm" -> "application/wasm"
-            "csv" -> "text/csv; charset=utf-8"
-            "mp4" -> "video/mp4"
-            "webm" -> "video/webm"
-            "mp3" -> "audio/mpeg"
-            "ogg" -> "audio/ogg"
-            "wav" -> "audio/wav"
-            "zip" -> "application/zip"
-            else -> "application/octet-stream"
-        }
-    }
-
     companion object {
         private const val MAX_CONCURRENT_CONNECTIONS = 24
         private const val MAX_LOG_ENTRIES = 200
+        internal const val MAX_BUFFERED_REQUEST_BODY_BYTES = 16L * 1024L * 1024L
     }
 }

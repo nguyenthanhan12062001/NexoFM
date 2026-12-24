@@ -102,6 +102,10 @@ jobs:
           chmod +x gradlew
           ./gradlew validateVersionHistory -PstrictGitHistory=true --no-daemon
 
+      - name: Run unit, Robolectric & architecture tests
+        run: |
+          ./gradlew :core:test :orchestrator:test :native:testDebugUnitTest :index:testDebugUnitTest :fileaccess:testDebugUnitTest :benchmark:testDebugUnitTest :app:testDebugUnitTest verifyModuleArchitecture --no-daemon
+
       - name: Decode release keystore
         if: inputs.sign_release
         uses: ./.github/actions/decode-release-keystore

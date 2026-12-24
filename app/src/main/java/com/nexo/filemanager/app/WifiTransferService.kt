@@ -90,6 +90,16 @@ class WifiTransferService : Service() {
         }
     }
 
+    override fun onTimeout(startId: Int) {
+        server.stop()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        onTimeout(startId)
+    }
+
     override fun onDestroy() {
         server.stop()
         super.onDestroy()

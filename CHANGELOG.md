@@ -22,7 +22,11 @@ _Tự động tổng hợp từ `version.json` và lịch sử Git. Kênh `stabl
 - **Kênh:** `stable` · **Tag:** `v3.1.4`
 - Fix stuck spinner on runUiCritical TimeoutCancellationException, fix Baseline Profile package prefix to com/nexo/filemanager/app, upgrade FileOperationsExecutor copy (512 KB buffer, concurrent small files, byte/speed progress, mid-file pause/cancel + partial cleanup), and isolate background SQLite WAL read connection + debounce Home refresh.
 
-## 3.1.5 (Code: 31500) — 2026-12-22
-- **Kênh:** `stable` · **Tag:** `v3.1.5`
-- Hidden Developer Console (7 taps on About version) with aShell-inspired Terminal (Shizuku ParcelFileDescriptor pipe streaming + app sandbox fallback, presets, bookmarks, history, macros, search/highlight, export .txt, destructive command warning), live Logcat viewer, Native & SQLite Inspector (VACUUM + Rebuild FTS5), Feature Flags reset, relocated custom font import (Font Size kept in Interface), unlockable Hacker Theme (Green/Amber/Cyan + blinking cursor), and dynamic Terminal launcher shortcut.
+## 3.1.6 (Code: 31600) — 2026-12-22
+- **Kênh:** `stable` · **Tag:** `v3.1.6`
+- Per-app Logcat capture in Developer Console Terminal with app picker, recent app memory, dump/continuous modes, logcat -c buffer clearing, zero-OOM direct .txt file export with quick Open & Share snackbar/banner actions.
+
+## 3.1.7 (Code: 31700) — 2026-12-23
+- **Kênh:** `stable` · **Tag:** `v3.1.7`
+- Chunked directory scanning for very large folders; completed 3-phase modular refactoring across ViewModel coordinators, Compose UI screens, Archive/Wi-Fi/WebServer engines, SQLite index DAOs, and NativeCore Kotlin fallbacks.
 

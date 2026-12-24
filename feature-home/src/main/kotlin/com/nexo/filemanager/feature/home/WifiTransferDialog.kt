@@ -99,6 +99,13 @@ fun WifiTransferDialog(
                                     onCopy = { onCopyUrl(status.ftpUrl) },
                                 )
                             }
+                            if (status.pinRequired.isNotBlank()) {
+                                WifiUrlRow(
+                                    label = stringResource(R.string.wifi_active_pin),
+                                    url = status.pinRequired,
+                                    onCopy = { onCopyUrl(status.pinRequired) },
+                                )
+                            }
                         }
                     }
                 } else {

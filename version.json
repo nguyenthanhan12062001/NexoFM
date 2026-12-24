@@ -3,34 +3,50 @@
   "repository": "nguyenthanhan12062001/NexoFM",
   "defaultChannel": "stable",
   "stable": {
-    "versionName": "3.1.6",
-    "versionCode": 31600,
+    "versionName": "3.1.7",
+    "versionCode": 31700,
     "minimumSupportedVersionCode": 10000,
-    "releaseDate": "2026-12-22",
-    "tag": "v3.1.6",
+    "releaseDate": "2026-12-23",
+    "tag": "v3.1.7",
     "status": "released",
-    "apkName": "nexo-file-stable-3.1.6.apk",
+    "apkName": "nexo-file-stable-3.1.7.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Phiên bản 3.1.6: Bổ sung tính năng Logcat từng ứng dụng trong Developer Console Terminal (chọn app từ danh sách cài đặt, ghim app gần đây, lấy toàn bộ hoặc bắt liên tục, xóa buffer cũ logcat -c, xuất file .txt trực tiếp không OOM kèm thanh thông báo mở/chia sẻ nhanh); nâng cấp bộ lọc app và tương thích Android 10+ UID logcat.",
-      "en": "Release 3.1.6: Add per-app Logcat capture in Developer Console Terminal (installed app picker with recent memory, dump or continuous streaming, clear logcat -c buffer, zero-OOM direct .txt file streaming with quick Open/Share snackbar actions), enhanced package filtering, and Android 10+ UID logcat support."
+      "vi": "Phiên bản 3.1.7: Hỗ trợ quét thư mục lớn không giới hạn kích thước bộ đệm khi mở thư mục (Native chunk streaming); tái cấu trúc toàn diện mã nguồn theo 3 giai đoạn (Coordinator, Compose UI, Engine/DAO và tách fallback Kotlin của NativeCore) giúp tăng độ ổn định và dễ bảo trì.",
+      "en": "Release 3.1.7: Streaming chunked directory scanning for very large folders without fixed single-buffer limits; 3-phase modular refactoring across ViewModel coordinators, Compose UI screens, and Engine/DAO/NativeCore fallback layers for improved stability and maintainability."
     }
   },
   "beta": {
-    "versionName": "3.2.6-beta.1",
-    "versionCode": 32601,
+    "versionName": "3.2.7-beta.1",
+    "versionCode": 32701,
     "minimumSupportedVersionCode": 10000,
-    "releaseDate": "2026-12-22",
-    "tag": "v3.2.6-beta.1",
+    "releaseDate": "2026-12-23",
+    "tag": "v3.2.7-beta.1",
     "status": "prerelease",
-    "apkName": "nexo-file-beta-3.2.6-beta.1.apk",
+    "apkName": "nexo-file-beta-3.2.7-beta.1.apk",
     "sha256": "",
     "releaseNotes": {
-      "vi": "Bản thử nghiệm 3.2.6-beta.1: Đồng bộ kênh beta với 3.1.6 — thêm tính năng Logcat riêng từng ứng dụng trong Developer Console Terminal với chế độ bắt liên tục, lọc app thông minh, xóa buffer và xuất file .txt có thông báo mở/chia sẻ trực tiếp.",
-      "en": "Beta 3.2.6-beta.1: Syncing beta channel with 3.1.6 — per-app Logcat capture in Developer Console Terminal with continuous streaming, smart app picker, buffer clearing, and direct .txt file export with quick Open/Share actions."
+      "vi": "Bản thử nghiệm 3.2.7-beta.1: Đồng bộ kênh beta với 3.1.7 — quét thư mục lớn theo chunk và hoàn tất tái cấu trúc 3 giai đoạn trên tầng ViewModel, UI Compose, Engine, SQLite DAO và NativeCore.",
+      "en": "Beta 3.2.7-beta.1: Syncing beta channel with 3.1.7 — chunked directory scanning for large folders and completed 3-phase modular refactoring across ViewModel, Compose UI, Engine, SQLite DAO, and NativeCore fallback layers."
     }
   },
   "history": [
+    {
+      "channel": "stable",
+      "versionName": "3.1.7",
+      "versionCode": 31700,
+      "releaseDate": "2026-12-23",
+      "tag": "v3.1.7",
+      "notes": "Chunked directory scanning for very large folders; completed 3-phase modular refactoring across ViewModel coordinators, Compose UI screens, Archive/Wi-Fi/WebServer engines, SQLite index DAOs, and NativeCore Kotlin fallbacks."
+    },
+    {
+      "channel": "beta",
+      "versionName": "3.2.7-beta.1",
+      "versionCode": 32701,
+      "releaseDate": "2026-12-23",
+      "tag": "v3.2.7-beta.1",
+      "notes": "Beta 3.2.7-beta.1 syncing beta channel with 3.1.7: chunked directory scanning and 3-phase modular refactoring across ViewModel, Compose UI, engines, SQLite DAOs, and NativeCore fallbacks."
+    },
     {
       "channel": "stable",
       "versionName": "3.1.6",

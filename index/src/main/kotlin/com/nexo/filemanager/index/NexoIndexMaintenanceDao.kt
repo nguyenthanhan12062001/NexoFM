@@ -207,7 +207,7 @@ internal object NexoIndexMaintenanceDao {
         return list
     }
 
-    fun deleteExpiredTrash(conn: SQLiteConnection, cutoffMillis: Long): List<TrashEntry> {
+    fun getExpiredTrashEntries(conn: SQLiteConnection, cutoffMillis: Long): List<TrashEntry> {
         val expired = mutableListOf<TrashEntry>()
         conn.prepare(
             "SELECT id, original_path, trash_path, name, size, deleted_at, is_dir FROM trash WHERE deleted_at < ?;"
@@ -227,11 +227,24 @@ internal object NexoIndexMaintenanceDao {
                 )
             }
         }
-        if (expired.isNotEmpty()) {
-            conn.prepare("DELETE FROM trash WHERE deleted_at < ?;").use { stmt ->
-                stmt.bindLong(1, cutoffMillis)
+        return expired
+    }
+
+    fun deleteTrashRowsByIds(conn: SQLiteConnection, ids: List<Long>) {
+        if (ids.isEmpty()) return
+        for (chunk in ids.chunked(200)) {
+            val placeholders = chunk.joinToString(",") { "?" }
+            conn.prepare("DELETE FROM trash WHERE id IN ($placeholders);").use { stmt ->
+                chunk.forEachIndexed { idx, id -> stmt.bindLong(idx + 1, id) }
                 stmt.step()
             }
+        }
+    }
+
+    fun deleteExpiredTrash(conn: SQLiteConnection, cutoffMillis: Long): List<TrashEntry> {
+        val expired = getExpiredTrashEntries(conn, cutoffMillis)
+        if (expired.isNotEmpty()) {
+            deleteTrashRowsByIds(conn, expired.map { it.id })
         }
         return expired
     }

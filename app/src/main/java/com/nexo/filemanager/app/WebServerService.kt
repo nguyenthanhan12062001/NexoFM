@@ -93,6 +93,23 @@ class WebServerService : Service() {
         }
     }
 
+    override fun onTimeout(startId: Int) {
+        startJob?.cancel()
+        NexoPreferencesRepository(applicationContext).setWebServerRunningSync(false)
+        val eng = engineInstance
+        if (eng != null) {
+            CoroutineScope(Dispatchers.IO).launch {
+                eng.stop()
+            }
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        onTimeout(startId)
+    }
+
     override fun onDestroy() {
         startJob?.cancel()
         val eng = engineInstance

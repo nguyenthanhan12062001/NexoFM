@@ -1,6 +1,8 @@
 package com.nexo.filemanager.feature.browse
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,10 +11,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
@@ -20,7 +23,6 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FolderZip
@@ -34,21 +36,9 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tab
 import androidx.compose.material.icons.rounded.Unarchive
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
-import com.nexo.filemanager.designsystem.components.nexoTagColor
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,22 +46,22 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.nexo.filemanager.core.format.ByteSizeFormatter
@@ -79,6 +69,7 @@ import com.nexo.filemanager.core.model.FileCategory
 import com.nexo.filemanager.core.model.FileEntry
 import com.nexo.filemanager.designsystem.R
 import com.nexo.filemanager.designsystem.components.NexoFileBadgeIcon
+import com.nexo.filemanager.designsystem.components.nexoTagColor
 import com.nexo.filemanager.designsystem.theme.JetBrainsMono
 import com.nexo.filemanager.designsystem.theme.LocalNexoSurfaces
 import java.io.File
@@ -183,7 +174,7 @@ internal fun PreviewPanelContent(
     }
 }
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EntryContextMenuSheet(
     entry: FileEntry,
@@ -466,7 +457,7 @@ private fun Modifier.clickableRow(onClick: () -> Unit): Modifier =
 
 @Composable
 private fun ContextQuickActionPill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -475,7 +466,7 @@ private fun ContextQuickActionPill(
 ) {
     Surface(
         onClick = onClick,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(12.dp),
         color = containerColor,
         modifier = modifier.minimumInteractiveComponentSize(),
     ) {
@@ -495,246 +486,10 @@ private fun ContextQuickActionPill(
                 style = MaterialTheme.typography.labelSmall,
                 color = tint,
                 maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
-}
-
-@Composable
-fun TextPromptDialog(
-    title: String,
-    initialValue: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
-) {
-    BackHandler(onBack = onDismiss)
-    var value by remember(initialValue) { mutableStateOf(initialValue) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(
-                value = value,
-                onValueChange = { value = it },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = {
-            Button(onClick = { onConfirm(value) }) {
-                Text(stringResource(R.string.action_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    )
-}
-
-@Composable
-internal fun CompressDialog(
-    initialName: String,
-    destinationDir: String,
-    onDismiss: () -> Unit,
-    onConfirm: (name: String, format: String, destDir: String, password: String?) -> Unit,
-) {
-    BackHandler(onBack = onDismiss)
-    var name by remember(initialName) { mutableStateOf(initialName) }
-    var selectedFormat by remember { mutableStateOf("ZIP") }
-    var destDir by remember(destinationDir) { mutableStateOf(destinationDir) }
-    var password by remember { mutableStateOf("") }
-    var pwdVisible by remember { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.dialog_compress_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.dialog_compress_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    text = stringResource(R.string.dialog_compress_format),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf("ZIP", "7Z", "TAR", "TAR.GZ").forEach { fmt ->
-                        FilterChip(
-                            selected = selectedFormat == fmt,
-                            onClick = { selectedFormat = fmt },
-                            label = { Text(fmt, style = MaterialTheme.typography.labelSmall) },
-                        )
-                    }
-                }
-                if (selectedFormat == "ZIP") {
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        label = { Text(stringResource(R.string.archive_password_optional)) },
-                        singleLine = true,
-                        visualTransformation = if (pwdVisible) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                        trailingIcon = {
-                            IconButton(onClick = { pwdVisible = !pwdVisible }) {
-                                Icon(
-                                    if (pwdVisible) androidx.compose.material.icons.Icons.Rounded.VisibilityOff
-                                    else androidx.compose.material.icons.Icons.Rounded.Visibility,
-                                    contentDescription = null,
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                OutlinedTextField(
-                    value = destDir,
-                    onValueChange = { destDir = it },
-                    label = { Text(stringResource(R.string.dialog_compress_dest)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (name.isNotBlank()) {
-                        val ext = selectedFormat.lowercase()
-                        val finalName = if (name.endsWith(".$ext", ignoreCase = true)) name else "$name.$ext"
-                        onConfirm(
-                            finalName,
-                            selectedFormat,
-                            destDir.trim(),
-                            password.takeIf { it.isNotBlank() && selectedFormat == "ZIP" },
-                        )
-                    }
-                }
-            ) {
-                Text(stringResource(R.string.action_compress))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    )
-}
-
-@Composable
-fun ArchivePasswordPromptDialog(
-    archiveName: String,
-    onDismiss: () -> Unit,
-    onSubmit: (String) -> Unit,
-) {
-    BackHandler(onBack = onDismiss)
-    var pwd by remember { mutableStateOf("") }
-    var pwdVisible by remember { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.archive_password_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "$archiveName · ${stringResource(R.string.archive_password_required_msg)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = pwd,
-                    onValueChange = { pwd = it },
-                    label = { Text(stringResource(R.string.archive_password_hint)) },
-                    singleLine = true,
-                    visualTransformation = if (pwdVisible) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                    trailingIcon = {
-                        IconButton(onClick = { pwdVisible = !pwdVisible }) {
-                            Icon(
-                                if (pwdVisible) androidx.compose.material.icons.Icons.Rounded.VisibilityOff
-                                else androidx.compose.material.icons.Icons.Rounded.Visibility,
-                                contentDescription = null,
-                            )
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            Button(onClick = { if (pwd.isNotEmpty()) onSubmit(pwd) }) {
-                Text(stringResource(R.string.viewer_unlock))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    )
-}
-
-@Composable
-fun ExtractActionDialog(
-    archiveEntry: FileEntry,
-    isApkPackage: Boolean = archiveEntry.extension.lowercase() in setOf("apk", "apks", "xapk"),
-    onInstallApk: (() -> Unit)? = null,
-    onDismiss: () -> Unit,
-    onExtractHere: () -> Unit,
-    onExtractTo: () -> Unit,
-    onBrowseContents: () -> Unit,
-) {
-    BackHandler(onBack = onDismiss)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(archiveEntry.name) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (isApkPackage && onInstallApk != null) {
-                    ListItem(
-                        headlineContent = { Text(stringResource(R.string.apk_install_open)) },
-                        leadingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                        modifier = Modifier.clickable { onDismiss(); onInstallApk() },
-                    )
-                }
-                ListItem(
-                    headlineContent = {
-                        Text(
-                            if (isApkPackage) stringResource(R.string.apk_view_as_zip)
-                            else stringResource(R.string.dialog_browse_contents)
-                        )
-                    },
-                    leadingContent = { Icon(Icons.Rounded.FolderZip, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                    modifier = Modifier.clickable { onDismiss(); onBrowseContents() },
-                )
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.dialog_extract_here)) },
-                    leadingContent = { Icon(Icons.Rounded.Unarchive, contentDescription = null) },
-                    modifier = Modifier.clickable { onDismiss(); onExtractHere() },
-                )
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.dialog_extract_to)) },
-                    leadingContent = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
-                    modifier = Modifier.clickable { onDismiss(); onExtractTo() },
-                )
-            }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    )
 }
 
 @Composable
@@ -810,120 +565,6 @@ internal fun ColorTagPickerDialog(
 }
 
 @Composable
-internal fun ConflictResolutionDialog(
-    targetFileName: String,
-    onDismiss: () -> Unit,
-    onResolve: (resolution: com.nexo.filemanager.orchestrator.FileErrorResolution, applyToAll: Boolean) -> Unit,
-) {
-    BackHandler(onBack = onDismiss)
-    var applyToAll by remember { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.conflict_title))
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = stringResource(R.string.conflict_message, targetFileName),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { applyToAll = !applyToAll },
-                ) {
-                    Checkbox(checked = applyToAll, onCheckedChange = { applyToAll = it })
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.conflict_apply_all), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = {
-                    onResolve(com.nexo.filemanager.orchestrator.FileErrorResolution.KEEP_BOTH, applyToAll)
-                }) {
-                    Text(stringResource(R.string.conflict_keep_both))
-                }
-                Button(onClick = {
-                    onResolve(com.nexo.filemanager.orchestrator.FileErrorResolution.OVERWRITE, applyToAll)
-                }) {
-                    Text(stringResource(R.string.conflict_overwrite))
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = {
-                onResolve(com.nexo.filemanager.orchestrator.FileErrorResolution.SKIP, applyToAll)
-            }) {
-                Text(stringResource(R.string.conflict_skip))
-            }
-        },
-    )
-}
-
-@Composable
-internal fun InteractivePasteDialog(
-    count: Int,
-    isMove: Boolean,
-    sourceDir: String,
-    destinationDir: String,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    BackHandler(onBack = onDismiss)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(
-                    if (isMove) R.string.paste_confirm_move_title else R.string.paste_confirm_copy_title
-                )
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(
-                        if (isMove) R.string.paste_confirm_move_desc else R.string.paste_confirm_copy_desc,
-                        count,
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    text = stringResource(R.string.paste_source_dir, sourceDir),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = stringResource(R.string.paste_dest_dir, destinationDir),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        },
-        confirmButton = {
-            Button(onClick = { onDismiss(); onConfirm() }) {
-                Text(stringResource(R.string.action_paste))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    )
-}
-
-
-@Composable
 internal fun PropertiesDialog(
     target: FileEntry,
     onDismiss: () -> Unit,
@@ -956,58 +597,6 @@ internal fun PropertiesDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.action_close))
-            }
-        },
-    )
-}
-
-@Composable
-fun DestinationPickerDialog(
-    title: String,
-    currentPath: String,
-    recentDestinations: List<String>,
-    onDismiss: () -> Unit,
-    onBrowseAndPaste: () -> Unit,
-    onSelectDestination: (String) -> Unit,
-) {
-    BackHandler(onBack = onDismiss)
-    var customDest by remember(currentPath) { mutableStateOf(currentPath) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = customDest,
-                    onValueChange = { customDest = it },
-                    label = { Text(stringResource(R.string.dialog_compress_dest)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                recentDestinations.take(4).forEach { dest ->
-                    AssistChip(
-                        onClick = { customDest = dest },
-                        label = { Text(dest, maxLines = 1) },
-                    )
-                }
-                TextButton(
-                    onClick = {
-                        onDismiss()
-                        onBrowseAndPaste()
-                    },
-                ) {
-                    Text(stringResource(R.string.browse_paste_here))
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = { onSelectDestination(customDest.trim()) }) {
-                Text(stringResource(R.string.action_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
             }
         },
     )

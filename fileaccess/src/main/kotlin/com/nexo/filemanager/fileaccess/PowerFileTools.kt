@@ -282,12 +282,10 @@ class PowerFileTools(
         val sorted = entries.sortedBy { it.name.lowercase(Locale.ROOT) }
         val proposedNames = mutableSetOf<String>()
         return sorted.mapIndexed { idx, entry ->
-            val baseName = if (entry.isDirectory || entry.extension.isEmpty()) {
-                entry.name
-            } else {
-                entry.name.substringBeforeLast('.')
-            }
-            val extSuffix = if (!entry.isDirectory && entry.extension.isNotEmpty()) ".${entry.extension}" else ""
+            val lastDot = entry.name.lastIndexOf('.')
+            val hasExtension = !entry.isDirectory && lastDot > 0 && lastDot < entry.name.length - 1
+            val baseName = if (hasExtension) entry.name.substring(0, lastDot) else entry.name
+            val extSuffix = if (hasExtension) entry.name.substring(lastDot) else ""
 
             val renamedBase = when (mode) {
                 BatchRenameMode.PREFIX_SUFFIX -> "${paramA}${baseName}${paramB}"
@@ -307,7 +305,11 @@ class PowerFileTools(
             }
             val finalName = (renamedBase.trim().ifEmpty { baseName }) + extSuffix
             val dup = !proposedNames.add(finalName.lowercase(Locale.ROOT))
-            val existsOnDisk = finalName != entry.name && File(entry.parentPath, finalName).exists()
+            val candidateFile = File(entry.parentPath, finalName)
+            val isCaseOnlySelfRename = finalName != entry.name &&
+                finalName.equals(entry.name, ignoreCase = true) &&
+                runCatching { candidateFile.canonicalFile == File(entry.path).canonicalFile }.getOrDefault(false)
+            val existsOnDisk = finalName != entry.name && candidateFile.exists() && !isCaseOnlySelfRename
             BatchRenamePreviewItem(
                 entry = entry,
                 newName = finalName,

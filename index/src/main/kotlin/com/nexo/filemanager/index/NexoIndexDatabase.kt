@@ -15,7 +15,6 @@ import com.nexo.filemanager.core.search.ParsedSearchQuery
 import com.nexo.filemanager.core.search.SearchScope
 import com.nexo.filemanager.index.NexoIndexSchemaManager.DEFAULT_MIME
 import com.nexo.filemanager.index.NexoIndexSchemaManager.SCHEMA_VERSION
-import com.nexo.filemanager.index.NexoIndexSchemaManager.categoryToId
 import com.nexo.filemanager.index.NexoIndexSchemaManager.cleanDirPath
 import com.nexo.filemanager.index.NexoIndexSchemaManager.configureConnectionPragmas
 import com.nexo.filemanager.index.NexoIndexSchemaManager.createAuxiliaryTables
@@ -34,13 +33,11 @@ import com.nexo.filemanager.index.NexoIndexSchemaManager.migrateV2ToV3Locked
 import com.nexo.filemanager.index.NexoIndexSchemaManager.purgeNoiseAndThumbArtifactsLocked
 import com.nexo.filemanager.index.NexoIndexSchemaManager.rescueUserDataBeforeRebuild
 import com.nexo.filemanager.index.NexoIndexSchemaManager.restoreRescuedUserData
-import com.nexo.filemanager.index.NexoIndexSchemaManager.splitEntryPath
 import com.nexo.filemanager.index.NexoIndexSchemaManager.tableExists
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.Closeable
 import java.io.File
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 data class DirectoryKeysetCursor(
@@ -482,7 +479,7 @@ class NexoIndexDatabase(
         try {
             try {
                 createSecondaryIndexes(connection)
-                syncOpenStatsIntoEntriesLocked()
+                NexoIndexStatsDao.syncOpenStatsIntoEntries(connection, dirPathToId)
                 if (fts5Available) {
                     if (rebuildFts) {
                         val rebuildOk = runCatching {
@@ -501,13 +498,7 @@ class NexoIndexDatabase(
                     "INSERT INTO index_state(key, value) VALUES ('bulk_in_progress', '0') ON CONFLICT(key) DO UPDATE SET value = '0';"
                 )
                 runCatching {
-                    connection.execSQL(
-                        """
-                        DELETE FROM dirs
-                        WHERE mtime = 0
-                          AND id NOT IN (SELECT DISTINCT dir_id FROM entries);
-                        """.trimIndent()
-                    )
+                    NexoIndexCleanupDao.purgeOrphanDirs(connection)
                     reloadLookupCachesLocked()
                 }
                 compactDatabaseLocked(forceVacuum = false)
@@ -523,55 +514,17 @@ class NexoIndexDatabase(
         }
     }
 
-    private fun syncOpenStatsIntoEntriesLocked() {
-        runCatching {
-            val stats = mutableListOf<Triple<String, Int, Long>>()
-            connection.prepare("SELECT path, open_count, last_opened_at FROM open_stats WHERE open_count > 0;").use { stmt ->
-                while (stmt.step()) {
-                    stats.add(Triple(stmt.getText(0), stmt.getLong(1).toInt(), stmt.getLong(2)))
-                }
-            }
-            if (stats.isEmpty()) return
-            connection.prepare(
-                "UPDATE entries SET open_count = ?, last_opened_at = ? WHERE dir_id = ? AND name = ?;"
-            ).use { upd ->
-                for ((fullPath, count, lastOpened) in stats) {
-                    val (parent, name) = splitEntryPath(fullPath)
-                    val dirId = dirPathToId[parent] ?: continue
-                    upd.bindLong(1, count.toLong())
-                    upd.bindLong(2, lastOpened)
-                    upd.bindLong(3, dirId)
-                    upd.bindText(4, name)
-                    upd.step()
-                    upd.reset()
-                }
-            }
-        }
-    }
-
     suspend fun getAllDirMtimes(volumeId: String? = null): Map<String, Long> = withReadRecovery { conn ->
-        val result = HashMap<String, Long>(1024)
-        val sql = if (volumeId != null) {
-            "SELECT path, mtime FROM dirs WHERE volume_id = ? AND mtime > 0;"
-        } else {
-            "SELECT path, mtime FROM dirs WHERE mtime > 0;"
-        }
-        conn.prepare(sql).use { stmt ->
-            if (volumeId != null) stmt.bindText(1, volumeId)
-            while (stmt.step()) {
-                result[stmt.getText(0)] = stmt.getLong(1)
-            }
-        }
-        result
+        NexoIndexStatsDao.getAllDirMtimes(conn, volumeId)
     }
 
     suspend fun replaceDirectoryEntries(parentPath: String, entries: List<FileEntry>) = withWriteRecovery { conn ->
         conn.execSQL("BEGIN IMMEDIATE;")
         try {
             val currentPaths = entries.mapTo(HashSet(entries.size * 2 + 1)) { it.path }
-            pruneMissingDirectoryEntriesInternal(listOf(parentPath to currentPaths))
+            NexoIndexStatsDao.pruneMissingDirectoryEntries(conn, listOf(parentPath to currentPaths), dirPathToId)
             if (entries.isNotEmpty()) {
-                upsertEntriesInternal(entries)
+                NexoIndexStatsDao.upsertEntries(conn, entries, inMemoryTags, ::ensureDirIdLocked, ::ensureMimeIdLocked)
             }
             conn.execSQL("COMMIT;")
         } catch (t: Throwable) {
@@ -581,59 +534,14 @@ class NexoIndexDatabase(
     }
 
     suspend fun deleteEntriesByPaths(paths: List<String>) = withWriteRecovery { conn ->
-        if (paths.isEmpty()) return@withWriteRecovery
-        conn.execSQL("BEGIN IMMEDIATE;")
-        try {
-            for (rawPath in paths) {
-                val clean = cleanDirPath(rawPath)
-                val childPattern = if (clean == "/") "/%" else "$clean/%"
-                val (parentPath, entryName) = splitEntryPath(clean)
-
-                val exactDirId = dirPathToId[parentPath]
-                    ?: conn.prepare("SELECT id FROM dirs WHERE path = ?;").use { stmt ->
-                        stmt.bindText(1, parentPath)
-                        if (stmt.step()) stmt.getLong(0) else null
-                    }
-                if (exactDirId != null) {
-                    conn.prepare("DELETE FROM entries WHERE dir_id = ? AND name = ?;").use { stmt ->
-                        stmt.bindLong(1, exactDirId)
-                        stmt.bindText(2, entryName)
-                        stmt.step()
-                    }
-                }
-
-                conn.prepare(
-                    "DELETE FROM entries WHERE dir_id IN (SELECT id FROM dirs WHERE path = ? OR path LIKE ?);"
-                ).use { stmt ->
-                    stmt.bindText(1, clean)
-                    stmt.bindText(2, childPattern)
-                    stmt.step()
-                }
-                conn.prepare("DELETE FROM dirs WHERE path = ? OR path LIKE ?;").use { stmt ->
-                    stmt.bindText(1, clean)
-                    stmt.bindText(2, childPattern)
-                    stmt.step()
-                }
-                conn.prepare("DELETE FROM open_stats WHERE path = ? OR path LIKE ?;").use { stmt ->
-                    stmt.bindText(1, clean)
-                    stmt.bindText(2, childPattern)
-                    stmt.step()
-                }
-
-                dirPathToId.keys.removeIf { it == clean || it.startsWith("$clean/") }
-            }
-            conn.execSQL("COMMIT;")
-        } catch (t: Throwable) {
-            runCatching { conn.execSQL("ROLLBACK;") }
-            throw t
-        }
+        NexoIndexStatsDao.deleteEntriesByPaths(conn, paths, dirPathToId)
     }
 
     suspend fun upsertEntriesBatch(entries: List<FileEntry>) = withWriteRecovery { conn ->
         if (entries.isEmpty()) return@withWriteRecovery
         conn.execSQL("BEGIN IMMEDIATE;")
         try {
-            upsertEntriesInternal(entries)
+            NexoIndexStatsDao.upsertEntries(conn, entries, inMemoryTags, ::ensureDirIdLocked, ::ensureMimeIdLocked)
             conn.execSQL("COMMIT;")
         } catch (t: Throwable) {
             runCatching { conn.execSQL("ROLLBACK;") }
@@ -654,13 +562,13 @@ class NexoIndexDatabase(
         conn.execSQL("BEGIN IMMEDIATE;")
         try {
             if (pruneDirs.isNotEmpty()) {
-                pruneMissingDirectoryEntriesInternal(pruneDirs)
+                NexoIndexStatsDao.pruneMissingDirectoryEntries(conn, pruneDirs, dirPathToId)
             }
             if (entries.isNotEmpty()) {
-                upsertEntriesInternal(entries)
+                NexoIndexStatsDao.upsertEntries(conn, entries, inMemoryTags, ::ensureDirIdLocked, ::ensureMimeIdLocked)
             }
             if (dirMtimes.isNotEmpty()) {
-                upsertDirMtimesInternal(dirMtimes, volumeId)
+                NexoIndexStatsDao.upsertDirMtimes(conn, dirMtimes, volumeId, dirPathToId)
             }
             if (checkpointDir != null) {
                 conn.prepare(
@@ -674,125 +582,6 @@ class NexoIndexDatabase(
         } catch (t: Throwable) {
             runCatching { conn.execSQL("ROLLBACK;") }
             throw t
-        }
-    }
-
-    private fun pruneMissingDirectoryEntriesInternal(pruneDirs: List<Pair<String, Set<String>>>) {
-        val selDirSql = "SELECT id FROM dirs WHERE path = ?;"
-        val selectSql = "SELECT id, name FROM entries WHERE dir_id = ? AND is_trashed = 0;"
-        val deleteSql = "DELETE FROM entries WHERE id = ?;"
-        connection.prepare(selDirSql).use { selDirStmt ->
-            connection.prepare(selectSql).use { selStmt ->
-                connection.prepare(deleteSql).use { delStmt ->
-                    for ((rawParentPath, currentChildPaths) in pruneDirs) {
-                        val cleanParent = cleanDirPath(rawParentPath)
-                        val dirId = dirPathToId[cleanParent] ?: run {
-                            selDirStmt.bindText(1, cleanParent)
-                            val foundId = if (selDirStmt.step()) selDirStmt.getLong(0) else null
-                            selDirStmt.reset()
-                            if (foundId != null) dirPathToId[cleanParent] = foundId
-                            foundId
-                        } ?: continue
-
-                        val staleIds = mutableListOf<Long>()
-                        selStmt.bindLong(1, dirId)
-                        while (selStmt.step()) {
-                            val rowId = selStmt.getLong(0)
-                            val childName = selStmt.getText(1)
-                            val existingPath = if (cleanParent == "/") "/$childName" else "$cleanParent/$childName"
-                            if (existingPath !in currentChildPaths) {
-                                staleIds.add(rowId)
-                            }
-                        }
-                        selStmt.reset()
-
-                        for (staleId in staleIds) {
-                            delStmt.bindLong(1, staleId)
-                            delStmt.step()
-                            delStmt.reset()
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun upsertDirMtimesInternal(dirMtimes: List<Pair<String, Long>>, volumeId: String) {
-        val sql = """
-            INSERT INTO dirs(parent_id, volume_id, name, path, mtime)
-            VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT(path) DO UPDATE SET
-                mtime = excluded.mtime,
-                volume_id = excluded.volume_id
-            WHERE excluded.mtime != dirs.mtime;
-        """.trimIndent()
-        connection.prepare(sql).use { stmt ->
-            for ((rawPath, mtime) in dirMtimes) {
-                if (mtime <= 0L) continue
-                val cleanPath = cleanDirPath(rawPath)
-                val parentClean = dirParentPathOrNull(cleanPath)
-                val parentId = if (parentClean != null) dirPathToId[parentClean] else null
-                if (parentId != null) stmt.bindLong(1, parentId) else stmt.bindNull(1)
-                stmt.bindText(2, volumeId)
-                stmt.bindText(3, dirBaseName(cleanPath))
-                stmt.bindText(4, cleanPath)
-                stmt.bindLong(5, mtime)
-                stmt.step()
-                stmt.reset()
-            }
-        }
-    }
-
-    private fun upsertEntriesInternal(entries: List<FileEntry>) {
-        val sql = """
-            INSERT INTO entries (
-                dir_id, volume_id, name, name_lower, ext, size, mtime,
-                is_dir, is_hidden, category_id, mime_id, is_saf, is_cloud, is_trashed,
-                open_count, last_opened_at, tag_color
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?)
-            ON CONFLICT(dir_id, name) DO UPDATE SET
-                volume_id = excluded.volume_id,
-                name_lower = excluded.name_lower,
-                ext = excluded.ext,
-                size = excluded.size,
-                mtime = excluded.mtime,
-                is_dir = excluded.is_dir,
-                is_hidden = excluded.is_hidden,
-                category_id = excluded.category_id,
-                mime_id = excluded.mime_id,
-                is_saf = excluded.is_saf,
-                is_cloud = excluded.is_cloud,
-                is_trashed = 0
-            WHERE excluded.mtime != entries.mtime
-               OR excluded.size != entries.size
-               OR excluded.is_dir != entries.is_dir
-               OR excluded.is_hidden != entries.is_hidden
-               OR entries.is_trashed != 0;
-        """.trimIndent()
-
-        connection.prepare(sql).use { stmt ->
-            for (e in entries) {
-                val dirId = ensureDirIdLocked(e.parentPath, e.volumeId)
-                val mimeId = ensureMimeIdLocked(e.mimeType)
-                val resolvedTag = inMemoryTags[e.path] ?: e.tagColor
-                stmt.bindLong(1, dirId)
-                stmt.bindText(2, e.volumeId)
-                stmt.bindText(3, e.name)
-                stmt.bindText(4, e.name.lowercase(Locale.ROOT))
-                stmt.bindText(5, e.extension)
-                stmt.bindLong(6, e.sizeBytes)
-                stmt.bindLong(7, e.modifiedAtMillis)
-                stmt.bindLong(8, if (e.isDirectory) 1L else 0L)
-                stmt.bindLong(9, if (e.isHidden) 1L else 0L)
-                stmt.bindLong(10, categoryToId(e.category).toLong())
-                stmt.bindLong(11, mimeId)
-                stmt.bindLong(12, if (e.isSafUri) 1L else 0L)
-                stmt.bindLong(13, if (e.isCloudOnly) 1L else 0L)
-                stmt.bindLong(14, e.openCount.toLong())
-                stmt.bindLong(15, resolvedTag.toLong())
-                stmt.step()
-                stmt.reset()
-            }
         }
     }
 
@@ -867,98 +656,11 @@ class NexoIndexDatabase(
     }
 
     suspend fun recordOpenStat(path: String, timestampMillis: Long = System.currentTimeMillis()) = withWriteRecovery { conn ->
-        val clean = cleanDirPath(path)
-        val (parentPath, entryName) = splitEntryPath(clean)
-        conn.execSQL("BEGIN IMMEDIATE;")
-        try {
-            conn.prepare(
-                """
-                INSERT INTO open_stats(path, open_count, last_opened_at)
-                VALUES (?, 1, ?)
-                ON CONFLICT(path) DO UPDATE SET
-                    open_count = open_count + 1,
-                    last_opened_at = excluded.last_opened_at;
-                """.trimIndent()
-            ).use { stmt ->
-                stmt.bindText(1, clean)
-                stmt.bindLong(2, timestampMillis)
-                stmt.step()
-            }
-            val dirId = dirPathToId[parentPath]
-                ?: conn.prepare("SELECT id FROM dirs WHERE path = ?;").use { stmt ->
-                    stmt.bindText(1, parentPath)
-                    if (stmt.step()) stmt.getLong(0) else null
-                }
-            if (dirId != null) {
-                conn.prepare(
-                    "UPDATE entries SET open_count = open_count + 1, last_opened_at = ? WHERE dir_id = ? AND name = ?;"
-                ).use { stmt ->
-                    stmt.bindLong(1, timestampMillis)
-                    stmt.bindLong(2, dirId)
-                    stmt.bindText(3, entryName)
-                    stmt.step()
-                }
-            }
-            conn.execSQL("COMMIT;")
-        } catch (t: Throwable) {
-            runCatching { conn.execSQL("ROLLBACK;") }
-            throw t
-        }
+        NexoIndexStatsDao.recordOpenStat(conn, path, timestampMillis, dirPathToId)
     }
 
     suspend fun setFileTag(path: String, tagColor: Int) = withWriteRecovery { conn ->
-        val now = System.currentTimeMillis()
-        val (parentPath, entryName) = splitEntryPath(path)
-        conn.execSQL("BEGIN IMMEDIATE;")
-        try {
-            val dirId = dirPathToId[parentPath]
-                ?: conn.prepare("SELECT id FROM dirs WHERE path = ?;").use { stmt ->
-                    stmt.bindText(1, parentPath)
-                    if (stmt.step()) stmt.getLong(0) else null
-                }
-            if (tagColor <= 0) {
-                inMemoryTags.remove(path)
-                conn.prepare("DELETE FROM file_tags WHERE path = ?;").use { stmt ->
-                    stmt.bindText(1, path)
-                    stmt.step()
-                }
-                if (dirId != null) {
-                    conn.prepare("UPDATE entries SET tag_color = 0 WHERE dir_id = ? AND name = ?;").use { stmt ->
-                        stmt.bindLong(1, dirId)
-                        stmt.bindText(2, entryName)
-                        stmt.step()
-                    }
-                }
-            } else {
-                inMemoryTags[path] = tagColor
-                conn.prepare(
-                    """
-                    INSERT INTO file_tags(path, tag_color, updated_at)
-                    VALUES (?, ?, ?)
-                    ON CONFLICT(path) DO UPDATE SET
-                        tag_color = excluded.tag_color,
-                        updated_at = excluded.updated_at;
-                    """.trimIndent()
-                ).use { stmt ->
-                    stmt.bindText(1, path)
-                    stmt.bindLong(2, tagColor.toLong())
-                    stmt.bindLong(3, now)
-                    stmt.step()
-                }
-                if (dirId != null) {
-                    conn.prepare("UPDATE entries SET tag_color = ? WHERE dir_id = ? AND name = ?;").use { stmt ->
-                        stmt.bindLong(1, tagColor.toLong())
-                        stmt.bindLong(2, dirId)
-                        stmt.bindText(3, entryName)
-                        stmt.step()
-                    }
-                }
-            }
-            conn.execSQL("COMMIT;")
-        } catch (t: Throwable) {
-            runCatching { conn.execSQL("ROLLBACK;") }
-            throw t
-        }
+        NexoIndexStatsDao.setFileTag(conn, path, tagColor, dirPathToId, inMemoryTags)
     }
 
     fun getTagColorFast(path: String): Int = inMemoryTags[path] ?: 0
@@ -1056,6 +758,14 @@ class NexoIndexDatabase(
         conn.execSQL("DELETE FROM trash;")
     }
 
+    suspend fun getExpiredTrashEntries(cutoffMillis: Long): List<TrashEntry> = withReadRecovery { conn ->
+        NexoIndexMaintenanceDao.getExpiredTrashEntries(conn, cutoffMillis)
+    }
+
+    suspend fun deleteTrashRowsByIds(ids: List<Long>) = withWriteRecovery { conn ->
+        NexoIndexMaintenanceDao.deleteTrashRowsByIds(conn, ids)
+    }
+
     suspend fun deleteExpiredTrash(cutoffMillis: Long): List<TrashEntry> = withWriteRecovery { conn ->
         NexoIndexMaintenanceDao.deleteExpiredTrash(conn, cutoffMillis)
     }
@@ -1096,28 +806,7 @@ class NexoIndexDatabase(
             dropFtsTriggers(connection)
             dropSecondaryIndexes(connection)
             runCatching { connection.execSQL("DROP TABLE IF EXISTS entries_fts;") }
-            connection.execSQL("BEGIN IMMEDIATE;")
-            try {
-                connection.execSQL("DELETE FROM entries;")
-                connection.execSQL("DELETE FROM dirs;")
-                connection.execSQL("DELETE FROM mime_types;")
-                connection.prepare("INSERT OR IGNORE INTO mime_types(mime) VALUES (?);").use { stmt ->
-                    stmt.bindText(1, DEFAULT_MIME)
-                    stmt.step()
-                }
-                connection.execSQL("DELETE FROM index_state;")
-                connection.execSQL("DELETE FROM open_stats;")
-                connection.execSQL("DELETE FROM search_history;")
-                if (keepBulkModePrepared) {
-                    connection.execSQL(
-                        "INSERT INTO index_state(key, value) VALUES ('bulk_in_progress', '1') ON CONFLICT(key) DO UPDATE SET value = '1';"
-                    )
-                }
-                connection.execSQL("COMMIT;")
-            } catch (t: Throwable) {
-                runCatching { connection.execSQL("ROLLBACK;") }
-                throw t
-            }
+            NexoIndexCleanupDao.clearAllIndexTables(connection, keepBulkModePrepared)
             reloadLookupCachesLocked()
             fts5Available = createFtsTableIfNeeded(connection)
             if (keepBulkModePrepared) {
@@ -1146,11 +835,7 @@ class NexoIndexDatabase(
 
     suspend fun queryFtsEntryCount(): Long = withBackgroundReadRecovery { conn ->
         if (!fts5Available) return@withBackgroundReadRecovery 0L
-        runCatching {
-            conn.prepare("SELECT COUNT(*) FROM entries_fts;").use { stmt ->
-                if (stmt.step()) stmt.getLong(0) else 0L
-            }
-        }.getOrDefault(0L)
+        NexoIndexCleanupDao.queryFtsEntryCount(conn)
     }
 
     suspend fun rebuildFtsAndVacuum(): Long = withBothLocks {
@@ -1172,13 +857,7 @@ class NexoIndexDatabase(
         freelistPagesThreshold: Long = 512L,
     ): Boolean = withBothLocks {
         if (isMemoryDb || isBulkIndexingActive) return@withBothLocks false
-        val walSize = runCatching { File("$dbPath-wal").length() }.getOrDefault(0L)
-        val freelistPages = runCatching {
-            connection.prepare("PRAGMA freelist_count;").use { stmt ->
-                if (stmt.step()) stmt.getLong(0) else 0L
-            }
-        }.getOrDefault(0L)
-        if (walSize >= walThresholdBytes || freelistPages >= freelistPagesThreshold) {
+        if (NexoIndexCleanupDao.isDatabaseBloated(connection, dbPath, walThresholdBytes, freelistPagesThreshold)) {
             compactDatabaseLocked(forceVacuum = false)
             true
         } else {
@@ -1191,21 +870,7 @@ class NexoIndexDatabase(
         runCatching { readConnection.close() }
         runCatching { bgReadConnection.close() }
         try {
-            runCatching { connection.execSQL("PRAGMA wal_checkpoint(TRUNCATE);") }
-            if (forceVacuum) {
-                runCatching { connection.execSQL("VACUUM;") }
-                runCatching { connection.execSQL("PRAGMA wal_checkpoint(TRUNCATE);") }
-            } else {
-                val freelistPages = runCatching {
-                    connection.prepare("PRAGMA freelist_count;").use { stmt ->
-                        if (stmt.step()) stmt.getLong(0) else 0L
-                    }
-                }.getOrDefault(0L)
-                if (freelistPages > 32L) {
-                    runCatching { connection.execSQL("PRAGMA incremental_vacuum;") }
-                    runCatching { connection.execSQL("PRAGMA wal_checkpoint(TRUNCATE);") }
-                }
-            }
+            NexoIndexCleanupDao.checkpointAndVacuum(connection, forceVacuum)
         } finally {
             readConnection = driver.open(dbPath)
             configureConnectionPragmas(readConnection, readOnly = true)

@@ -141,15 +141,42 @@ class FileOperationsExecutor(
 
     suspend fun rename(sourcePath: String, newName: String): Result<File> = runCatching {
         val src = File(sourcePath)
-        val dest = File(src.parentFile, newName.trim())
-        if (src.exists() && dest.exists()) error("Target name already exists: ${dest.name}")
-        if (src.exists() && src.renameTo(dest)) {
+        val trimmedName = newName.trim()
+        if (trimmedName.isEmpty()) error("New name cannot be empty")
+        val parent = src.parentFile ?: error("Missing parent directory")
+        val dest = File(parent, trimmedName)
+        if (!src.exists()) error("Source does not exist")
+        if (src.name == dest.name) return@runCatching src
+
+        val isCaseOnlySameFile = src.name.equals(dest.name, ignoreCase = true) &&
+            runCatching { src.canonicalFile == dest.canonicalFile }.getOrDefault(false)
+
+        if (dest.exists() && !isCaseOnlySameFile) {
+            error("Target name already exists: ${dest.name}")
+        }
+        if (isCaseOnlySameFile) {
+            val intermediate = uniqueTargetFile(parent, ".nexo_case_${System.nanoTime()}_${src.name}")
+            if (src.renameTo(intermediate)) {
+                if (intermediate.renameTo(dest)) {
+                    return@runCatching dest
+                }
+                intermediate.renameTo(src)
+            }
+            if (canUseShizuku() && shizukuManager != null) {
+                if (shizukuManager.rename(sourcePath, intermediate.absolutePath) &&
+                    shizukuManager.rename(intermediate.absolutePath, dest.absolutePath)
+                ) {
+                    return@runCatching dest
+                }
+            }
+            error("Unable to rename ${src.name}")
+        }
+        if (src.renameTo(dest)) {
             return@runCatching dest
         }
         if (canUseShizuku() && shizukuManager?.rename(sourcePath, dest.absolutePath) == true) {
             return@runCatching dest
         }
-        if (!src.exists()) error("Source does not exist")
         error("Unable to rename ${src.name}")
     }
 
@@ -202,8 +229,25 @@ class FileOperationsExecutor(
             onProgress(index, sources.size, srcFile.name)
             reportBytes(0L, srcFile.name, force = true)
 
+            val srcCanon = runCatching { srcFile.canonicalFile }.getOrDefault(srcFile.absoluteFile)
+            val destDirCanon = runCatching { destFolder.canonicalFile }.getOrDefault(destFolder.absoluteFile)
             var target = File(destFolder, srcFile.name)
-            if (target.exists()) {
+            val initialTargetCanon = runCatching { target.canonicalFile }.getOrDefault(target.absoluteFile)
+            val samePath = srcCanon == initialTargetCanon
+
+            if (!samePath && destDirCanon.toPath().startsWith(srcCanon.toPath())) {
+                failed[srcPath] = "Cannot ${if (move) "move" else "copy"} a folder into itself or a subfolder"
+                return@forEachIndexed
+            }
+
+            var stagedOverwriteTarget: File? = null
+            if (samePath) {
+                if (move) {
+                    skipped.add(srcPath)
+                    return@forEachIndexed
+                }
+                target = uniqueTargetFile(destFolder, srcFile.name)
+            } else if (target.exists()) {
                 val resolution = onConflictOrError(target.absolutePath, "File already exists: ${target.name}")
                 when (resolution) {
                     FileErrorResolution.SKIP -> {
@@ -211,7 +255,10 @@ class FileOperationsExecutor(
                         return@forEachIndexed
                     }
                     FileErrorResolution.OVERWRITE -> {
-                        target.deleteRecursively()
+                        stagedOverwriteTarget = File(
+                            destFolder,
+                            ".nexo_overwrite_${System.nanoTime()}_${target.name}",
+                        )
                     }
                     FileErrorResolution.KEEP_BOTH -> {
                         target = uniqueTargetFile(destFolder, srcFile.name)
@@ -230,38 +277,62 @@ class FileOperationsExecutor(
                 )
 
             val srcBytes = if (onByteProgress != null && !useShizukuDirectly) computeSingleBytes(srcFile) else 0L
+            val writeTarget = stagedOverwriteTarget ?: target
 
             val opResult = runCatching {
                 if (useShizukuDirectly) {
                     val mgr = shizukuManager ?: error("Shizuku unavailable")
-                    val done = if (move) {
-                        mgr.rename(srcPath, target.absolutePath) ||
-                            (mgr.copy(srcPath, target.absolutePath) && mgr.delete(srcPath))
+                    if (stagedOverwriteTarget != null) {
+                        val copied = mgr.copy(srcPath, writeTarget.absolutePath)
+                        if (!copied) error("Shizuku operation failed for ${srcFile.name}")
+                        swapStagedTarget(writeTarget, target, mgr, useShizuku = true)
+                        if (move && !(mgr.delete(srcPath) && !mgr.exists(srcPath))) {
+                            error("Copied to destination, but could not remove source: ${srcFile.name}")
+                        }
                     } else {
-                        mgr.copy(srcPath, target.absolutePath)
+                        val done = if (move) {
+                            mgr.rename(srcPath, target.absolutePath) ||
+                                (mgr.copy(srcPath, target.absolutePath) && mgr.delete(srcPath))
+                        } else {
+                            mgr.copy(srcPath, target.absolutePath)
+                        }
+                        if (!done) error("Shizuku operation failed for ${srcFile.name}")
                     }
-                    if (!done) error("Shizuku operation failed for ${srcFile.name}")
                 } else {
                     if (!srcFile.exists()) error("Source missing")
-                    if (move && srcFile.renameTo(target)) {
+                    if (move && stagedOverwriteTarget == null && srcFile.renameTo(target)) {
                         reportBytes(srcBytes, srcFile.name, force = true)
                     } else {
-                        copyRecursive(
-                            source = srcFile,
-                            target = target,
-                            onBytesChunk = { delta, name -> reportBytes(delta, name) },
-                            onCheckPauseOrCancel = onCheckPauseOrCancel,
-                        )
-                        if (verifyAfterCopy) {
-                            verifyCopiedIntegrityRecursive(srcFile, target)
-                        }
-                        if (move) {
-                            val deleted = srcFile.deleteRecursively() || !srcFile.exists()
-                            if (!deleted && canUseShizuku()) {
-                                shizukuManager?.delete(srcPath)
+                        val movedStagedViaRename = move && stagedOverwriteTarget != null && srcFile.renameTo(writeTarget)
+                        if (movedStagedViaRename) {
+                            reportBytes(srcBytes, srcFile.name, force = true)
+                            runCatching {
+                                swapStagedTarget(writeTarget, target, shizukuManager, useShizuku = false)
+                            }.onFailure { swapErr ->
+                                runCatching { writeTarget.renameTo(srcFile) }
+                                throw swapErr
                             }
-                            if (srcFile.exists()) {
-                                error("Copied to destination, but could not remove source: ${srcFile.name}")
+                        } else {
+                            copyRecursive(
+                                source = srcFile,
+                                target = writeTarget,
+                                onBytesChunk = { delta, name -> reportBytes(delta, name) },
+                                onCheckPauseOrCancel = onCheckPauseOrCancel,
+                            )
+                            if (verifyAfterCopy) {
+                                verifyCopiedIntegrityRecursive(srcFile, writeTarget)
+                            }
+                            if (stagedOverwriteTarget != null) {
+                                swapStagedTarget(writeTarget, target, shizukuManager, useShizuku = false)
+                            }
+                            if (move) {
+                                val deleted = srcFile.deleteRecursively() || !srcFile.exists()
+                                if (!deleted && canUseShizuku()) {
+                                    shizukuManager?.delete(srcPath)
+                                }
+                                if (srcFile.exists()) {
+                                    error("Copied to destination, but could not remove source: ${srcFile.name}")
+                                }
                             }
                         }
                     }
@@ -269,6 +340,14 @@ class FileOperationsExecutor(
             }
 
             val err = opResult.exceptionOrNull()
+            if (err != null) {
+                stagedOverwriteTarget?.let { staged ->
+                    if (useShizukuDirectly) {
+                        shizukuManager?.delete(staged.absolutePath)
+                    }
+                    runCatching { staged.deleteRecursively() }
+                }
+            }
             if (err is CancellationException) {
                 throw err
             }
@@ -282,6 +361,42 @@ class FileOperationsExecutor(
         onProgress(sources.size, sources.size, "")
         reportBytes(0L, "", force = true)
         return FileOpOutcome(succeeded, created, skipped, failed)
+    }
+
+    private suspend fun swapStagedTarget(
+        staged: File,
+        finalTarget: File,
+        shizuku: ShizukuManager?,
+        useShizuku: Boolean,
+    ) {
+        val parent = finalTarget.parentFile ?: error("Missing target parent")
+        val backup = File(parent, ".nexo_bak_${System.nanoTime()}_${finalTarget.name}")
+        if (useShizuku && shizuku != null) {
+            val hadExisting = finalTarget.exists() || shizuku.exists(finalTarget.absolutePath)
+            if (hadExisting && !shizuku.rename(finalTarget.absolutePath, backup.absolutePath)) {
+                error("Failed to stage existing target for overwrite: ${finalTarget.name}")
+            }
+            if (!shizuku.rename(staged.absolutePath, finalTarget.absolutePath)) {
+                if (hadExisting) shizuku.rename(backup.absolutePath, finalTarget.absolutePath)
+                error("Failed to commit overwritten target: ${finalTarget.name}")
+            }
+            if (hadExisting) {
+                shizuku.delete(backup.absolutePath)
+            }
+            return
+        }
+
+        val hadExisting = finalTarget.exists()
+        if (hadExisting && !finalTarget.renameTo(backup)) {
+            error("Failed to stage existing target for overwrite: ${finalTarget.name}")
+        }
+        if (!staged.renameTo(finalTarget)) {
+            if (hadExisting) backup.renameTo(finalTarget)
+            error("Failed to commit overwritten target: ${finalTarget.name}")
+        }
+        if (hadExisting) {
+            backup.deleteRecursively()
+        }
     }
 
     suspend fun moveToTrash(sourcePaths: List<String>): TrashMoveOutcome {
@@ -358,14 +473,15 @@ class FileOperationsExecutor(
                     }
                 }
 
-                // Fallback: if Shizuku shell UID cannot write trash staging dir, delete via Shizuku directly
-                if (shizukuManager.delete(srcPath) && !shizukuManager.exists(srcPath)) {
-                    permanentlyDeleted.add(srcPath)
-                    continue
+                if (!shizukuManager.exists(srcPath)) {
+                    failedErrors[srcPath] = "File not found: ${src.name}"
+                } else {
+                    failedErrors[srcPath] = "Cannot move ${src.name} to Trash via Shizuku"
                 }
+                continue
             }
 
-            if (!src.exists() && (!canUseShizuku() || shizukuManager?.exists(srcPath) != true)) {
+            if (!src.exists()) {
                 failedErrors[srcPath] = "File not found: ${src.name}"
             } else {
                 failedErrors[srcPath] = "Permission denied deleting ${src.name}"

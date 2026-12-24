@@ -436,8 +436,9 @@
     <string name="wifi_title">Wi-Fi File Transfer</string>
     <string name="wifi_desc">Access and upload files from any browser or FTP client on the same Wi-Fi network.</string>
     <string name="wifi_root_dir">Shared Folder</string>
-    <string name="wifi_pin_label">Optional Access PIN</string>
-    <string name="wifi_pin_hint">Leave blank for open access</string>
+    <string name="wifi_pin_label">Access PIN</string>
+    <string name="wifi_pin_hint">Leave blank to auto-generate a 6-digit PIN</string>
+    <string name="wifi_active_pin">Session PIN</string>
     <string name="wifi_start_server">Start Server</string>
     <string name="wifi_stop_server">Stop Server</string>
     <string name="wifi_http_url">Web Portal (HTTP)</string>

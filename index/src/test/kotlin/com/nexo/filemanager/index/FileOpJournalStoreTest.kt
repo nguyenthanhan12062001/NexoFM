@@ -157,4 +157,57 @@ class FileOpJournalStoreTest {
             db.close()
         }
     }
+
+    @Test
+    fun `COPY directory undo moves folder with new user files into Trash instead of permanently deleting (#6 & #15)`() = runBlocking {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val workDir = tempFolder.newFolder("journal_copy_dir_trash")
+        val db = NexoIndexDatabase(File(tempFolder.root, "journal_trash.db").absolutePath, AndroidSQLiteDriver())
+        val store = FileOpJournalStore(db)
+        val fileOps = FileOperationsExecutor(context, volumeRootsProvider = { listOf(workDir.absolutePath) })
+
+        try {
+            val srcDir = File(workDir, "src_photos").apply { mkdirs() }
+            File(srcDir, "a.txt").writeText("one")
+            val destRoot = File(workDir, "dest").apply { mkdirs() }
+            val copiedDir = File(destRoot, "src_photos").apply { mkdirs() }
+            File(copiedDir, "a.txt").writeText("one")
+            // User adds an extra file inside copiedDir after the copy finished
+            File(copiedDir, "user_added.txt").writeText("precious user file")
+
+            val recordId = store.recordOperation(
+                opType = JournalOpType.COPY,
+                items = listOf(
+                    JournalOpItem(
+                        sourcePath = srcDir.absolutePath,
+                        destPath = copiedDir.absolutePath,
+                        isDirectory = true,
+                    )
+                ),
+                destFolder = destRoot.absolutePath,
+            )
+            val record = store.getRecentOperations().first { it.id == recordId }
+            val undoRes = store.executeUndo(record, fileOps)
+            assertTrue(undoRes.isSuccess)
+            assertFalse(copiedDir.exists())
+
+            val trashRows = db.getTrashEntries()
+            assertEquals(1, trashRows.size)
+            val trashedCopy = File(trashRows.single().trashPath)
+            assertTrue(trashedCopy.exists())
+            assertEquals("precious user file", File(trashedCopy, "user_added.txt").readText())
+
+            // #15 DB split: expired query finds row only when below cutoff and deleteTrashRowsByIds removes only requested IDs
+            val noneExpired = db.getExpiredTrashEntries(cutoffMillis = System.currentTimeMillis() - 60_000L)
+            assertTrue(noneExpired.isEmpty())
+            val expired = db.getExpiredTrashEntries(cutoffMillis = System.currentTimeMillis() + 60_000L)
+            assertEquals(1, expired.size)
+            db.deleteTrashRowsByIds(emptyList())
+            assertEquals(1, db.getTrashEntries().size)
+            db.deleteTrashRowsByIds(listOf(expired.single().id))
+            assertTrue(db.getTrashEntries().isEmpty())
+        } finally {
+            db.close()
+        }
+    }
 }

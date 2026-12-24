@@ -13,8 +13,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class CgiHttpRequest(
     val method: String,
@@ -267,35 +271,48 @@ class PhpCgiExecutor(
 
         val process = pb.start()
         val timeoutMs = profile.phpConfig.maxExecutionTimeSec.coerceIn(5, 300) * 1000L + 2_000L
+        val timedOut = AtomicBoolean(false)
+        val killTask = timeoutScheduler.schedule(
+            {
+                timedOut.set(true)
+                runCatching { process.destroyForcibly() }
+            },
+            timeoutMs,
+            TimeUnit.MILLISECONDS,
+        )
 
-        val result = withTimeoutOrNull(timeoutMs) {
-            coroutineScope {
-                val writeJob = async(Dispatchers.IO) {
-                    runCatching {
-                        process.outputStream.use { stdin ->
-                            if (request.body.isNotEmpty()) {
-                                stdin.write(request.body)
+        val result = try {
+            withTimeoutOrNull(timeoutMs + 500L) {
+                coroutineScope {
+                    val writeJob = async(Dispatchers.IO) {
+                        runCatching {
+                            process.outputStream.use { stdin ->
+                                if (request.body.isNotEmpty()) {
+                                    stdin.write(request.body)
+                                }
+                                stdin.flush()
                             }
-                            stdin.flush()
                         }
                     }
-                }
-                val stdoutFuture = async(Dispatchers.IO) {
-                    process.inputStream.use { it.readBytes() }
-                }
-                val stderrFuture = async(Dispatchers.IO) {
-                    process.errorStream.use { it.readBytes().toString(Charsets.UTF_8) }
-                }
+                    val stdoutFuture = async(Dispatchers.IO) {
+                        process.inputStream.use { readStreamBounded(it, MAX_CGI_STDOUT_BYTES) }
+                    }
+                    val stderrFuture = async(Dispatchers.IO) {
+                        process.errorStream.use { readStreamBounded(it, MAX_CGI_STDERR_BYTES).toString(Charsets.UTF_8) }
+                    }
 
-                writeJob.await()
-                val outBytes = stdoutFuture.await()
-                val errText = stderrFuture.await()
-                process.waitFor(2, TimeUnit.SECONDS)
-                Triple(outBytes, errText, process.exitValue())
+                    writeJob.await()
+                    val outBytes = stdoutFuture.await()
+                    val errText = stderrFuture.await()
+                    process.waitFor(2, TimeUnit.SECONDS)
+                    Triple(outBytes, errText, process.exitValue())
+                }
             }
+        } finally {
+            killTask.cancel(false)
         }
 
-        if (result == null) {
+        if (result == null || timedOut.get()) {
             runCatching { process.destroyForcibly() }
             return@withContext CgiHttpResponse(
                 statusCode = 504,
@@ -422,15 +439,41 @@ class PhpCgiExecutor(
             val proc = ProcessBuilder(cmd)
                 .redirectErrorStream(true)
                 .start()
-            val out = ByteArrayOutputStream()
-            proc.inputStream.copyTo(out)
-            val finished = proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
-            if (!finished) {
-                proc.destroyForcibly()
-                return null
+            val timedOut = AtomicBoolean(false)
+            val killTask = timeoutScheduler.schedule(
+                {
+                    timedOut.set(true)
+                    runCatching { proc.destroyForcibly() }
+                },
+                timeoutMs,
+                TimeUnit.MILLISECONDS,
+            )
+            try {
+                val out = proc.inputStream.use { readStreamBounded(it, MAX_PROBE_OUTPUT_BYTES) }
+                val finished = proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+                if (!finished || timedOut.get()) {
+                    proc.destroyForcibly()
+                    return null
+                }
+                String(out, Charsets.UTF_8)
+            } finally {
+                killTask.cancel(false)
             }
-            out.toString(Charsets.UTF_8.name())
         }.getOrNull()
+    }
+
+    internal fun readStreamBounded(input: InputStream, maxBytes: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0
+        while (total < maxBytes) {
+            val toRead = minOf(buf.size, maxBytes - total)
+            val r = input.read(buf, 0, toRead)
+            if (r <= 0) break
+            out.write(buf, 0, r)
+            total += r
+        }
+        return out.toByteArray()
     }
 
     private fun collectSqliteFiles(dir: File, maxDepth: Int, limit: Int): List<String> {
@@ -484,5 +527,12 @@ class PhpCgiExecutor(
 
     companion object {
         const val PHP_CGI_LIB_NAME = "libphp_cgi.so"
+        const val MAX_CGI_STDOUT_BYTES = 16 * 1024 * 1024
+        const val MAX_CGI_STDERR_BYTES = 1024 * 1024
+        private const val MAX_PROBE_OUTPUT_BYTES = 256 * 1024
+
+        private val timeoutScheduler: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "nexo-php-watchdog").apply { isDaemon = true }
+        }
     }
 }

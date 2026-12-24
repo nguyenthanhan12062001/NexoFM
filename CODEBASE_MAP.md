@@ -1,7 +1,7 @@
 # NEXO FILE (NexoFM) — CODEBASE MAP
 
 > Bản đồ kiến trúc & mã nguồn được đối chiếu trực tiếp từ workspace.
-> **Cập nhật:** 2026-12-22 · **Stable:** `3.1.5` (`31500`) · **Beta:** `3.2.5-beta.1` (`32501`)
+> **Cập nhật:** 2026-12-23 · **Stable:** `3.1.7` (`31700`) · **Beta:** `3.2.7-beta.1` (`32701`)
 
 ---
 
@@ -62,16 +62,16 @@
 | --- | --- | ---: | ---: | ---: | ---: |
 | `:core` | Kotlin JVM | 22 | 6 | 0 | 0 |
 | `:orchestrator` | Kotlin JVM / Lib | 2 | 2 | 0 | 0 |
-| `:designsystem` | Android Library | 10 | 0 | 0 | 0 |
-| `:native` | Android Library + C++17 | 1 | 2 | 8 | 0 |
-| `:fileaccess` | Android Library | 26 | 4 | 0 | 2 |
-| `:index` | Android Library | 9 | 4 | 0 | 0 |
-| `:feature-home` | Android Library | 9 | 1 | 0 | 0 |
-| `:feature-browse` | Android Library | 20 | 1 | 0 | 0 |
+| `:designsystem` | Android Library | 14 | 0 | 0 | 0 |
+| `:native` | Android Library + C++17 | 2 | 2 | 8 | 0 |
+| `:fileaccess` | Android Library | 33 | 5 | 0 | 2 |
+| `:index` | Android Library | 11 | 4 | 0 | 0 |
+| `:feature-home` | Android Library | 16 | 1 | 0 | 0 |
+| `:feature-browse` | Android Library | 28 | 1 | 0 | 0 |
 | `:feature-search` | Android Library | 3 | 1 | 0 | 0 |
 | `:feature-tasks` | Android Library | 3 | 1 | 0 | 0 |
-| `:feature-settings` | Android Library | 13 | 1 | 0 | 0 |
-| `:app` | Android Application | 20 | 7\* | 0 | 0 |
+| `:feature-settings` | Android Library | 16 | 1 | 0 | 0 |
+| `:app` | Android Application | 35 | 8\* | 0 | 0 |
 | `:benchmark` | Android Library | 1 | 2 | 0 | 0 |
 | `:baselineprofile` | Android Test | 2 | 0 | 0 | 0 |
 
@@ -121,14 +121,17 @@
 - `res/values/` & `res/values-vi/` — String dùng chung (bao gồm `browse_scroll_to_top`, `settings_icon_style*`, `browse_quick_filter_*`, `browse_pinch_columns_hint`, `audio_mini*`, `home_search_*`, `action_undo`).
 - `kotlin/.../designsystem/components/`:
   - `NexoFileIcons.kt` — `NexoSolidFolderIcon` (two-tone solid `Canvas` + smart folder badges cho `Download`, `DCIM`, `Music`, `Movies`, `Documents`, `Android`/`APK`), nhãn extension sắc nét (`PDF`, `ZIP`, `APK`, `MP4`...), theo `LocalNexoIconStyle`.
-  - `NexoFileItems.kt` — `FileRowUiModel` (`@Immutable`), `NexoFileRow` (chạm icon/checkbox chọn nhanh, vuốt ngang Share / Copy / Move / Delete), `NexoGridTile` (chế độ `isMediaGrid` 1:1), `NexoBreadcrumbBar` (hỗ trợ dropdown `onListSubfolders`).
+  - `NexoFileItems.kt` — `FileRowUiModel` (`@Immutable`), `NexoFileRow` (chạm icon/checkbox chọn nhanh, vuốt ngang Share / Copy / Move / Delete).
+  - `NexoFileMetadataFormatter.kt` — `NexoFileMetadataFormatter`, `nexoTagColor`.
+  - `NexoGridTile.kt` — `NexoGridTile` (chế độ `isMediaGrid` 1:1).
+  - `NexoBreadcrumbBar.kt` — `NexoBreadcrumbBar` (hỗ trợ dropdown `onListSubfolders`).
   - `AudioMiniPlayerBar.kt` — Thanh điều khiển phát nhạc thu gọn nổi toàn app (Play/Pause, mở rộng, đóng, progress bar).
   - `NexoScrollbar.kt` — `NexoVerticalScrollbar` zero-recomposition (`drawBehind` + `graphicsLayer` + `pointerInput(Unit)` + `rememberUpdatedState`), sửa dấu offset âm, hỗ trợ `sectionLabelProvider` (pill bubble + haptic `TextHandleMove`).
   - `ThumbnailLoader.kt` & `AppIconFetcher.kt` — Zero-recomposition (`rememberAsyncImagePainter` + `Image` + `graphicsLayer` alpha fade theo `AsyncImagePainter.State.Success`, hỗ trợ `fillContainer` & `cornerRadius`).
   - `NexoBrandMark.kt`, `NexoStates.kt`.
 
 ### 3.4 `:native` (`native/src/main/`)
-- **Kotlin JNI Bridge**: `java/com/nexo/filemanager/nativecore/NativeCore.kt`
+- **Kotlin JNI Bridge**: `java/com/nexo/filemanager/nativecore/NativeCore.kt` (giữ nguyên `object NativeCore` và 20 hàm `external`) + `NativeCoreFallbacks.kt` (`internal` pure Kotlin debug/test fallbacks & `Xxh64Stream`)
   - Bật `buildFeatures { buildConfig = true }` trong `native/build.gradle.kts`.
   - `isNativeLoaded` + `nativeLoadError` + `isFallbackAllowed()` (`BuildConfig.DEBUG && (allowFallbackInDebugOverride ?: true)`).
 - **C++17 Core** (`cpp/`):
@@ -137,7 +140,7 @@
   - `nexo_native.cpp` — Export đủ **20 hàm JNI** (`#include "tree_scanner.cpp"`).
   - `dir_scanner.h` & `dir_scanner.cpp` — `NativeDirScanSession` (quét thư mục 1 cấp theo chunk 512 KB không giới hạn số lượng file), `scanDirectoryChunked` (fallback tương thích `.so` cũ, trần 64 MB), `computeRecursiveStats`, `getPosixMode`, session `NativeBatchStatsSession` đếm dung lượng selection bất đồng bộ có progress & hủy.
   - `tree_scanner.cpp` — `NativeTreeScanSession` (đa luồng POSIX `fstatat`, lọc thư mục mặc định & bỏ qua thư mục không đổi `mtime`).
-  - `hasher.cpp` — `Xxh64Stream` (XXH64 khớp bit-for-bit với `NativeCore.Xxh64Stream`), `computeFastXxh64`, `computeHeadTailHash64`, `computeHashBatch` (tối đa 4 worker thread), `isLikelyBinaryFile`.
+  - `hasher.cpp` — `Xxh64Stream` (XXH64 khớp bit-for-bit với `NativeCoreFallbacks.Xxh64Stream`), `computeFastXxh64`, `computeHeadTailHash64`, `computeHashBatch` (tối đa 4 worker thread), `isLikelyBinaryFile`.
   - `fuzzy_scorer.cpp` — Chấm điểm fuzzy UTF-8 `fuzzyScoreBatch` khớp `SearchQueryParser.fuzzySubsequenceScoreLowered`.
   - `natural_sort.cpp` — `naturalSortIndices` sắp xếp tự nhiên + thư mục trước C++ O(n log n) cho thư mục lớn (> 10.000 mục).
 - **Tests**: `NativeCoreTreeScanTest.kt`, `NativeCoreContractTest.kt` (XXH64 vectors, `hashBatch`, `fuzzyScoreBatch`, `naturalSortIndices`, `computeSelectionStats`, multi-chunk `decodeBufferInto`, fail-fast `UnsatisfiedLinkError` khi tắt fallback).
@@ -174,18 +177,20 @@
   - `FileSystemRouter.kt` — Điều phối `FileRef` theo scheme.
   - `LocalNativeFs.kt`, `SafFs.kt`, `ShizukuFs.kt`, `ArchiveFs.kt`, `LanRemoteFs.kt` (`smb`, `ftp`, `sftp`, `webdav`).
 - **Gateway, Storage, Archive & Tools** (`kotlin/.../fileaccess/`):
-  - `FileAccessGateway.kt`, `FileOperationsExecutor.kt` (buffer 512 KB, song song tệp nhỏ `< 4 MB`, tiến độ theo byte/tốc độ, kiểm tra tạm dừng/hủy giữa tệp & dọn file dở), `StorageSourceRegistry.kt`, `CacheBudgetManager.kt` (giới hạn cache 64 MB).
-  - `ArchiveManager.kt`, `ArchiveIsolationService.kt`, `ArchiveIsolationClient.kt`.
+  - `FileAccessGateway.kt`, `FileOperationsExecutor.kt` (buffer 512 KB, song song tệp nhỏ `< 4 MB`, ghi tạm nguyên tử khi OVERWRITE, chặn lồng/trùng thư mục nguồn, tiến độ theo byte/tốc độ, kiểm tra tạm dừng/hủy giữa tệp & dọn file dở), `StorageSourceRegistry.kt`, `CacheBudgetManager.kt` (giới hạn cache 64 MB).
+  - `ArchiveManager.kt` (facade nén/chuyển entry ZIP qua file tạm trước khi commit) + `ZipArchiveOps.kt`, `SevenZipArchiveOps.kt`, `TarRarArchiveOps.kt`, `ArchiveIsolationService.kt`, `ArchiveIsolationClient.kt`.
   - `ShizukuManager.kt`, `ShizukuFileService.kt`.
-  - `LanNetworkManager.kt`, `WebServerEngine.kt`, `PhpCgiExecutor.kt`, `WifiTransferServer.kt`.
-  - `VaultCryptoEngine.kt` (`.nxvault`), `KeyStoreInspector.kt`, `AppInventoryManager.kt`, `CleanupScanner.kt`, `PowerFileTools.kt`, `GitHubAutoUpdater.kt`.
-- **Tests**: `CacheBudgetAndTrashTest.kt`, `FileSystemContractTest.kt`, `SecurityAndCleanupTests.kt`, `ShizukuPolicyTest.kt`.
+  - `LanNetworkManager.kt`, `WebServerEngine.kt` (đọc body theo chunk giới hạn kèm `413`) + `WebServerHttpParser.kt`, `WebServerDirectoryRenderer.kt`, `PhpCgiExecutor.kt` (đọc stream có trần byte + watchdog `destroyForcibly`), `WifiTransferServer.kt` (PIN ngẫu nhiên 6 số mặc định, auth guard & path confinement) + `WifiHttpHandler.kt` (`POST /unlock` + rate limit, multipart upload streaming không ghi đè), `WifiFtpHandler.kt`.
+  - `VaultCryptoEngine.kt` (`.nxvault` giải mã không ghi đè âm thầm), `KeyStoreInspector.kt`, `AppInventoryManager.kt`, `CleanupScanner.kt`, `PowerFileTools.kt`, `GitHubAutoUpdater.kt`.
+- **Tests**: `BugFixesRegressionTest.kt`, `CacheBudgetAndTrashTest.kt`, `FileSystemContractTest.kt`, `SecurityAndCleanupTests.kt`, `ShizukuPolicyTest.kt`.
 
 ### 3.6 `:index` (`index/src/main/kotlin/com/nexo/filemanager/index/`)
 - **SQLite v3 + FTS5** (`NexoIndexSchemaManager.SCHEMA_VERSION = 3L`):
   - `NexoIndexDatabase.kt` — Facade điều phối SQLite driver (`BundledSQLiteDriver` fallback `AndroidSQLiteDriver`), tách riêng `readConnection`/`readMutex` (Browse/Search ưu tiên UI) với `bgReadConnection`/`bgReadMutex` (truy vấn nền Home/Analyzer/Journal).
   - `NexoIndexSchemaManager.kt` — Bảng `dirs`, `mime_types`, `entries`, `folder_prefs`, `ops_journal`, `trash`, `excluded_paths`, `pinned_folders`, `search_history`, bảng ảo FTS5 `entries_fts`.
   - `NexoIndexQueryDao.kt` — Keyset pagination, filter/sort, tìm kiếm FTS5 & ứng viên fuzzy.
+  - `NexoIndexStatsDao.kt` — Batch upsert entries/dir mtimes, prune, xóa theo path, `open_stats` & tags.
+  - `NexoIndexCleanupDao.kt` — Xóa bảng index, dọn `dirs` mồ côi, đếm FTS, kiểm tra phình WAL/freelist, checkpoint & vacuum.
   - `NexoIndexMaintenanceDao.kt` — Migration, batch insert, rebuild FTS5, bảo trì DB.
 - **Engine & Store**:
   - `IndexingEngine.kt`, `NexoIndexingService.kt`, `CacheEngine.kt`, `FileOpJournalStore.kt`, `StorageAnalyzerEngine.kt`.
@@ -193,13 +198,13 @@
 
 ### 3.7 Các module `feature-*` (Presentation + ViewModel + State/Action)
 - **`:feature-home`** (`feature-home/src/main/kotlin/com/nexo/filemanager/feature/home/`):
-  - `HomeViewModel.kt`, `HomeUiModels.kt`, `HomeScreen.kt`, `HomeCategoryAndMediaSections.kt` (Search pill toàn cục, lưới danh mục nhanh 2×4 kèm dung lượng `HomeCategorySummary`, dải media gần đây)
-  - Modals/Dialogs: `LanClientsModal.kt`, `PluginCenterModal.kt`, `StorageAnalyzerModal.kt`, `WebServerModal.kt`, `WifiTransferDialog.kt`
+  - `HomeViewModel.kt`, `HomeUiModels.kt`, `HomeScreen.kt`, `StorageOverviewHero.kt`, `StorageDistributionSheet.kt`, `HomePowerToolsGrid.kt`, `HomeCategoryAndMediaSections.kt` (Search pill toàn cục, lưới danh mục nhanh 2×4 kèm dung lượng `HomeCategorySummary`, dải media gần đây)
+  - Modals/Dialogs: `LanClientsModal.kt`, `PluginCenterModal.kt`, `StorageAnalyzerModal.kt`, `WebServerModal.kt` (`WebServerOverviewTab.kt`, `WebServerWebsitesTab.kt`, `WebServerPhpAndDbTabs.kt`, `WebServerLogsTab.kt`), `WifiTransferDialog.kt`
   - Test: `HomeViewModelTest.kt`
 - **`:feature-browse`** (`feature-browse/src/main/kotlin/com/nexo/filemanager/feature/browse/`):
-  - Core explorer: `BrowseViewModel.kt` (`SavedStateHandle`), `BrowseStateModels.kt`, `BrowseUiModels.kt`, `BrowseScreen.kt`, `BrowseScreenComponents.kt`
+  - Core explorer: `BrowseViewModel.kt` (`SavedStateHandle`), `BrowseStateModels.kt`, `BrowseUiModels.kt`, `BrowseScreen.kt`, `BrowseScreenOverloads.kt`, `BrowseCollapsibleToolbar.kt`, `BrowseListBody.kt`, `BrowseBarsHost.kt`, `BrowseFabAndShelfBar.kt`, `BrowseItemSlots.kt`, `BrowseOverlayHost.kt`
   - Navigation & Power Browse: `BrowseDrawerAndTabs.kt` (`ModalNavigationDrawer` lưu trữ/shortcut + tab bar + `archive://` tab), `BrowseQuickFilterBar.kt` (lọc nhanh trong thư mục + chip category), `BrowseGesturesModifier.kt` (drag-to-select & pinch-to-zoom grid columns), `BrowseDualPaneHost.kt` (song song 2 bảng, chọn độc lập & kéo-thả chuyển file giữa 2 bảng/thư mục)
-  - Overlays & Dialogs: `BrowseDialogs.kt`, `PowerBrowseDialogs.kt`, `FolderDiffDialog.kt`, `ArchiveBrowserSheet.kt` (hỗ trợ mở thành tab ảo `archive://`), `ShelfModalSheet.kt`, `QuickLookPopupDialog.kt`
+  - Overlays & Dialogs: `ArchiveActionDialogs.kt`, `TransferConflictDialogs.kt`, `PropertiesAndTagDialogs.kt`, `PowerBrowseDialogs.kt`, `FolderDiffDialog.kt`, `ArchiveBrowserSheet.kt` (hỗ trợ mở thành tab ảo `archive://`), `ShelfModalSheet.kt`, `QuickLookPopupDialog.kt`
   - Split Rich File Viewers: `RichFileViewerSheet.kt`, `RichViewerTextAndInspectors.kt`, `RichViewerImageAndPdf.kt`, `RichViewerAudioPlayer.kt` (nút thu nhỏ ra Mini Player), `RichViewerVideoPlayer.kt` (cử chỉ vuốt độ sáng/âm lượng/tua)
   - Test: `BrowseViewModelTest.kt`
 - **`:feature-search`** (`feature-search/src/main/kotlin/com/nexo/filemanager/feature/search/`):
@@ -209,25 +214,25 @@
   - `TasksViewModel.kt`, `TasksUiModels.kt`, `TasksScreen.kt`
   - Test: `TasksViewModelTest.kt`
 - **`:feature-settings`** (`feature-settings/src/main/kotlin/com/nexo/filemanager/feature/settings/`):
-  - `SettingsViewModel.kt`, `SettingsUiModels.kt`, `SettingsScreen.kt`, `SettingsSubPages.kt`, `SettingsTypographyCard.kt` (cỡ chữ ở Giao diện; nhập font tùy chỉnh chuyển vào Developer Console), `SettingsDeveloperModels.kt`, `SettingsDeveloperPage.kt`, `SettingsDeveloperTerminalTab.kt`, `SettingsAppLogcatSheet.kt` (bắt logcat riêng từng app: chọn app gần đây, dump/liên tục, `logcat -c`, xuất Terminal hoặc `.txt` kèm Mở/Chia sẻ)
+  - `SettingsViewModel.kt`, `SettingsUiModels.kt`, `SettingsScreen.kt`, `SettingsHubPage.kt`, `SettingsDetailRouter.kt`, `SettingsSubPages.kt`, `SettingsTypographyCard.kt` (cỡ chữ ở Giao diện; nhập font tùy chỉnh chuyển vào Developer Console), `SettingsDeveloperModels.kt`, `SettingsDeveloperPage.kt`, `SettingsDeveloperTerminalTab.kt`, `SettingsAppLogcatSheet.kt` (bắt logcat riêng từng app: chọn app gần đây, dump/liên tục, `logcat -c`, xuất Terminal hoặc `.txt` kèm Mở/Chia sẻ)
   - Split pages: `SettingsAppearanceAndFilePages.kt` (có `FilterChip` chọn Icon Style `Modern`/`Classic`/`Minimal` nối `onSetFileIconTheme` và gắn `TypographySettingsCard`), `SettingsCompressionAndStoragePages.kt`, `SettingsSecurityAndAccessPages.kt` (chạm 7 lần mở Developer Console), `SettingsUpdatesAndTrashPages.kt`, `SettingsDiagnosticsPages.kt`
   - Test: `SettingsViewModelTest.kt`
 
 ### 3.8 `:app` (`app/src/main/java/com/nexo/filemanager/app/`) — Shell, DI & Services
-- **Entry & Navigation**: `NexoApplication.kt`, `MainActivity.kt` (điều hướng 5 tab, `BadgedBox` tiến trình chạy nền, `AudioMiniPlayerBar` nổi, SnackBar Undo tức thì cho Rename/Move/BatchRename/Trash, phím tắt desktop `Ctrl+A/C/X/V/Z/T/W/Tab/Esc/F`), `NexoMainViewModel.kt` (tính dung lượng selection C++, quick filter fuzzy, `naturalSortIndices` khi >10k item, duyệt `archive://`, dual-pane DnD, `MediaPlayer` mini audio, `loadDirectory` bảo vệ timeout + `finally` & `scheduleHomeListsRefresh` debounce 450 ms, `executeTransfer` nối tiến độ byte & hủy giữa chừng), `ui/GlobalOverlaysHost.kt`, `onboarding/OnboardingScreen.kt`. Baseline profile: `app/src/main/baseline-prof.txt` khớp namespace `com/nexo/filemanager/app/**`.
+- **Entry & Navigation**: `NexoApplication.kt`, `MainActivity.kt` (shell ~370 dòng), `NexoRoutes.kt` (`NexoRoute`), `MainAppShell.kt` (điều hướng 5 tab, SnackBar Undo tức thì), `MainAppNavChrome.kt` (`BadgedBox` tiến trình chạy nền, `AudioMiniPlayerBar` nổi, phím tắt desktop `Ctrl+A/C/X/V/Z/T/W/Tab/Esc/F`), `NexoMainViewModel.kt` (facade điều phối `StateFlow` & lifecycle ~1.462 dòng), `ui/GlobalOverlaysHost.kt`, `ui/MainPluginModalsHost.kt`, `onboarding/OnboardingScreen.kt`. Baseline profile: `app/src/main/baseline-prof.txt` khớp namespace `com/nexo/filemanager/app/**`.
 - **Manual DI**: `di/NexoAppContainer.kt` — khởi tạo singleton/manager (`dispatchers`, `prefsRepo`, `orchestrator`, `storageRegistry`, `shizukuManager`, `cacheBudgetManager`, `cacheEngine`, `archiveManager`, `storageAnalyzer`, `appInventory`, `lanManager`, `database`, `journalStore`, `pluginRegistry`, `fileSystemRouter`), fallback fuzzy Search qua `NativeCore.fuzzyScoreBatch`, và `ViewModelProvider.Factory` cho `NexoMainViewModel` + 5 feature ViewModels.
-- **Coordinators**: `coordinators/ArchiveOperationsCoordinator.kt`, `coordinators/CleanupAndJournalCoordinator.kt`, `coordinators/DiagnosticsAndBenchmarkCoordinator.kt`, `coordinators/VaultSecurityCoordinator.kt`.
+- **Coordinators** (`coordinators/`): `ArchiveOperationsCoordinator.kt`, `CleanupAndJournalCoordinator.kt`, `DiagnosticsAndBenchmarkCoordinator.kt`, `VaultSecurityCoordinator.kt`, `BrowseModels.kt`, `BrowseNavigationCoordinator.kt`, `BrowseTabsAndDualPaneCoordinator.kt`, `FileSelectionAndShelfCoordinator.kt`, `FileMutationAndTrashCoordinator.kt`, `SearchAndStorageCoordinator.kt`, `NetworkAndWebServerCoordinator.kt`, `AppUpdateAndPreferencesCoordinator.kt`, `AppManagerAndMiniPlayerCoordinator.kt`, `IncomingIntentCoordinator.kt`.
 - **Prefs, Security, Plugins, Runtime & Apps**:
-  - `prefs/NexoPreferences.kt`, `prefs/CustomFontStorage.kt` (copy streaming giới hạn 15 MB vào `filesDir/custom_fonts/`, kiểm tra SFNT & `Typeface.createFromFile`, dọn file cũ), `prefs/NexoSecurityManager.kt`, `security/SecurityLockUi.kt`
+  - `prefs/NexoPreferences.kt`, `prefs/CustomFontStorage.kt` (copy streaming giới hạn 15 MB vào `filesDir/custom_fonts/`, kiểm tra SFNT & `Typeface.createFromFile`, dọn file cũ), `prefs/NexoSecurityManager.kt` (`PBKDF2WithHmacSHA256` 100k vòng + tương thích ngược hash cũ), `security/SecurityLockUi.kt`
   - `plugins/BuiltInPlugins.kt`, `runtime/NexoRuntimeManager.kt`, `apps/AppManagerModal.kt`
-- **Android Services & Process** (`app/src/main/AndroidManifest.xml`):
+- **Android Services & Process** (`app/src/main/AndroidManifest.xml`, đều có `onTimeout` cho `dataSync`):
   - `.TaskForegroundService`
   - `.WebServerService`
   - `.WifiTransferService`
   - `com.nexo.filemanager.fileaccess.ArchiveIsolationService` (`android:process=":archive"`)
   - Providers: `FileProvider` (`${applicationId}.fileprovider`), `rikka.shizuku.ShizukuProvider`
 - **Tests**:
-  - Unit/Robolectric: `CustomFontInspectionTest.kt`, `ExampleUnitTest.kt`, `ExampleRobolectricTest.kt`, `GitHubAutoUpdaterRobolectricTest.kt`, `PluginSystemRobolectricTest.kt`, `TrashAndVaultFeatureTest.kt`, `WebServerEngineRobolectricTest.kt`.
+  - Unit/Robolectric: `AppSecurityAndIntentRegressionTest.kt`, `CustomFontInspectionTest.kt`, `ExampleUnitTest.kt`, `ExampleRobolectricTest.kt`, `GitHubAutoUpdaterRobolectricTest.kt`, `PluginSystemRobolectricTest.kt`, `TrashAndVaultFeatureTest.kt`, `WebServerEngineRobolectricTest.kt`.
   - Instrumented stub: `app/src/androidTest/.../ExampleInstrumentedTest.kt`.
 
 ### 3.9 `:benchmark` & `:baselineprofile`
@@ -245,7 +250,7 @@
 - **Native Worker Threads (`std::thread`)**: `tree_scanner.cpp` (quét cây song song), `dir_scanner.cpp` (`BatchStats` bất đồng bộ) và `hasher.cpp` (`computeHashBatch`, tối đa 4 thread) tách hoàn toàn khỏi `JNIEnv*`.
 
 ### CI/CD, Versioning & Scripts
-- `.github/workflows/`: `ci-validate.yml`, `build-reusable.yml`, `release-beta.yml`, `release-stable.yml` (cùng `.github/WORKFLOW_LIFECYCLE.md`, `.github/workflow-version.json`).
+- `.github/workflows/`: `ci-validate.yml`, `build-reusable.yml` (chạy unit/Robolectric/architecture test trước khi build APK phát hành), `release-beta.yml`, `release-stable.yml` (cùng `.github/WORKFLOW_LIFECYCLE.md`, `.github/workflow-version.json` `1.4.0`).
 - `scripts/ci/build_php_android.sh`: Script biên dịch PHP CGI cho Android trên CI.
 - `gradle/versioning.gradle.kts`: Đọc `version.json`, kiểm tra lịch sử và sinh `CHANGELOG.md` / `CHANGELOG_BETA.md`.
 - Lệnh kiểm tra local chuẩn (không build APK):

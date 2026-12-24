@@ -129,13 +129,22 @@ object VaultCryptoEngine {
                                 outFile.mkdirs()
                             } else {
                                 outFile.parentFile?.mkdirs()
-                                BufferedOutputStream(FileOutputStream(outFile)).use { bos ->
+                                val finalOutFile = if (outFile.exists()) {
+                                    uniqueExtractFile(outFile.parentFile ?: destDir, outFile.name)
+                                } else {
+                                    outFile
+                                }
+                                val finalCanon = finalOutFile.canonicalPath
+                                if (finalCanon != canonicalDestDir && !finalCanon.startsWith(canonicalDestDir + File.separator)) {
+                                    error("Security exception: invalid path inside .nxvault ($cleanName)")
+                                }
+                                BufferedOutputStream(FileOutputStream(finalOutFile)).use { bos ->
                                     var r: Int
                                     while (zis.read(buf).also { r = it } != -1) {
                                         bos.write(buf, 0, r)
                                     }
                                 }
-                                extracted.add(outFile)
+                                extracted.add(finalOutFile)
                             }
                             zis.closeEntry()
                             entry = zis.nextEntry
@@ -178,6 +187,18 @@ object VaultCryptoEngine {
                 bis.copyTo(zos, bufferSize = 32 * 1024)
             }
             zos.closeEntry()
+        }
+    }
+
+    private fun uniqueExtractFile(parent: File, originalName: String): File {
+        val dot = originalName.lastIndexOf('.')
+        val base = if (dot > 0) originalName.substring(0, dot) else originalName
+        val ext = if (dot > 0) originalName.substring(dot) else ""
+        var counter = 1
+        while (true) {
+            val candidate = File(parent, "$base ($counter)$ext")
+            if (!candidate.exists()) return candidate
+            counter++
         }
     }
 }

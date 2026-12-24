@@ -142,12 +142,26 @@ class FileOpJournalStore(
             val srcFile = File(item.sourcePath)
             when (record.opType) {
                 JournalOpType.COPY -> {
-                    val deleted = runCatching {
-                        fileOps.permanentlyDelete(destFile.absolutePath)
-                        !destFile.exists()
-                    }.getOrDefault(false)
-                    if (!deleted) {
-                        return@withContext Result.failure(IllegalStateException("Failed to remove copied file ${destFile.name}"))
+                    val outcome = runCatching {
+                        fileOps.moveToTrash(listOf(destFile.absolutePath))
+                    }.getOrNull()
+                    val trashedOk = outcome != null && outcome.trashedPairs.isNotEmpty() && !destFile.exists()
+                    if (!trashedOk) {
+                        return@withContext Result.failure(
+                            IllegalStateException("Failed to move copied item ${destFile.name} to Trash")
+                        )
+                    }
+                    outcome.trashedPairs.forEach { (orig, trashPath) ->
+                        val trashFile = File(trashPath)
+                        runCatching {
+                            database.insertTrashEntry(
+                                originalPath = orig,
+                                trashPath = trashPath,
+                                name = destFile.name,
+                                size = if (item.isDirectory) 0L else trashFile.length(),
+                                isDir = item.isDirectory,
+                            )
+                        }
                     }
                     reverted++
                 }

@@ -1,131 +1,98 @@
 # Nexo File (NexoFM)
 
-<h3 align="center">Trình quản lý tệp Android hiệu năng cao tích hợp lõi Native C++17, SQLite FTS5 và máy chủ PHP 8.3 cục bộ.</h3>
+Trình quản lý tệp Android hiệu năng cao tích hợp lõi Native C++17, chỉ mục SQLite FTS5 và máy chủ Web/PHP cục bộ.
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026%2B)-green?logo=android" alt="Platform"/>
-  <img src="https://img.shields.io/badge/Language-Kotlin%202.4%20%7C%20C%2B%2B17%20%7C%20PHP%208.3-blue?logo=kotlin" alt="Language"/>
-  <img src="https://img.shields.io/badge/UI-Jetpack%20Compose%20(M3)-purple?logo=jetpackcompose" alt="Jetpack Compose"/>
-  <img src="https://img.shields.io/badge/Stable-v3.1.6-success?logo=github" alt="Stable Version"/>
-  <img src="https://img.shields.io/badge/Beta-v3.2.6--beta.1-orange?logo=github" alt="Beta Version"/>
-  <img src="https://img.shields.io/badge/License-Non--Commercial-red" alt="Non-Commercial License"/>
-</p>
+[![License](https://img.shields.io/badge/License-Non--Commercial-red.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/Platform-Android-green.svg)
+![Language](https://img.shields.io/badge/Language-Kotlin%20%7C%20C%2B%2B17-orange.svg)
 
-<p align="center">
-  <a href="#-giới-thiệu">Giới thiệu</a> •
-  <a href="#-tính-năng-nổi-bật">Tính năng nổi bật</a> •
-  <a href="#-kiến-trúc-module">Kiến trúc</a> •
-  <a href="#-công-nghệ-sử-dụng">Công nghệ</a> •
-  <a href="#-build--kiểm-thử">Build & Kiểm thử</a> •
-  <a href="#-giấy-phép-phi-thương-mại">Giấy phép</a>
-</p>
+## Overview
 
----
+**Nexo File (NexoFM)** được xây dựng nhằm mang lại trải nghiệm quản lý tệp nhanh, ổn định và riêng tư trên Android — không quảng cáo, không theo dõi người dùng. Ứng dụng giải quyết bài toán duyệt thư mục có rất nhiều tệp, tìm kiếm tức thì trên toàn bộ bộ nhớ và thao tác đa nguồn (bộ nhớ máy, thẻ SD, SAF, Shizuku, mạng LAN, tệp nén) trong một giao diện thống nhất.
 
-## 📖 Giới thiệu
+## Features
 
-**Nexo File (NexoFM)** là trình quản lý tệp và bộ công cụ xử lý dữ liệu cục bộ trên Android, tập trung vào hiệu năng, khả năng làm việc với thư mục lớn và quyền riêng tư — không quảng cáo, không theo dõi người dùng. Ứng dụng kết hợp giao diện **Jetpack Compose Material 3**, công cụ chỉ mục **SQLite v3 + FTS5**, lõi xử lý đa luồng **C++17 (`libnexo_native.so`)**, tích hợp **Shizuku** để truy cập vùng nhớ hệ thống không cần root, cùng hệ thống **Plugin** độc lập (bao gồm máy chủ Web + **PHP 8.3.17 CGI** chạy trực tiếp trên thiết bị).
+- Quản lý tệp đa nguồn trên một giao diện: bộ nhớ trong, thẻ SD, SAF (`content://`), Shizuku (`/Android/data`, `/Android/obb`), mạng LAN (`SMB`, `FTP`, `SFTP`, `WebDAV`) và tab ảo tệp nén (`archive://`).
+- Duyệt 2 cửa sổ song song (Dual-Pane) hỗ trợ kéo-thả, lọc nhanh (Quick Filter), xem trước nhanh (Quick Look), Audio Mini Player và thùng rác cục bộ kèm hoàn tác (Undo).
+- Lõi Native C++17 (`libnexo_native.so`): quét thư mục lớn theo từng chunk, quét cây đa luồng POSIX, băm XXH64 song song, chấm điểm fuzzy UTF-8 và sắp xếp tự nhiên.
+- Tìm kiếm toàn cục dựa trên SQLite v3 + FTS5 hỗ trợ bộ lọc nâng cao (`ext:`, `size:`, `tag:`) và truy vấn ngôn ngữ tự nhiên tiếng Việt / Anh.
+- Nén / giải nén ZIP (AES-256), 7Z, TAR, RAR4 trong tiến trình cô lập (`:archive`), cùng trình xem PDF, ảnh, video, âm thanh, văn bản/code và Hex.
+- Công cụ tích hợp: Storage Analyzer, Safe Vault (`.nxvault` mã hóa AES-256-GCM + sinh trắc học), Wi-Fi Transfer (HTTP & FTP có PIN), App Manager và Web Server cục bộ (Static + PHP 8.3 CGI).
 
----
+## Tech Stack
 
-## ✨ Tính năng nổi bật
+- Language: Kotlin, C++17, PHP 8.3 (CGI)
+- Platform: Android (Jetpack Compose Material 3)
+- Build System: Gradle (Kotlin DSL), CMake
+- Database: SQLite Schema v3 + FTS5 (`androidx.sqlite-bundled`)
 
-### 📂 Quản lý tệp đa nguồn & Thao tác chuyên sâu
-- **Unified FS Router (`FileSystemRouter`):** Duyệt và thao tác đồng nhất trên **Bộ nhớ máy / Thẻ SD**, **SAF (`content://`)**, **Shizuku (`/Android/data`, `/Android/obb`, `/data`)**, **Mạng LAN (`SMB`, `FTP`, `SFTP`, `WebDAV`)** và mở tệp nén trực tiếp như một **tab ảo (`archive://`)**.
-- **Trải nghiệm duyệt file hiện đại:** Hỗ trợ chế độ **2 cửa sổ song song (Dual-Pane)** kéo-thả giữa hai thư mục, lọc nhanh tức thì (`Quick Filter`), xem trước nhanh (`Quick Look`), **Audio Mini Player** thu gọn toàn app và thanh cuộn hiển thị chỉ mục chữ cái.
-- **Thùng rác cục bộ & Hoàn tác (Undo):** Cơ chế `.NexoTrash` trên từng phân vùng (tự dọn theo lịch 7/14/30 ngày) cùng nhật ký thao tác `ops_journal` (SQLite) cho phép hoàn tác an toàn các lệnh Đổi tên / Di chuyển / Đổi tên hàng loạt.
-- **Tối ưu truyền tải:** `FileOperationsExecutor` sử dụng bộ đệm 512 KB, xử lý song song tệp nhỏ (`< 4 MB`), báo cáo tiến độ theo byte/tốc độ, hỗ trợ tạm dừng/hủy giữa chừng và tự dọn tệp dở dang.
+## Requirements
 
-### ⚡ Lõi Native C++17 & Chỉ mục SQLite v3 + FTS5
-- **Lõi C++17 (`libnexo_native.so`):**
-  - Quét thư mục cực lớn theo từng lô (`NativeDirScanSession`) và quét cây đa luồng qua POSIX `fstatat` (`NativeTreeScanSession`), tự loại trừ các cây nhiễu (`.git`, `node_modules`, `.cache`).
-  - Tính dung lượng selection bất đồng bộ (`NativeBatchStatsSession`), băm nhanh **XXH64** đa luồng (tối đa 4 worker thread), chấm điểm fuzzy UTF-8 và sắp xếp tự nhiên `naturalSortIndices` cho thư mục lớn (`> 10.000` mục).
-- **SQLite v3 + FTS5:** Tách biệt kết nối đọc ưu tiên UI (`readConnection`) và kết nối chạy nền (`bgReadConnection`) với cơ chế keyset pagination, hỗ trợ truy vấn tự nhiên tiếng Việt / Anh (`"pdf tuần này"`, `ext:apk`, `size:>50mb`, `tag:red`).
+- Android 8.0 trở lên (`minSdk = 26`, `targetSdk = 36`)
+- Android Studio mới nhất và JDK 17+
+- Android NDK & CMake `3.22.1` (để biên dịch module `:native`)
+- Shizuku (tuỳ chọn, chỉ cần khi truy cập thư mục hệ thống như `/Android/data`)
 
-### 🗜️ Nén / Giải nén cô lập & Trình xem phong phú
-- **Tiến trình cô lập (`:archive`) & Tree Index O(1):** Phân giải ZIP (hỗ trợ AES-256), 7Z, TAR, RAR4 trong service tách biệt (`ArchiveIsolationService`) kết hợp `ArchiveTreeIndexer`; hỗ trợ duyệt APK/APKS/XAPK và chỉnh sửa mục bên trong ZIP không cần giải nén toàn bộ.
-- **Trình xem tích hợp:** Soạn thảo văn bản/code, Markdown (`.md`), Hex Viewer, kiểm tra Java KeyStore (`.jks`, `.p12`), PDF, thư viện ảnh mượt và trình phát âm thanh/video.
-- **Kiểm soát bộ nhớ đệm:** `CacheBudgetManager` giới hạn tổng cache xem trước ở mức **64 MB** LRU và màn hình **Nexo Storage** thống kê chi tiết từng phân vùng dữ liệu nội bộ.
+## Installation
 
-### 🧩 Hệ thống Plugin & Máy chủ cục bộ
-- **Web Server (Static + PHP 8.3.17 CGI):** Biên dịch chéo cho `arm64-v8a` & `armeabi-v7a` (`libphp_cgi.so` tích hợp sẵn OpenSSL 3.3.2, SQLite 3.47.2, `pdo_sqlite`, `mbstring`, `zlib`...), chạy nền qua Foreground Service không cần Termux hay root.
-- **Safe Vault (`.nxvault`):** Khóa kho bằng sinh trắc học (`BiometricPrompt`) + PIN và mã hóa container PBKDF2-HMAC-SHA256 + AES-256-GCM.
-- **Bộ công cụ kèm theo:** **Storage Analyzer** (biểu đồ phân bổ, tìm tệp trùng, dọn rác có xác nhận), **Wi-Fi Transfer** (HTTP & FTP nội bộ), **LAN Clients**, và **App Manager** (trích xuất APK, xem thông tin gói & chữ ký).
+1. Clone the repository:
+   ```bash
+   git clone https://github.com/nguyenthanhan12062001/NexoFM.git
+   cd NexoFM
+   ```
+2. Open the project in Android Studio.
+3. Build and run the application:
+   ```bash
+   ./gradlew :app:assembleDebug
+   ```
 
----
-
-## 🏗️ Kiến trúc module
-
-Dự án tách bạch 14 Gradle module với kiểm tra ranh giới tự động qua `./gradlew verifyModuleArchitecture`:
+## Project Structure
 
 ```text
-├── app/                  # Shell chính, Navigation, DI thủ công, Preferences, Services
-├── core/                 # Thuần Kotlin JVM: Domain models, Formatter, Parsers, Search/Archive logic
-├── orchestrator/         # Hàng đợi tác vụ nền theo volume (CentralTaskOrchestrator)
-├── designsystem/         # Material 3, Theme (Light/Dark/AMOLED), Font cục bộ, Coil loaders
-├── native/               # Bridge JNI (NativeCore) & mã nguồn C++17 (libnexo_native.so)
-├── fileaccess/           # Router đa FS, FileOps 512KB, Shizuku AIDL/Shell, Archive, WebServer, LAN, Vault
-├── index/                # SQLite v3 + FTS5, IndexingEngine, CacheEngine, FileOpJournalStore
-├── feature-home/         # Màn hình chính, tóm tắt danh mục, hộp thoại plugin
-├── feature-browse/       # Trình duyệt file, Dual-Pane, Quick Filter/Look, Rich Viewers
-├── feature-search/       # Tìm kiếm toàn cục, bộ lọc tag/loại/ngôn ngữ tự nhiên
-├── feature-tasks/        # Theo dõi tác vụ nền & thùng rác
-├── feature-settings/     # Cài đặt giao diện, quản lý lưu trữ, sao lưu & chẩn đoán
-├── benchmark/            # Microbenchmark lõi & chỉ mục (100k stress test)
-└── baselineprofile/      # Sinh Baseline Profile AOT cho khởi động & cuộn danh sách
+NexoFM/
+├── app/                # Shell chính, Navigation, DI, Services
+│   └── src/
+├── core/               # Domain models, parsers, Search & Archive logic (Pure JVM)
+├── orchestrator/       # Hàng đợi tác vụ nền theo volume
+├── designsystem/       # Material 3, theme, font cục bộ và component dùng chung
+├── native/             # Bridge JNI (NativeCore) & mã nguồn C++17
+├── fileaccess/         # Unified FS, FileOps, Archive, Shizuku, LAN, Wi-Fi & Web Server
+├── index/              # SQLite v3 + FTS5, IndexingEngine, CacheEngine
+├── feature-home/       # Màn hình chính & công cụ nhanh
+├── feature-browse/     # Trình duyệt file, Dual-Pane, Rich Viewers
+├── feature-search/     # Tìm kiếm toàn cục
+├── feature-tasks/      # Theo dõi tác vụ nền & thùng rác
+├── feature-settings/   # Cài đặt giao diện, lưu trữ & bảo mật
+├── benchmark/          # Microbenchmark lõi & chỉ mục
+├── baselineprofile/    # Baseline Profile khởi động & cuộn danh sách
+├── docs/               # Tài liệu kỹ thuật
+├── version.json        # Nguồn quản lý phiên bản (Stable & Beta)
+├── LICENSE             # Giấy phép phi thương mại
+└── README.md
 ```
 
----
+## Usage
 
-## 🛠️ Công nghệ sử dụng
+- **Duyệt & thao tác tệp:** Mở tab **Duyệt** để xem bộ nhớ, vuốt hoặc giữ chọn nhiều mục để sao chép/di chuyển/nén; bật chế độ 2 cửa sổ khi cần chuyển tệp nhanh giữa hai thư mục.
+- **Tìm kiếm nhanh:** Sử dụng thanh tìm kiếm với cú pháp lọc như `ext:pdf`, `size:>50mb`, `tag:red` hoặc từ khoá tự nhiên.
+- **Truyền tệp & Web Server:** Bật **Wi-Fi Transfer** để chia sẻ/tải lên tệp qua trình duyệt hoặc FTP bằng mã PIN trong cùng mạng LAN; bật **Web Server** để chạy website tĩnh hoặc PHP cục bộ.
+- **Kiểm tra kiến trúc & unit test:**
+  ```bash
+  ./gradlew verifyModuleArchitecture validateVersionHistory
+  ./gradlew :core:test :orchestrator:test :native:testDebugUnitTest :index:testDebugUnitTest :fileaccess:testDebugUnitTest :app:testDebugUnitTest
+  ```
 
-| Thành phần | Công nghệ / Phiên bản |
-| --- | --- |
-| **Ngôn ngữ** | Kotlin `2.4.21`, C++17 (NDK), PHP `8.3.17` |
-| **Giao diện** | Jetpack Compose (BOM `2025.11.01`), Material Design 3 |
-| **Hệ thống build** | Gradle Kotlin DSL, AGP `9.1.1`, KSP `2.3.14`, CMake `3.22.1` |
-| **CSDL & Tìm kiếm** | SQLite Schema v3 + FTS5 (`androidx.sqlite-bundled` `2.5.0`) |
-| **Bất đồng bộ & Dữ liệu** | Kotlin Coroutines `1.10.2`, StateFlow, DataStore `1.1.7`, Serialization `1.8.0` |
-| **Giải nén & Mạng** | Zip4j, Apache Commons Compress, XZ, Junrar, JSch (SFTP), SMBJ (SMB), Commons Net (FTP), OkHttp |
-| **Hệ thống & Ảnh** | Shizuku API `13.1.5`, Coil `2.7.0`, AndroidX Biometric |
-| **Kiểm thử** | JUnit `4.13.2`, Robolectric `4.16.1`, Macrobenchmark / ProfileInstaller |
+## Roadmap
 
----
+- [x] Khởi tạo kiến trúc đa module & giao diện Jetpack Compose Material 3
+- [x] Tích hợp lõi Native C++17, SQLite v3 + FTS5 và quét thư mục lớn theo chunk
+- [x] Tái cấu trúc mã nguồn theo hướng module nhỏ gọn (`ViewModel`, `UI`, `Engine`, `DAO`, `NativeCore`)
+- [ ] Tiếp tục tối ưu hiệu năng bộ nhớ & trải nghiệm cuộn danh sách lớn
+- [ ] Mở rộng thêm tính năng quản lý tệp và công cụ mạng cục bộ
 
-## 🚀 Build & Kiểm thử
+## License
 
-```bash
-# Clone mã nguồn
-git clone https://github.com/nguyenthanhan12062001/NexoFM.git
-cd NexoFM
+Phi thương mại — xem toàn văn tại tệp [`LICENSE`](LICENSE).
 
-# Kiểm tra kiến trúc module, lịch sử phiên bản & GitHub workflows
-./gradlew verifyModuleArchitecture validateVersionHistory validateWorkflows
-
-# Chạy toàn bộ unit test & Robolectric test trên JVM
-./gradlew :core:test :orchestrator:test :native:testDebugUnitTest :index:testDebugUnitTest :fileaccess:testDebugUnitTest :feature-home:testDebugUnitTest :feature-browse:testDebugUnitTest :feature-search:testDebugUnitTest :feature-tasks:testDebugUnitTest :feature-settings:testDebugUnitTest :app:testDebugUnitTest
-
-# Build APK (yêu cầu môi trường có Android NDK cho module :native)
-./gradlew :app:assembleDebug
-./gradlew :app:assembleRelease
-```
-
-> Phiên bản & lịch sử phát hành được quản lý tập trung tại [`version.json`](version.json) (hỗ trợ hai kênh độc lập `stable` và `beta`). Thư viện PHP CGI cho CI được biên dịch qua `scripts/ci/build_php_android.sh`.
-
----
-
-## 📄 Giấy phép phi thương mại
-
-Dự án này được phát hành theo **Giấy phép Phần mềm Phi thương mại (Non-Commercial Software License)** — xem toàn văn tại tệp [`LICENSE`](LICENSE).
-
-- **Được phép:** Tải về, biên dịch, sử dụng, nghiên cứu và chỉnh sửa mã nguồn cho **mục đích cá nhân, học tập hoặc nghiên cứu phi thương mại**, với điều kiện giữ nguyên thông tin bản quyền và tác giả gốc.
-- **Nghiêm cấm:** Bán, cho thuê, phân phối lại có thu phí, gắn quảng cáo / thu phí người dùng, phát hành lại lên kho ứng dụng vì mục đích lợi nhuận hoặc tích hợp vào sản phẩm/dịch vụ thương mại dưới mọi hình thức nếu **chưa có sự đồng ý bằng văn bản của tác giả**.
-
----
-
-## 👨‍💻 Tác giả & Liên hệ
-
-**Nguyễn Thành An**
-- GitHub: [@nguyenthanhan12062001](https://github.com/nguyenthanhan12062001) / [@thanhann224](https://github.com/thanhann224)
-- Kho lưu trữ: [nguyenthanhan12062001/NexoFM](https://github.com/nguyenthanhan12062001/NexoFM)
-- Email (liên hệ cấp phép thương mại / hợp tác): `thanhann224@gmail.com`
+- **Được phép:** Tải về, biên dịch, sử dụng, nghiên cứu và chỉnh sửa cho mục đích cá nhân, học tập hoặc nghiên cứu phi thương mại (giữ nguyên thông tin tác giả và bản quyền).
+- **Không được phép:** Bán, cho thuê, gắn quảng cáo, thu phí hoặc sử dụng trong sản phẩm/dịch vụ thương mại khi chưa có sự đồng ý bằng văn bản của tác giả (`thanhann224@gmail.com`).
